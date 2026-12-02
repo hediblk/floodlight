@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:58:36.015226+00:00",
-    "url": "https://api.football-data.org/v4/competitions/PD/teams",
-    "sha256": "2d6c638f2d7910ef3af408bf5ccd6f10544dd81570e4a388b760ee8eb4901f94",
-    "snapshot": "data/players/rosters/2026-11-28/PD.json"
+    "observed_at": "2026-12-02T22:47:17.936217+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "3c785cd6230828cc0064fc54a873c84f08ceb4010ddd6be7640b496932088bc6",
+    "snapshot": "data/players/rosters/2026-12-02/CL.json"
   },
   "identity_overrides_sha256": "0ddf2c61519c143c15bf8df6b9b03655147387603c31bea75f9a49216831ec38",
   "method": "ea-position-assignment-v1",
@@ -643,8 +643,8 @@
       }
     }
   ],
-  "baseline_id": "d28c260019cfa5f5",
-  "generated_at": "2026-11-28T08:59:15.352446+00:00",
+  "baseline_id": "006dfa9ee5e20562",
+  "generated_at": "2026-12-02T22:47:25.605312+00:00",
   "usage": {
     "la-liga": {
       "source": "understat",
@@ -4170,5 +4170,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-11-29T08:48:03.349769+00:00"
+  "usage_generated_at": "2026-12-02T22:48:21.384311+00:00"
 }

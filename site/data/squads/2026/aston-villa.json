@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:58:44.016348+00:00",
-    "url": "https://api.football-data.org/v4/competitions/PL/teams",
-    "sha256": "b62ca6c954710eff7ee851fffc6f8797be15e3e1c20a1e4d69b9baaeabcc1832",
-    "snapshot": "data/players/rosters/2026-11-28/PL.json"
+    "observed_at": "2026-12-02T22:47:17.936217+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "3c785cd6230828cc0064fc54a873c84f08ceb4010ddd6be7640b496932088bc6",
+    "snapshot": "data/players/rosters/2026-12-02/CL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
@@ -646,12 +646,12 @@
       }
     }
   ],
-  "baseline_id": "526c1cd484c4e2c9",
-  "generated_at": "2026-11-28T08:59:15.232531+00:00",
+  "baseline_id": "ee2e463a0380aa5a",
+  "generated_at": "2026-12-02T22:47:25.461681+00:00",
   "usage": {
     "premier-league": {
       "source": "understat",
-      "games": 12,
+      "games": 13,
       "covered": 9,
       "fully_mapped": 0,
       "players": {
@@ -661,7 +661,7 @@
           "minutes": 90,
           "share": 0.111111,
           "known_games": 1,
-          "unknown_games": 11,
+          "unknown_games": 12,
           "provider_ids": [
             9614
           ],
@@ -674,7 +674,7 @@
           "minutes": 720,
           "share": 0.888889,
           "known_games": 8,
-          "unknown_games": 4,
+          "unknown_games": 5,
           "provider_ids": [
             12781
           ],
@@ -687,7 +687,7 @@
           "minutes": null,
           "share": null,
           "known_games": 0,
-          "unknown_games": 12,
+          "unknown_games": 13,
           "provider_ids": [],
           "xg": null,
           "xa": null
@@ -698,7 +698,7 @@
           "minutes": 810,
           "share": 1.0,
           "known_games": 9,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [
             6080
           ],
@@ -711,7 +711,7 @@
           "minutes": 277,
           "share": 0.341975,
           "known_games": 6,
-          "unknown_games": 6,
+          "unknown_games": 7,
           "provider_ids": [
             5584
           ],
@@ -724,7 +724,7 @@
           "minutes": 437,
           "share": 0.539506,
           "known_games": 6,
-          "unknown_games": 6,
+          "unknown_games": 7,
           "provider_ids": [
             1024
           ],
@@ -737,7 +737,7 @@
           "minutes": null,
           "share": null,
           "known_games": 0,
-          "unknown_games": 12,
+          "unknown_games": 13,
           "provider_ids": [],
           "xg": null,
           "xa": null
@@ -748,7 +748,7 @@
           "minutes": 384,
           "share": 0.474074,
           "known_games": 6,
-          "unknown_games": 6,
+          "unknown_games": 7,
           "provider_ids": [
             6221
           ],
@@ -761,7 +761,7 @@
           "minutes": null,
           "share": null,
           "known_games": 0,
-          "unknown_games": 12,
+          "unknown_games": 13,
           "provider_ids": [],
           "xg": null,
           "xa": null
@@ -772,7 +772,7 @@
           "minutes": 523,
           "share": 0.645679,
           "known_games": 6,
-          "unknown_games": 6,
+          "unknown_games": 7,
           "provider_ids": [
             11807
           ],
@@ -785,7 +785,7 @@
           "minutes": 158,
           "share": 0.195062,
           "known_games": 4,
-          "unknown_games": 8,
+          "unknown_games": 9,
           "provider_ids": [
             8872
           ],
@@ -798,7 +798,7 @@
           "minutes": null,
           "share": null,
           "known_games": 0,
-          "unknown_games": 12,
+          "unknown_games": 13,
           "provider_ids": [],
           "xg": null,
           "xa": null
@@ -809,7 +809,7 @@
           "minutes": 93,
           "share": 0.114815,
           "known_games": 3,
-          "unknown_games": 9,
+          "unknown_games": 10,
           "provider_ids": [
             335
           ],
@@ -822,7 +822,7 @@
           "minutes": 363,
           "share": 0.448148,
           "known_games": 9,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [
             592
           ],
@@ -835,7 +835,7 @@
           "minutes": 803,
           "share": 0.991358,
           "known_games": 9,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [
             5789
           ],
@@ -848,7 +848,7 @@
           "minutes": 599,
           "share": 0.739506,
           "known_games": 9,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [
             2203
           ],
@@ -861,7 +861,7 @@
           "minutes": 736,
           "share": 0.908642,
           "known_games": 9,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [
             7723
           ],
@@ -874,7 +874,7 @@
           "minutes": null,
           "share": null,
           "known_games": 0,
-          "unknown_games": 12,
+          "unknown_games": 13,
           "provider_ids": [],
           "xg": null,
           "xa": null
@@ -885,7 +885,7 @@
           "minutes": 396,
           "share": 0.488889,
           "known_games": 6,
-          "unknown_games": 6,
+          "unknown_games": 7,
           "provider_ids": [
             11384
           ],
@@ -898,7 +898,7 @@
           "minutes": 11,
           "share": 0.01358,
           "known_games": 1,
-          "unknown_games": 11,
+          "unknown_games": 12,
           "provider_ids": [
             10025
           ],
@@ -911,7 +911,7 @@
           "minutes": 404,
           "share": 0.498765,
           "known_games": 6,
-          "unknown_games": 6,
+          "unknown_games": 7,
           "provider_ids": [
             13102
           ],
@@ -924,7 +924,7 @@
           "minutes": 63,
           "share": 0.077778,
           "known_games": 4,
-          "unknown_games": 8,
+          "unknown_games": 9,
           "provider_ids": [
             702
           ],
@@ -937,7 +937,7 @@
           "minutes": 651,
           "share": 0.803704,
           "known_games": 8,
-          "unknown_games": 4,
+          "unknown_games": 5,
           "provider_ids": [
             10048
           ],
@@ -950,7 +950,7 @@
           "minutes": 27,
           "share": 0.033333,
           "known_games": 4,
-          "unknown_games": 8,
+          "unknown_games": 9,
           "provider_ids": [
             10552
           ],
@@ -963,7 +963,7 @@
           "minutes": 254,
           "share": 0.31358,
           "known_games": 8,
-          "unknown_games": 4,
+          "unknown_games": 5,
           "provider_ids": [
             14446
           ],
@@ -976,7 +976,7 @@
           "minutes": null,
           "share": null,
           "known_games": 0,
-          "unknown_games": 12,
+          "unknown_games": 13,
           "provider_ids": [],
           "xg": null,
           "xa": null
@@ -987,7 +987,7 @@
           "minutes": 7,
           "share": 0.008642,
           "known_games": 1,
-          "unknown_games": 11,
+          "unknown_games": 12,
           "provider_ids": [
             13810
           ],
@@ -1000,7 +1000,7 @@
           "minutes": 298,
           "share": 0.367901,
           "known_games": 5,
-          "unknown_games": 7,
+          "unknown_games": 8,
           "provider_ids": [
             14193
           ],
@@ -2635,6 +2635,18 @@
           "starters": [],
           "subs": [],
           "ideal_started": null
+        },
+        {
+          "fixture_id": 560666,
+          "kickoff": "2026-12-02T20:15:00+00:00",
+          "opponent_id": 62,
+          "status": "missing",
+          "reason": "missing_match_sheet",
+          "sheet_sha256": "e790090c2db0aff7f6abfd2ab5f2659ac216465cf56130db2d60c773038c8305",
+          "appearances": [],
+          "starters": [],
+          "subs": [],
+          "ideal_started": null
         }
       ]
     },
@@ -3862,5 +3874,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-11-29T08:47:31.125446+00:00"
+  "usage_generated_at": "2026-12-02T22:47:30.474186+00:00"
 }
