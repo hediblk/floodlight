@@ -24,7 +24,13 @@ def parse_events(response):
 
 
 def failures(events, turn):
-    if not events or events[-1][0] != "answer":
+    if not events:
+        return ["no answer event"]
+    if events[-1][0] == "error":
+        code = events[-1][1].get("error")
+        if code in {"ungrounded", "unavailable", "spend_limit"}:
+            return [f"stream error {code}"]
+    if events[-1][0] != "answer":
         return ["no answer event"]
     if any(name != "status" for name, _ in events[:-1]):
         return ["unexpected event before the answer"]

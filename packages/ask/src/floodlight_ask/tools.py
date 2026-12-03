@@ -296,6 +296,8 @@ def register_rating(out, club, metric, values, ranks):
     delta, value_step = calc.change(previous, value)
     move, rank_step = calc.change(previous_rank, rank, places=True)
     out.fact("change", f"{name} · rating change", delta, "derived", display=f"{delta:+.1f}")
+    if delta < 0:
+        out.fact("decrease", f"{name} · rating decrease", -delta, "derived", display=f"{-delta:.1f}")
     out.fact("places", f"{name} · places gained or lost", move, "derived", display=f"{move:+d}")
     out.working([f"{name}. {value_step}", f"{name}. {rank_step}"])
 
@@ -322,6 +324,9 @@ async def rating_report(r, clubs, club, metric, baseline, values, ranks, **conte
             delta, step = calc.change(prior, current)
             avg.fact("change", f"{name} · average overall rating change", delta, "derived",
                      display=f"{delta:+.1f}")
+            if delta < 0:
+                avg.fact("decrease", f"{name} · average overall rating decrease", -delta, "derived",
+                         display=f"{-delta:.1f}")
             avg.working([f"{name}. {step}"])
         average_report = avg.result(league=name)
     return out.result(club=club["name"], metric=METRIC_NAMES[metric], baseline=baseline,
@@ -387,10 +392,15 @@ async def club_games(ctx: RunContextWrapper[Registry], club_id: int, since: str)
             teams, day = f"{row['home']} v {row['away']}", row["kickoff"][:10]
             out.fact("day", f"{teams} · date", day, "kickoff")
             out.fact("score", f"{teams} · final score", score_text(row["score"]), "score")
+            home = row["home_id"] == club_id
+            opponent = row["away" if home else "home"]
+            if not home and row["score"][0] != row["score"][1]:
+                out.fact("club_score", f"{club['name']} v {opponent} · club score first",
+                         score_text(row["score"][::-1]), "score")
             for side, value in zip(("home", "away"), row.get("xg", [])):
                 out.fact(f"xg:{side}", f"{row[side]} · observed xG", value, "xg", display=f"{value:.2f}")
             results.append((row["kickoff"], out.result(competition=competition["name"], teams=teams,
-                                                       date=day, fixture_id=row["id"])))
+                                                       opponent=opponent, date=day, fixture_id=row["id"])))
     return {"club": club["name"], "cutoff": week["cutoff"], "games": [item for _, item in sorted(results, key=lambda pair: pair[0])],
             "available": True, "tag": "evidence"}
 

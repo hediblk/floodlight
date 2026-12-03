@@ -30,7 +30,7 @@ curl -N http://localhost:8787/ask \
 | Variable | Use |
 | --- | --- |
 | `OPENAI_API_KEY` | Key of the separate Floodlight OpenAI project |
-| `ASK_MODEL` | OpenAI Responses model ID. Choose after comparing live evals. |
+| `ASK_MODEL` | Use `gpt-6-luna` for the first deployment. It passed all 16 turns in the pinned live eval. |
 | `SUPABASE_URL` | Supabase project URL and issuer base. Uses asymmetric JWT signing keys. |
 | `DATABASE_URL` | Direct Postgres connection string through the Supabase session pooler, with TLS, for `ask_service` |
 | `ASK_DATA_URL` | Published HTTPS JSON root or a local data path. Local default is the checkout's `site/data`. |
