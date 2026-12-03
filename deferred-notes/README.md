@@ -2,35 +2,40 @@
 
 # Expansion plan
 
-Status: deferred. Written October 13, 2026, against repository revision `127df98`.
+Planning only. Updated 2 December 2026. The [feasibility review](review.md) records the data checks behind this plan.
 
-## 1. Goal and recommended approach
+## 1. Product and rollout
 
-Add ATP and WTA singles predictions to Floodlight, starting with pre-match winner probabilities. Keep football behavior intact and reuse the project's experience with historical replay, calibration, market comparison and dated outputs.
+A fan opens Floodlight Tennis to see today's singles matches and follow each player's path through the current draw. Each matchup shows the chance of winning a normally completed match. For every player, show the chance **from this forecast** of reaching each remaining round and winning the title. For example, 65% to win today's round of 16, 38% to reach the semifinals and 17% to reach the final are cumulative chances from today. Display the event, tour and forecast time alongside them.
 
-Use a separate tennis package with its own data adapters, player ratings, parameters and evaluation. Share small utilities only when there is a clear second use. There is no need to redesign the whole repository into a generic sports framework before delivering a useful model.
+Target the opening 1000-level events of 2027 and add tournaments incrementally. The calendar offers these early opportunities.
 
-The first release should answer: given two players, a surface, a match format and a forecast time, what probability does each player have of winning a normally completed match? State that target explicitly. Retirements and walkovers need their own recorded treatment; they must not silently become ordinary completed results.
+| Event | Public coverage target | Published 2027 date |
+| --- | --- | --- |
+| Doha, then Dubai | Opening WTA 1000 singles events | [Doha, 7–13 February](https://www.wtatennis.com/tournaments/1003/doha/2027/) · [Dubai, 14–20 February](https://www.wtatennis.com/tournaments/718/dubai/2027) |
+| Indian Wells, then Miami | First ATP Masters 1000 events, with both singles draws targeted | ATP main draws start [3 March and 17 March](https://www.atptour.com/-/media/files/calendar-pdfs/2026/2027-atp-tour-calendar-14-january-2026-updated.pdf) |
 
-Longer term, the same product can offer football and tennis forecasts through consistent navigation and reporting, while each sport retains the model and competition rules that fit it.
+The longer-term scope is all four Grand Slams and additional major tour events. The first public event depends on verified free coverage and a later decision to start building. Train separate ATP and WTA ratings on verified singles results throughout the season, including smaller tournaments between featured events.
+
+Use a separate tennis package for data adapters, player ratings, parameters and evaluation. Follow Floodlight's existing patterns for historical replay, dated outputs and static JSON delivery.
 
 ## 2. Scope
 
 ### First release
 
-- ATP and WTA singles, initially main-draw tour events and Grand Slams with verified coverage.
+- Main-draw singles at the featured events above, with a free source for the draw, order of play, results and draw amendments.
 - Separate men's and women's rating pools, hyperparameters and calibration, using the same code.
 - Overall and surface-specific player ratings for hard, clay and grass courts.
 - Match format awareness: best-of-three and best-of-five where applicable.
 - Historical replay and proper probability evaluation before publishing current predictions.
-- Current match forecasts, player ratings, source freshness and a transparent record of exclusions.
+- Today’s match forecasts and round-by-round probabilities through the title, with the latest source cutoff and a record of exclusions.
 - A top-100 view per tour if useful, with broader opponent history retained underneath.
 
 ### Later milestones
 
 - Opponent-adjusted serve/return strengths, rest and workload features.
 - A head-to-head adjustment if it improves held-out predictions.
-- Tournament progression and title probabilities after official draws are available.
+- Retirement risk from observed rest, minutes on court and prior retirements. Compare with a simple tour-level rate on held-out events and check whether it improves official advancement probabilities before using it. Treat pre-match withdrawals separately.
 - Set scores, game totals and other markets only after adding an appropriate scoring model.
 
 ### Outside the initial scope
@@ -55,11 +60,13 @@ The October 13 review found 72 existing tests passing. This verifies the current
 
 Relevant code includes `src/standing_prediction/elo.py`, `ensemble.py`, `odds.py`, `match_forecasts.py`, `backtest.py`, the two existing packages, and `scripts/build_site_data.py`.
 
-Current limits matter: model tests are not run by CI, the site has no enforced JSON schema, and the calibration feature format is football-specific. The football Elo code also assumes home advantage, draws and a July season boundary. These are reasons to isolate the new package and make small deliberate changes.
+The football Elo model assumes home advantage, draws and a July season boundary. Tennis needs its own rating state and binary calibration. Current workflows run model tests and validate published JSON. See the [feasibility review](review.md) for the updated project and provider checks.
 
 ## 4. Data discovery is the first gate
 
-Do not choose a model around an assumed data source. First prove that a usable historical dataset and a dependable current fixture/result feed can be obtained.
+For each featured event, start at the official tournament or tour website. Read the linked singles main-draw PDF for bracket positions, byes and qualifiers, and the dated order of play for today’s schedule. At each refresh, check the current official draw and scores for replacements, walkovers and completed matches. Use a free secondary source only for a specific gap. Historical season files still supply results from smaller events for player ratings.
+
+Save each changed official document with its source URL, first-seen time and printed release time when available. A PDF can change at the same address. Apply a revision to forecasts from the time it was observed and preserve the earlier draw. The [source review](review.md) links examples from Doha and Indian Wells.
 
 ### Candidate sources and findings
 
@@ -81,7 +88,7 @@ These are candidates, not approved integrations. Recheck their current terms, pe
 4. Verify whether dates represent the actual match day or only the tournament start. Determine the timezone and precision.
 5. Verify where rankings, statistics and odds came from, and when they were observable.
 6. Obtain upcoming fixtures and completed results through an allowed repeatable process. Confirm late schedule changes and cancellations are represented.
-7. Record expected cost, quotas, refresh cadence, permitted public outputs and a practical fallback if the source fails.
+7. Verify free repeatable access, quotas and permitted public outputs. Check that an opening draw, the local order of play, completed results and replacements can be reconciled for the planned events. Record how soon each change becomes observable.
 
 **Exit condition:** select a source with reproducible sample ingestion and a written coverage/timing report. If only historical files are dependable, deliver the historical research milestone and defer the daily product.
 
@@ -255,19 +262,21 @@ Export raw and calibrated model probabilities separately in evaluation data. If 
 
 ## 11. Daily operation and site integration
 
-Add a separate refresh command and job after the model passes evaluation. Start with a daily forecast at a stated origin; increase frequency only if source availability and a clear product need justify it. Tennis schedules move and matches span timezones, so the current football refresh time must not silently define the new horizon.
+Publish a dated morning edition before play in the tournament's local timezone. At Grand Slams, aim for an additional refresh about every two hours during play if the free source supports it. Run the tennis refresh independently from football. At each cutoff, apply confirmed results and draw changes, update ratings, then recompute remaining rounds. Preserve the original pre-match call for matches already underway or finished. Display each snapshot's time. If a refresh fails, retain the last successful edition with its original timestamp.
 
-Cache immutable historical files, refresh current data with suitable expiry, handle rate limits, and save inputs before prediction. Report stale/missing fixtures explicitly. Keep the existing football refresh independent so a tennis failure cannot block it.
+### Sport switch and appearance
 
-Follow `DESIGN.md` and reuse the site's visual language. Provide a sport selector, ATP/WTA filters, upcoming/recent match probabilities and player rating views. Use two outcome bulbs and show surface, format, forecast time and freshness. Keep methodology on the Model view and link to it from forecasts.
+Put a compact **Football / Tennis** toggle in the header beside the sun/moon control. Give it the same outline treatment, keyboard focus and touch target as the appearance toggle. Make the selected sport clear by name. Switching sports carries the reader's light or dark appearance with them.
 
-Do not display tennis ratings as comparable to football club ratings. A top-100 player list can be the default view, with all covered opponents still represented in data and match pages. Keep pick accuracy secondary to the probability scorecard.
+Use Floodlight's condensed headings, monospaced percentages, ruled tables and probability bulbs. Football uses its existing amber/orange accent. Tennis uses a light blue accent on the dark scoreboard, with a deeper blue for legible text and controls on light surfaces. Keep the meanings of result and elimination indicators consistent across sports. [Floodlight design guide](../DESIGN.md)
+
+Open on today's matches in tournament-local time. Show two player probabilities on each match row and provide a compact table with players down the side and the remaining rounds through the title across the top. A bye gives the player certainty of reaching the round it awards. Label projections as assuming normal completion of remaining matches. Keep the full draw accessible even for players outside the top 100.
 
 Before publishing, validate exporter/consumer agreement, check representative desktop/mobile views, and verify the complete path from source inputs to a displayed match and its subsequent recorded outcome. Routine daily refreshes must not refit calibration.
 
-## 12. Tournament milestone
+## 12. Round probabilities for the first release
 
-Start only after match probabilities and current data are dependable. The first deliverable is progression and title probabilities conditional on an official singles draw.
+Start from the official singles draw as published at the forecast cutoff. Weight each possible next opponent by their chance of emerging from the adjacent branch. With fixed matchup probabilities this gives exact round and title chances. Apply confirmed walkovers and retirements to the next snapshot using the official advancing player.
 
 Support byes, qualifiers/unknown slots, withdrawals, replacements and known completed rounds. Use only draw information available at the origin. A fixed singles bracket can often be propagated exactly from pairwise probabilities; Monte Carlo is optional when extra uncertainty or conditional workloads justify it.
 
@@ -279,15 +288,13 @@ Report that title probabilities depend on the draw, entry information and fitted
 
 | Milestone | Deliverable | Exit condition |
 | --- | --- | --- |
-| 0. Source audit | Sample ingestion, coverage/timing report, access/cost decision | Reproducible historical data; a verified plan for current data |
-| 1. Offline baseline | Separate package, normalized results, overall/surface Elo and match probabilities | Deterministic historical predictions, status policy and leakage checks pass |
-| 2. Evaluation | Frozen split, baselines, calibration and feature comparisons | A documented model choice supported by held-out evidence |
-| 3. Current forecasts | Fixture/result ingestion, dated exports and failure handling | End-to-end repeatable refresh with trustworthy identities and freshness |
-| 4. Site release | Match/player views and probability scorecard | Valid exports, reviewed browser behavior and preserved football behavior |
-| 5. Tournament forecasts | Official-draw progression and title probabilities | Known results/slots respected and retrospective stage evaluation reported |
-| 6. Optional research | Serve/return model or additional context | Repeatable improvement sufficient to justify complexity |
+| 0. Free source audit | Read an official draw PDF and order of play, then follow a changed pairing and a result through the official site | Repeatable free access and documented timing, coverage and reuse terms |
+| 1. Offline baseline and evaluation | Replay ranking, overall Elo and surface Elo forecasts on historical singles results | Select the model on chronological evidence and report calibration and exclusions by tour |
+| 2. Tournament replay | Calculate every round from dated draws and roll forward on actual results | Byes and replacements resolve correctly. Official advancing players and archived forecast times can be checked |
+| 3. First public tournament | Today's matches, round table and dated refresh on the static site | Follow a draw through results to the next forecast. Check the sport toggle, both themes and mobile layout |
+| 4. Expansion | Add tournaments as free coverage is verified, including the four Slams | Verify each event's draw, format and refresh cadence. Evaluate optional retirement and workload models separately |
 
-A rough effort estimate after finding usable data is several focused days for an offline baseline and a few weeks for a dependable daily product with evaluation and site integration. Source problems, historical date reconstruction and missing current coverage can dominate that estimate. The tournament and serve/return milestones are additional work.
+Once data is usable, an offline baseline is plausible in several focused days. A dependable tournament page with evaluated forecasts is a multi-week estimate. The remaining timing check is how quickly each official site publishes amendments and results during play.
 
 ## 14. Risks and decisions to settle at activation
 
@@ -304,7 +311,7 @@ A rough effort estimate after finding usable data is several focused days for an
 | New work changes football behavior | Isolate the package and data paths; verify shared changes on fixed football inputs |
 | An inspected holdout becomes a tuning set | Label it development evidence and reserve a later prospective evaluation |
 
-At activation, settle the covered event levels, data source, publication target, forecast cadence and first milestone from the user's current request. The defaults in this proposal are recommendations and may be revised with evidence.
+When implementation is requested, reconfirm the upcoming event dates and start with the free source audit. Use the agreed coverage and cadence above to judge whether an event is ready.
 
 ## 15. Research references
 
