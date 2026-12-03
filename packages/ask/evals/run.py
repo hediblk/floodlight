@@ -7,13 +7,13 @@ from pathlib import Path
 
 import httpx
 import yaml
+from floodlight_ask.agent import DEFAULT_MODEL
 
 # Standard USD per million input, cached input, cache-write and output tokens.
 # https://developers.openai.com/api/docs/models
 PRICES = {
     "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
     "gpt-6.2-sol": (2.00, 0.10, 2.50, 10.00),
-    "gpt-5.4-mini": (0.75, 0.075, 0.75, 4.50),
 }
 
 
@@ -97,11 +97,9 @@ def main():
     parser.add_argument("--stage", type=int, choices=(0, 1), default=1)
     parser.add_argument("--models", nargs="+", default=None)
     args = parser.parse_args()
-    models = args.models or [os.environ.get("ASK_MODEL")]
+    models = args.models or [os.environ.get("ASK_MODEL") or DEFAULT_MODEL]
     required = ("OPENAI_API_KEY", "ASK_DEV_TOKEN")
     missing = [key for key in required if not os.environ.get(key)]
-    if not all(models):
-        missing.append("ASK_MODEL (or --models)")
     if missing:
         parser.exit(2, "Set " + ", ".join(missing) + " to run provider evals.\n")
     if os.environ.get("DATABASE_URL") or "RENDER" in os.environ:

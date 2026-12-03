@@ -11,7 +11,6 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 PYTHONDONTWRITEBYTECODE=1 pip install -e '.[eval]'
 export ASK_DATA_URL=../../site/data
-export ASK_MODEL=gpt-6-luna
 PYTHONDONTWRITEBYTECODE=1 uvicorn floodlight_ask.app:app --host localhost --port 8787
 ```
 
@@ -30,7 +29,7 @@ curl -N http://localhost:8787/ask \
 | Variable | Use |
 | --- | --- |
 | `OPENAI_API_KEY` | Key of the separate Floodlight OpenAI project |
-| `ASK_MODEL` | Use `gpt-6-luna` for the first deployment. It passed all 16 turns in the pinned live eval. |
+| `ASK_MODEL` | Overrides the default OpenAI Responses model, `gpt-6-luna`. |
 | `SUPABASE_URL` | Supabase project URL and issuer base. Uses asymmetric JWT signing keys. |
 | `DATABASE_URL` | Direct Postgres connection string through the Supabase session pooler, with TLS, for `ask_service` |
 | `ASK_DATA_URL` | Published HTTPS JSON root or a local data path. Local default is the checkout's `site/data`. |
@@ -43,11 +42,11 @@ curl -N http://localhost:8787/ask \
 From `packages/ask`, install the `eval` extra and set `OPENAI_API_KEY` and `ASK_DEV_TOKEN` in the environment. Run:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python evals/run.py --stage 0 --models gpt-6-luna gpt-5.4-mini
-PYTHONDONTWRITEBYTECODE=1 python evals/run.py --models gpt-6-luna gpt-5.4-mini
+PYTHONDONTWRITEBYTECODE=1 python evals/run.py --stage 0
+PYTHONDONTWRITEBYTECODE=1 python evals/run.py
 ```
 
-The first command runs conversations 1–5. The second runs all 12. The runner sends HTTP requests into a fresh in-process FastAPI service per model, with the same auth, tools, grounding and SSE responses as the local server. It uses the data commit in [conversations.yaml](evals/conversations.yaml) by default. If `ASK_DATA_URL` is set, point it at the same snapshot. It prints pass/fail per turn and input, cached, output and estimated standard API cost per conversation, including retries. The report prints pattern failures and omits model-generated text and request headers.
+The first command runs conversations 1–5. The second runs all 12. Both default to GPT-6 Luna. Set `ASK_MODEL` or pass `--models` to override it. The runner sends HTTP requests into a fresh in-process FastAPI service per model, with the same auth, tools, grounding and SSE responses as the local server. It uses the data commit in [conversations.yaml](evals/conversations.yaml) by default. If `ASK_DATA_URL` is set, point it at the same snapshot. It prints pass/fail per turn and input, cached, output and estimated standard API cost per conversation, including retries. The report prints pattern failures and omits model-generated text and request headers.
 
 ## Hosted setup
 

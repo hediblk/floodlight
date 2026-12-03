@@ -9,6 +9,8 @@ from pydantic import BaseModel
 
 from .tools import CL_TOOLS, MATCH_TOOLS, RANKING_TOOLS, method
 
+DEFAULT_MODEL = "gpt-6-luna"
+
 
 class FollowUp(BaseModel):
     question: str

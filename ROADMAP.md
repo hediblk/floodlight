@@ -8,7 +8,7 @@ The site/model boundary is also checked: offline numerical regressions, exporter
 
 The [football feature research (14 October 2026)](docs/football-feature-research-2026-10-14.md) compares established stats and prediction sites and their social formats, with 36 feature ideas and their data requirements. Recommended starting points are dedicated post-match reports, round race movers, shareable cards, rolling xG and points-versus-pre-match-expectation charts. Shot maps and xG timelines depend on individual-shot data. The [feature plan (14 October 2026)](docs/feature-plan-2026-10-14.md) splits the match page (pre-game, post-game, shots, box scores and Champions League running data), the scorecard, race movers, rating history, games that matter and who's beating the model into fourteen tasks, each sized for one agent session and one PR.
 
-The [Ask panel plan](docs/ask-panel-plan-2026-12-02.md) tracks questions about saved forecasts. The [Ask service](packages/ask/README.md) runs locally, with hosted setup and model selection pending.
+The [Ask panel plan](docs/ask-panel-plan-2026-12-02.md) tracks questions about saved forecasts. The [Ask service](packages/ask/README.md) runs locally, with hosted setup pending.
 
 ## Next
 

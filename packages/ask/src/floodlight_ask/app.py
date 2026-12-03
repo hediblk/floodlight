@@ -191,8 +191,7 @@ def create_app(*, usage_recorded=None):
     if "RENDER" in os.environ and urlsplit(data_root).scheme != "https":
         raise RuntimeError("Set a published HTTPS ASK_DATA_URL on Render.")
     data = Data(data_root)
-    model = os.environ.get("ASK_MODEL")
-    model_agent = agent.make_agent(model) if model else None
+    model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
     origins = os.environ.get("ASK_ALLOWED_ORIGINS", "https://hediblk.github.io")
@@ -259,8 +258,6 @@ def create_app(*, usage_recorded=None):
                             namespace=f"turn-{n + 1}")
 
         async def produce():
-            if model_agent is None:
-                raise RuntimeError("Set ASK_MODEL before asking questions.")
             response, items = await agent.answer(model_agent, body, attached, chat, registry,
                                                  n + 1 < chat_limit, usage_recorded)
             answer = {"conversation_id": str(chat.id), "turn": n + 1,

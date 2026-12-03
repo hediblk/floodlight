@@ -28,7 +28,7 @@ The reference is the Ask page of the SCS hackathon project (Chrome & Oak): an at
 | Limits | 5 questions a chat, 40 a day per account (UTC day), $10 a month at OpenAI. |
 | Daily refresh mid-chat | Always read the latest data; draw a "Data refreshed" divider when it changes. No timestamps on answers. |
 | Where the code lives | This repository: `packages/ask/` and `site/assets/ask.js` (plus its CSS). |
-| Model | A small OpenAI model, chosen by running the test set on two or three candidates. |
+| Model | GPT-6 Luna (`gpt-6-luna`) by default, with an `ASK_MODEL` override. |
 
 ## The experience
 
