@@ -1,6 +1,6 @@
 # Floodlight Ask
 
-A FastAPI service that answers questions about Floodlight's published forecasts. It streams tool status lines and sends one checked answer with evidence and working. See the [API contract](../../docs/ask-panel-plan-2026-12-02.md#api-contract) and [ADR 0005](../../docs/adr/0005-ask-service.md).
+A FastAPI service that answers questions about Floodlight's published forecasts. It streams tool status lines and sends one answer with evidence and working. See the [API contract](../../docs/ask-panel-plan-2026-12-02.md#api-contract) and [ADR 0005](../../docs/adr/0005-ask-service.md).
 
 ## Run locally
 

@@ -25,7 +25,7 @@ packages/ask/
     data.py               published JSON reader, cache, data revision
     calc.py               deterministic arithmetic: blend inversion, Dixon–Coles grid, rank changes
     tools.py              the agent's read-only tools
-    agent.py              Agent, instructions, output type, number check, follow-up filter
+    agent.py              Agent, instructions, output type, evidence selection, follow-up filter
     corpus/               method text, one Markdown file per topic
 ```
 
@@ -72,7 +72,7 @@ Limits are counted from `ask.turns`: the chat count is the conversation's highes
 
 Put the tables in an `ask` schema that isn't exposed through Supabase's Data API, enable row-level security with no policies, and connect as a role that owns only that schema. The site's publishable key must not be able to read any chat.
 
-**Agent memory:** use a small Agents SDK `Session` (`get_items`, `add_items`, `pop_item`, `clear_session`). The SDK's SQLAlchemy session commits its writes independently. The Ask session stages items in memory during the run and saves them in the transaction that saves the checked answer. This keeps failed grounding retries and cancelled runs out of the next turn's history. Each agent input starts with an attachment prefix built from the published IDs and names, so later turns can refer back to earlier subjects.
+**Agent memory:** use a small Agents SDK `Session` (`get_items`, `add_items`, `pop_item`, `clear_session`). The SDK's SQLAlchemy session commits its writes independently. The Ask session stages items in memory during the run and saves them in the transaction that saves the answer. This keeps failed and cancelled runs out of the next turn's history. Each agent input starts with an attachment prefix built from the published IDs and names, so later turns can refer back to earlier subjects.
 
 ## Published data
 
@@ -87,7 +87,7 @@ The service never writes data and never runs a forecast model.
 All read-only `@function_tool`s. Each one:
 
 - emits a `status` event first, in plain English ("Reading fixture 560631…", "Reading Liverpool's ratings since Monday 23 Nov…");
-- returns its numbers as **facts**: `{id, label, value, raw, source}`, where `label` is plain English, `value` the display text, `raw` the number and `source` the field name; and, where there's working to show, **steps** with ids, written by `calc.py`;
+- returns its numbers as **facts**: `{id, label, value, source}`, where `label` is plain English, `value` the display text, `source` the field name; and, where there's working to show, **steps** with ids, written by `calc.py`;
 - registers every fact and step in the turn's registry, which is the only place the evidence board and Show the math are built from.
 
 | Tool | Returns |
@@ -95,9 +95,8 @@ All read-only `@function_tool`s. Each one:
 | `get_match(competition, fixture_id)` | The fixture row: teams, kickoff, status, score, `p`, `elo`, `exp`, `top`, `call`, `p_score`, `btts`, `o25`, `xg`, `xg_source`, `miss`, `xg_p`, whether published before kickoff or reconstructed, and the fixture's notes |
 | `get_match_detail(competition, fixture_id)` | Stats, events and shots from the detail file, when it exists |
 | `blend_breakdown(competition, fixture_id)` | The goal model's outcome shares recovered from `p`, `elo` and `no_odds_weights`, with steps. Marked exact only when the weights file was in force at the forecast's `at`; check in `scripts/build_site_data.py` how reconstructed rows were produced before marking them exact. |
-| `goals_to_chances(competition, home_goals, away_goals)` | Home/draw/away from a Dixon–Coles grid with the league's `rho`, with steps. Always tagged method. |
-| `club_rating_change(club_id, metric, baseline)` | Live value and rank, the baseline Monday's value and rank, the change, the club's league average now and then |
-| `rank_neighbours(club_id, metric, baseline)` | The clubs it passed or was passed by, with the same four numbers each |
+| `goals_to_chances(competition, fixture_id)` | Home/draw/away from a Dixon–Coles grid using the fixture's saved `exp` pair and the league's `rho`, with steps. Always tagged method. |
+| `club_rating_change(club_id, metric, baseline)` | Live value and rank, the baseline Monday's value and rank, the change, the club's league average now and then, and the same comparison for each club it passed or was passed by |
 | `club_games(club_id, since)` | Games since the baseline's `cutoff` in every competition: date, opponent, score, xG |
 | `cl_overview()` | Leaders by title chance, `n_sim`, `as_of`, the bracket champion and its note |
 | `cl_club(club_id)` | Stage chances, title, expected points and position, change since last week |
@@ -108,7 +107,7 @@ Tools reject ids that aren't in published data, rather than guessing.
 
 ## Agent
 
-One `Agent`, run with `Runner.run_streamed` so tool calls become `status` events, and an `output_type`:
+One `Agent`, run with `Runner.run` while the tools emit their own `status` events, and an `output_type`:
 
 ```python
 class Draft(BaseModel):
@@ -128,14 +127,12 @@ The service turns a `Draft` into the contract's Answer: evidence rows and math s
 Instructions, in short:
 
 - Answer in two or three plain sentences for a football fan. No field names, no Greek letters, no code.
-- Every number comes from a fact returned this turn or earlier in the conversation, and is wrapped in `{{ }}`. Never calculate in the text; call a tool.
+- Copy the selected fact’s display value exactly, including units, sign and precision. Wrap it in `{{ }}`. Never calculate in the text; call a tool.
 - Say what the data can't tell. No injuries, tactics, team news or motives: they aren't in the data. Never claim a game or result caused a rating change.
 - Tags: `exact` only when every number is a saved value or exact arithmetic on saved values; `method` when explaining how the model works rather than this game's own numbers; `evidence` when facts sit near a change without attributing it.
 - Wording: "the forecast expected 1.40 goals", never "the goal model expected"; "published before kickoff" or "reconstructed" as the match page says.
 - No betting advice or tips. Explain the forecast instead.
 - Follow-ups: short, answerable by a named tool for the current subject, and not a repeat of a question already asked.
-
-**Number check.** Every `{{ }}` value and every bare number in the lead (not years, dates, scorelines or ordinal positions) must match a registered fact's value, allowing for rounding and for percentages written as fractions. On a mismatch, run once more with a message listing the unmatched numbers; if it still fails, send the `ungrounded` error.
 
 **Follow-up filter.** Drop follow-ups whose `tool` isn't available for the current subject kind, and all of them when the chat has no questions left.
 

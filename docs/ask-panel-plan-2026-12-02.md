@@ -68,7 +68,7 @@ Every answer has four parts:
 3. **Show the math:** a collapsed disclosure with numbered steps and the files read. Opening it costs no question. Arithmetic comes from calculation tools, never from the language model.
 4. **A provenance tag:** **Exact from saved values**, **Method, not this game's numbers** (the method explained, but the saved forecast doesn't hold the breakdown) or **Evidence, not cause** (facts near the change, with no model comparison that attributes it).
 
-A check compares every number in the lead with the tool results (within rounding); an unmatched number fails the answer rather than reaching the reader.
+The agent copies each quoted value exactly as displayed by its tool and selects the supporting facts for the evidence board.
 
 ### Suggestions
 
@@ -231,14 +231,14 @@ As a stream `error` event, none of them counted:
 
 | `error` | When |
 | --- | --- |
-| `ungrounded` | The answer failed the number check twice |
+| `ungrounded` | The selected evidence or working could not support the answer |
 | `unavailable` | The model provider, the database or a data read failed |
 | `spend_limit` | The provider refused for billing or quota |
 
 ## Stages
 
 0. **Local prototype.** Run the service on localhost with `ASK_DEV_TOKEN` and open the panel with `?ask=1`. This stage supports match subjects and the first tools.
-1. **All four subjects,** Point, follow-ups, the number check, the phone layout and every UI state, still local.
+1. **All four subjects,** Point, follow-ups, the phone layout and every UI state, still local.
 2. **Hosted.** Supabase sign-in, Render deploy, limits, spending ceiling, CORS. Record it in [ADR 0005](adr/0005-ask-service.md): [ADR 0001](adr/0001-site-model-boundary.md) assumes the browser only reads JSON, and the assistant adds a runtime service that reads the same JSON and runs no forecast model.
 
 Both parts reach each stage together. The UI can work ahead against a stub that returns the example Answer above.

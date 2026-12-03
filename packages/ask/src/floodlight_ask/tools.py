@@ -35,7 +35,7 @@ class Reading:
             return
         identifier = f"{self.registry.namespace}:{self.scope}:{key}"
         fact = {"id": identifier, "label": label, "value": str(value) if display is None else display,
-                "raw": value if isinstance(value, (int, float)) else None, "source": source}
+                "source": source}
         self.registry.facts[identifier] = {**fact, "file": self.source, "tag": self.tag}
         self.facts.append(fact)
 
@@ -84,7 +84,8 @@ def forecast_origin(row):
     return "Current forecast"
 
 
-@read_tool("Read a fixture's forecast, goal estimates, Elo, scorelines, observed result and xG, notes and rating context. Use the published competition slug and fixture ID.")
+@read_tool("Read forecast, result, notes and ratings. For score questions quote the actual score's saved chance and the likeliest score and chance. "
+           "For a win or loss compare both sides' observed xG and explain the limits of that evidence.")
 async def get_match(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
     r = ctx.context
     r.status(f"Reading fixture {fixture_id}…")
@@ -195,7 +196,8 @@ async def get_match_detail(ctx: RunContextWrapper[Registry], competition: str, f
     return out.result(available=True, providers=list(detail["sources"]), events=events, shots=shots)
 
 
-@read_tool("Reverse the forecast's geometric blend to recover goal-model, Elo and combined outcome shares. Includes the displayed gap between the goal model and Elo, in percentage points.")
+@read_tool("Explain a favourite using that side's goal-model, Elo and combined win shares. For agreement quote the displayed gap in percentage points. "
+           "If the split is unavailable, explain why and use the saved forecast from get_match.")
 async def blend_breakdown(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
     r = ctx.context
     r.status(f"Checking how the models combined for fixture {fixture_id}…")
@@ -223,16 +225,19 @@ async def blend_breakdown(ctx: RunContextWrapper[Registry], competition: str, fi
     return out.result(available=True, origin=forecast_origin(row))
 
 
-@read_tool("Illustrate how the forecast's displayed home and away goals map to home, draw and away chances. Use the goal estimates from get_match. This is a method check.")
-async def goals_to_chances(ctx: RunContextWrapper[Registry], competition: str, home_goals: float, away_goals: float):
+@read_tool("Illustrate how the forecast's expected goals map to chances. Quote home win, draw and away win; the unblended goal estimates are unavailable.")
+async def goals_to_chances(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
     r = ctx.context
     r.status("Building a score grid from the expected goals…")
-    await r.data.competition(competition)
+    row = await r.data.match(competition, fixture_id)
+    if not row.get("exp"):
+        return {"available": False, "reason": "The fixture has no saved expected goals."}
+    home_goals, away_goals = row["exp"]
     engines = (await r.data.read("matchups.json"))["engines"]
     engine = engines["europe" if competition == "champions-league" else competition]
     probs, steps = calc.goal_chances(home_goals, away_goals, engine["rho"], engine["max_goals"])
-    out = r.read(f"grid:{competition}:{home_goals:g}:{away_goals:g}",
-                 f"matchups.json · {competition} low-score correction", "method")
+    out = r.read(f"grid:{competition}:{fixture_id}",
+                 f"matches/{competition}.json · fixture {fixture_id}; matchups.json", "method")
     for i, (label, value) in enumerate(zip(("Home win", "Draw", "Away win"), probs)):
         out.percent(str(i), f"{label} · illustrative score grid", value, "derived")
     out.working(steps)
@@ -242,7 +247,7 @@ async def goals_to_chances(ctx: RunContextWrapper[Registry], competition: str, h
 Topic = Literal["elo", "goals", "blend", "simulation", "xg", "ratings", "champions-league", "forecast-origins"]
 
 
-@read_tool("Read a Floodlight method section: elo, goals, blend, simulation, xg, ratings, champions-league, or forecast-origins. Name the section in the answer.")
+@read_tool("Read a Floodlight method section and name it in the answer. Corpus-only answers have empty evidence and working IDs.")
 async def method(ctx: RunContextWrapper[Registry], topic: Topic):
     r = ctx.context
     r.status("Reading Floodlight’s model notes…")
@@ -333,20 +338,11 @@ async def rating_report(r, clubs, club, metric, baseline, values, ranks, **conte
                       cutoff=week["cutoff"] if week else None, league_average=average_report, **context)
 
 
-@read_tool("Compare a club's current overall, attack or defence rating and rank with the attached Monday baseline. Includes its league's average overall ratings before and after. Use null if the ticket has no baseline.")
+@read_tool("Explain ranking movement since the attached Monday (null without a baseline). Compare the club and the neighbours it crossed, "
+           "including both named leagues’ average changes. A ranking and a match forecast measure different things.")
 async def club_rating_change(ctx: RunContextWrapper[Registry], club_id: int, metric: Metric, baseline: str | None):
     r = ctx.context
     r.status("Reading the club’s current and weekly ratings…")
-    clubs = await r.data.read("clubs.json")
-    club = await r.data.club(club_id)
-    values, ranks = await weekly_ranks(r.data, clubs, metric, baseline)
-    return await rating_report(r, clubs, club, metric, baseline, values, ranks)
-
-
-@read_tool("Find clubs passed or overtaken by in the selected ranking. Includes their current and baseline ratings, ranks and league averages. Use the attached Monday, or null without one.")
-async def rank_neighbours(ctx: RunContextWrapper[Registry], club_id: int, metric: Metric, baseline: str | None):
-    r = ctx.context
-    r.status("Checking who changed places in the ranking…")
     clubs = await r.data.read("clubs.json")
     club = await r.data.club(club_id)
     values, ranks = await weekly_ranks(r.data, clubs, metric, baseline)
@@ -366,10 +362,10 @@ async def rank_neighbours(ctx: RunContextWrapper[Registry], club_id: int, metric
                 continue
             neighbours.append(await rating_report(r, clubs, other, metric, baseline,
                                                   values, ranks, relation=relation))
-    return {"club": club["name"], "baseline": baseline, "neighbours": neighbours, "tag": "evidence"}
+    return await rating_report(r, clubs, club, metric, baseline, values, ranks, neighbours=neighbours)
 
 
-@read_tool("List a club's completed matches in the published competitions since the cut-off of a saved ranking baseline. Pass the baseline Monday or its exact cut-off as since.")
+@read_tool("List games since the ranking baseline or its cutoff when asked about results. Name each opponent and score with the queried club first.")
 async def club_games(ctx: RunContextWrapper[Registry], club_id: int, since: str):
     r = ctx.context
     r.status("Reading the club’s recent results across competitions…")
@@ -405,7 +401,8 @@ async def club_games(ctx: RunContextWrapper[Registry], club_id: int, since: str)
             "available": True, "tag": "evidence"}
 
 
-@read_tool("Read leading Champions League title chances, simulation count, forecast date and the illustrative bracket champion. Shows whether the champion is also the title favourite.")
+@read_tool("Quote the top three Champions League title chances and simulation count. For bracket questions compare its champion to today's favourite "
+           "and use the Champions League method section to explain one permitted draw versus all simulated paths.")
 async def cl_overview(ctx: RunContextWrapper[Registry]):
     r = ctx.context
     r.status("Reading the Champions League title chances and bracket…")
@@ -485,5 +482,5 @@ async def cl_tie(ctx: RunContextWrapper[Registry], stage: str, team1_id: int, te
                       winner=tie["winner"], observed=tie["observed"], bracket_note=note)
 
 
-RANKING_TOOLS = [club_rating_change, rank_neighbours, club_games]
+RANKING_TOOLS = [club_rating_change, club_games]
 CL_TOOLS = [cl_overview, cl_club, cl_tie]

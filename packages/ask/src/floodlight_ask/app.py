@@ -89,7 +89,7 @@ MESSAGES = {
     "unknown_subject": "That subject is missing from the published data.",
     "chat_limit": "This chat has reached its question limit. Start a new chat to keep going.",
     "day_limit": "You have reached today's question limit. Try again after midnight UTC.",
-    "ungrounded": "I could not verify the numbers in that answer. Try asking a more specific question.",
+    "ungrounded": "I could not attach the supporting evidence for that answer. Try asking again.",
     "unavailable": "Floodlight Ask is temporarily unavailable. Try again in a moment.",
     "spend_limit": "Floodlight Ask has reached its provider spending limit.",
 }
@@ -253,15 +253,15 @@ def create_app():
 
         events = asyncio.Queue()
         registry = Registry(published, data.weights, lambda text: events.put_nowait(("status", {"text": text})),
-                            namespace=f"turn-{n + 1}")
+                            namespace=f"turn-{n + 1}", facts=chat.registry.get("facts", {}).copy(),
+                            steps=chat.registry.get("steps", {}).copy())
 
         async def produce():
             response, items = await agent.answer(model_agent, body, attached, chat, registry,
                                                  n + 1 < chat_limit)
             answer = {"conversation_id": str(chat.id), "turn": n + 1,
                       "data_refreshed": n > 0 and chat.revision != revision, **response}
-            remembered = {"facts": {**chat.registry.get("facts", {}), **registry.facts},
-                          "steps": {**chat.registry.get("steps", {}), **registry.steps}}
+            remembered = {"facts": registry.facts, "steps": registry.steps}
             subject = body.subject.model_dump(mode="json") if body.subject else None
             count_after = await store.save(chat, body.question, subject, answer, revision, items, remembered)
             return {**answer, "remaining": remaining(n + 1, count_after)}
