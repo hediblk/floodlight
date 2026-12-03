@@ -75,7 +75,7 @@ Limits are counted from `ask.turns`: the chat count is the conversation's highes
 
 Put the tables in an `ask` schema that isn't exposed through Supabase's Data API, enable row-level security with no policies, and connect as a role that owns only that schema. The site's publishable key must not be able to read any chat.
 
-**Agent memory:** use the Agents SDK's SQLAlchemy session (`agents.extensions.memory`) against `DATABASE_URL` if the pinned SDK version has it; otherwise write a small `Session` (`get_items`, `add_items`, `pop_item`, `clear_session`) over a table. One session per conversation id. Each user message given to the agent is prefixed with the subject it was asked about, for example `[Attached: match · premier-league 560631 · Liverpool v Arsenal]`, so later turns can refer back to earlier subjects.
+**Agent memory:** use a small Agents SDK `Session` (`get_items`, `add_items`, `pop_item`, `clear_session`). The SDK's SQLAlchemy session commits its writes independently. The Ask session stages items in memory during the run and saves them in the transaction that saves the checked answer. This keeps failed grounding retries and cancelled runs out of the next turn's history. Each agent input starts with an attachment prefix built from the published IDs and names, so later turns can refer back to earlier subjects.
 
 ## Published data
 
@@ -149,7 +149,7 @@ Instructions, in short:
 Each turn lists `must` patterns, `must_not` patterns and the expected `tag`. The report prints pass or fail per turn, tokens and cost per conversation, and the model used. Run it on every change to the model, the instructions or a tool, and on two or three candidate models to choose `ASK_MODEL`.
 
 1. Liverpool v Arsenal, "Why did we favour Arsenal?": 43.5%, 42.7%, 43.4%; tag exact; must not "goal model expected".
-2. Follow-up "How closely?": the 0.8-point gap between the goal model and Elo, without re-asking which match.
+2. Follow-up "How closely?": the 0.8-point gap between the displayed goal-model and Elo percentages, without re-asking which match.
 3. "How do 1.40 expected goals become 43%?": 27.7 / 28.9 / 43.4%; tag method.
 4. "How likely was the 0–1 that happened?": 10.6%, and 1–1 at 13.8% as likeliest.
 5. Same match after full time, "Why did Arsenal win?": xG 1.15–0.96; says the data has no team news; must not mention injuries, tactics or luck as a cause.

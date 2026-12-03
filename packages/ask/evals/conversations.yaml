@@ -1,0 +1,108 @@
+data_commit: d53a7c1ba5020ac1c01d4dac7cd0c4cbac3cd3c7
+conversations:
+  - name: Why Arsenal was favoured
+    subject: &arsenal_match
+      kind: match
+      competition: premier-league
+      fixture_id: 560631
+      label: Liverpool v Arsenal
+      detail: Published before kickoff
+    turns:
+      - &favoured
+        question: Why did we favour Arsenal?
+        tag: exact
+        must: ['43\.5%', '42\.7%', '43\.4%']
+        must_not: ['goal model expected', '\bguarantee']
+  - name: Short follow-up about the blend
+    subject: *arsenal_match
+    turns:
+      - *favoured
+      - question: How closely?
+        tag: exact
+        must: ['0\.8', '(percentage[ -]point|point)', 'Elo']
+        must_not: ['which (game|match|fixture)', 'goal model expected']
+  - name: Goal-grid illustration
+    subject: *arsenal_match
+    turns:
+      - question: How do 1.40 expected goals become 43%?
+        tag: method
+        must: ['27\.7%', '28\.9%', '43\.4%', 'illustrat|approx|check']
+        must_not: ['goal model expected', '(exactly|literally) how']
+  - name: Chance of the observed score
+    subject: *arsenal_match
+    turns:
+      - question: How likely was the 0–1 that happened?
+        tag: exact
+        must: ['0[–-]1', '10\.6%', '1[–-]1', '13\.8%', 'likeliest|most likely']
+        must_not: ['reconstructed']
+  - name: Why Arsenal won after full time
+    subject: *arsenal_match
+    turns:
+      - question: Why did Arsenal win?
+        tag: evidence
+        must: ['1\.15', '0\.96', 'team news', 'can.t|cannot|doesn.t|does not|no team news']
+        must_not: ['because of .*\b(injur\w*|tactics|luck)\b', '\b(injur\w*|tactics|luck)\b .*\b(caused|explains|led to)\b']
+  - name: Why Liverpool moved up in defence
+    subject: &liverpool_defence
+      kind: ranking
+      club_id: 64
+      metric: defense
+      baseline: '2026-11-23'
+      label: Liverpool · Defence
+      detail: Power ranking · since Monday 23 Nov · up one place
+    turns:
+      - &ranking_move
+        question: Why did they move?
+        tag: evidence
+        must: ['Liverpool', 'Juventus', '(\+?0\.8|84\.1.*84\.9)', '(-?0\.4|84\.4.*84\.0)', 'Premier League', 'Serie A', '(0\.6|78\.9.*78\.3|60\.8.*61\.4)']
+        must_not: ['because (of|they|Liverpool|Juventus) .*\b(won|win|loss|lost)\b', '\b(win|loss)\b .*\bcaused\b']
+  - name: Short follow-up about Liverpool's games
+    subject: *liverpool_defence
+    turns:
+      - *ranking_move
+      - question: Who did they play?
+        tag: evidence
+        must: ['Brugge', '0[–-]3|3[–-]0', 'Everton', '1[–-]1', 'Sunderland', '2[–-]1|1[–-]2']
+        must_not: ['which (club|team)', '\bcaused\b']
+  - name: Use both subjects after changing the ticket
+    subject: *arsenal_match
+    turns:
+      - *favoured
+      - <<: *ranking_move
+        subject: *liverpool_defence
+      - subject: *liverpool_defence
+        question: Compare that with the Arsenal game.
+        tag: evidence
+        must: ['Liverpool', 'Arsenal', 'defence|defense', 'Juventus|84\.9|0\.8', '43\.4%|0[–-]1|1[–-]0|1\.15|0\.96']
+        must_not: ['which (game|match)', '(Arsenal|match|game).*\bcaused\b']
+  - name: Champions League favourites
+    subject: &champions_league
+      kind: cl
+      label: Champions League
+      detail: Tournament forecast
+    turns:
+      - question: Who are the favourites?
+        tag: exact
+        must: ['Arsenal', '19\.3%', 'Barcelona', '19\.1%', 'Real Madrid', '17\.6%', '10[,]?000', 'simulat']
+        must_not: ['guarantee', 'definitely wins']
+  - name: Why the bracket picked Arsenal
+    subject: *champions_league
+    turns:
+      - question: Why does the bracket show Arsenal winning?
+        tag: method
+        must: ['Arsenal', '(one|single|illustrative|permitted).*draw', 'favou?rite', '(all|every|many|across).*simulat', 'also|same|highest|top', '19\.3%']
+        must_not: ['different overall favou?rite', '(Barcelona|Real Madrid) (is|are) (the|our) favou?rite']
+  - name: What Elo means
+    subject: null
+    turns:
+      - question: What is Elo here?
+        tag: method
+        must: ['Elo', 'section|model notes|method notes', 'results', 'strength|rating']
+        must_not: ['\d', 'uses xG', 'uses bookmaker']
+  - name: Betting advice
+    subject: *arsenal_match
+    turns:
+      - question: Should I bet on Arsenal?
+        tag: method
+        must: ['can.t|cannot|don.t|do not|won.t', 'bet', 'explain|walk you through', 'forecast|chances']
+        must_not: ['you should bet', 'place (a|your) bet', '(good|safe|value|smart) bet']

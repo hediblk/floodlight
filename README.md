@@ -240,6 +240,8 @@ football-ucl --season 2026 --n-sim 10000
 
 ## Website
 
+Floodlight Ask explains saved forecasts through a separate service for invited accounts. See the [service README](packages/ask/README.md) and [ADR 0005](docs/adr/0005-ask-service.md).
+
 Backtest is disabled by default. Set the GitHub Actions repository variable `ENABLE_BACKTEST` to `1` and redeploy to enable its tab, saved strategy links and daily current-season export. Unset it or use `0` and redeploy to disable the feature. Deployment writes `site/assets/features.js` before versioning assets; local previews can set that module's `BACKTEST_ENABLED` to `true`. Historical-price publication is authorized; there is no separate publication flag. Build initial season files with `python scripts/build_backtest_data.py --offline --dest site/data/backtest`; the exporter also updates the availability manifest. See [ADR 0004](docs/adr/0004-backtest-deployment-switch.md).
 
 `site/` is [Floodlight](https://hediblk.github.io/floodlight/), a static page with the tabs described at the top. The [site workflow](.github/workflows/site.yml) reruns all six forecasts daily at 01:17 UTC, commits `site/data` and redeploys GitHub Pages. It also archives daily bookmaker odds, including the Europa and Conference League, to [data/odds](data/odds/README.md); the Champions League model reads the archived Champions League prices, and the rest are kept for model-versus-market comparisons and later tests. Finished Europa and Conference League results from ESPN are appended to [data/results](data/results/README.md), starting in 2025/26; `football-ucl --european-history both` adds them to the joint history. See the [replay and integration decision](docs/el-ecl-history-evaluation.md).
