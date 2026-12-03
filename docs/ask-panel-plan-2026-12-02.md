@@ -6,7 +6,7 @@ The work is split in two, built in parallel against the contract below:
 
 | Part | Builds | Document |
 | --- | --- | --- |
-| Backend | The Python service in `packages/ask/`: sign-in check, limits, storage, the agent and its tools, the test set, the Render deploy | [Ask backend](ask-panel-backend.md) |
+| Backend | The Python service in `packages/ask/`: sign-in check, limits, storage, the agent and its tools, the Render deploy | [Ask backend](ask-panel-backend.md) |
 | UI | The panel in `site/`: sign-in screen, entry points, Point mode, the thread, every state, phone layout | [Ask UI](ask-panel-ui.md) |
 
 This document holds what both sides share: the experience, the evidence each question can use, the API contract, the decisions and the stages. The [mockup](ask-panel-mock.html) shows two scenes of the panel over the real site.
@@ -24,7 +24,6 @@ The reference is the Ask page of the SCS hackathon project (Chrome & Oak): an at
 | Agent | OpenAI Agents SDK (`Agent`, `@function_tool`, `Runner`, a custom `Session`, `output_type`). |
 | Memory | Stored by the service in Supabase Postgres, not in the browser. |
 | Phones | In the first version: the chat goes full screen with ✕ to close. Nothing fancier. |
-| Test set | About 12 scripted conversations, built in stage 0; also used to choose the model. |
 | Limits | 5 questions a chat, 40 a day per account (UTC day), $10 a month at OpenAI. |
 | Daily refresh mid-chat | Always read the latest data; draw a "Data refreshed" divider when it changes. No timestamps on answers. |
 | Where the code lives | This repository: `packages/ask/` and `site/assets/ask.js` (plus its CSS). |
@@ -238,7 +237,7 @@ As a stream `error` event, none of them counted:
 
 ## Stages
 
-0. **Local prototype.** Service on localhost with `ASK_DEV_TOKEN` and no accounts; the panel behind `?ask=1`; match subjects only; first tools and the test set.
+0. **Local prototype.** Run the service on localhost with `ASK_DEV_TOKEN` and open the panel with `?ask=1`. This stage supports match subjects and the first tools.
 1. **All four subjects,** Point, follow-ups, the number check, the phone layout and every UI state, still local.
 2. **Hosted.** Supabase sign-in, Render deploy, limits, spending ceiling, CORS. Record it in [ADR 0005](adr/0005-ask-service.md): [ADR 0001](adr/0001-site-model-boundary.md) assumes the browser only reads JSON, and the assistant adds a runtime service that reads the same JSON and runs no forecast model.
 

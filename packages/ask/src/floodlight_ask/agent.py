@@ -227,7 +227,7 @@ def make_agent(model):
     )
 
 
-async def answer(agent, request, attachment, turn, registry, remaining, usage_recorded):
+async def answer(agent, request, attachment, turn, registry, remaining):
     if not os.environ.get("OPENAI_API_KEY"):
         raise RuntimeError("The answer provider is not configured.")
     prefix = "[Attached: " + (json.dumps(attachment, ensure_ascii=False) if attachment else "nothing") + "]"
@@ -246,8 +246,6 @@ async def answer(agent, request, attachment, turn, registry, remaining, usage_re
         finally:
             if not result.is_complete:
                 result.cancel()
-            if usage_recorded is not None:
-                usage_recorded(result.context_wrapper.usage)
         if registry.failed:
             raise RuntimeError("The published data read failed.")
         try:

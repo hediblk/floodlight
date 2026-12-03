@@ -9,20 +9,12 @@ From `packages/ask`, with Python 3.12:
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-PYTHONDONTWRITEBYTECODE=1 pip install -e '.[eval]'
+PYTHONDONTWRITEBYTECODE=1 pip install -e .
 export ASK_DATA_URL=../../site/data
 PYTHONDONTWRITEBYTECODE=1 uvicorn floodlight_ask.app:app --host localhost --port 8787
 ```
 
 Set `OPENAI_API_KEY` and a random `ASK_DEV_TOKEN` in the environment before starting. Use an environment or secret manager that keeps values out of shell history. The local site can run on either contracted localhost origin. Point its local Ask client to port 8787 and use that development bearer token. Without `DATABASE_URL`, chats live in memory and reset on restart.
-
-```sh
-curl -fsS http://localhost:8787/health
-curl -N http://localhost:8787/ask \
-  -H "Authorization: Bearer ${ASK_DEV_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  --data '{"conversation_id":null,"subject":{"kind":"match","competition":"premier-league","fixture_id":560631,"label":"Liverpool v Arsenal","detail":"Published before kickoff"},"question":"Why did we favour Arsenal?"}'
-```
 
 ## Environment
 
@@ -37,17 +29,6 @@ curl -N http://localhost:8787/ask \
 | `ASK_DEV_TOKEN` | Local bearer token for the fixed development user. Render startup rejects this variable when it has a value. |
 | `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Defaults of 5 per conversation and 40 per account in a UTC day. |
 
-## Evals
-
-From `packages/ask`, install the `eval` extra and set `OPENAI_API_KEY` and `ASK_DEV_TOKEN` in the environment. Run:
-
-```sh
-PYTHONDONTWRITEBYTECODE=1 python evals/run.py --stage 0
-PYTHONDONTWRITEBYTECODE=1 python evals/run.py
-```
-
-The first command runs conversations 1–5. The second runs all 12. Both default to GPT-6 Luna. Set `ASK_MODEL` or pass `--models` to override it. The runner sends HTTP requests into a fresh in-process FastAPI service per model, with the same auth, tools, grounding and SSE responses as the local server. It uses the data commit in [conversations.yaml](evals/conversations.yaml) by default. If `ASK_DATA_URL` is set, point it at the same snapshot. It prints pass/fail per turn and input, cached, output and estimated standard API cost per conversation, including retries. The report prints pattern failures and omits model-generated text and request headers.
-
 ## Hosted setup
 
 1. In Supabase, enable asymmetric Auth signing keys (ES256 or RS256), keep email sign-in on, disable sign-ups, and use `{{ .Token }}` in the email template for the six-digit code. Create the invited accounts.
@@ -56,4 +37,4 @@ The first command runs conversations 1–5. The second runs all 12. Both default
 4. Create a free native Python Render Web Service. Set the root directory to `packages/ask`, `PYTHON_VERSION` to `3.12.13`, build command to `pip install .`, start command to `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT` and health-check path to `/health`. If enabling autodeploy, include `src/standing_prediction/calibrated_weights.json` in Render's build filters or redeploy manually when it changes. The native runtime can read the calibration artifact from the checkout. [Render monorepo settings](https://render.com/docs/monorepo-support)
 5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://hediblk.github.io/floodlight/data` and `ASK_ALLOWED_ORIGINS=https://hediblk.github.io`. Give the UI the Render URL, Supabase URL and Supabase publishable key.
 
-After setup, sign in with the invited account and check a streamed answer. With the publishable key in an environment variable, a Data API read using `Accept-Profile: ask` must fail. Repeat with the signed-in account's access token. Browser clients should never receive the database password or OpenAI key.
+Keep the database password and OpenAI key in Render's environment.

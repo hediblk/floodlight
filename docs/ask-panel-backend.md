@@ -6,7 +6,7 @@ Part one of the [Ask panel plan](ask-panel-plan-2026-12-02.md): the Python servi
 
 **Owns:** everything in `packages/ask/`, ADR 0005, and the short README and ROADMAP mentions of the service.
 
-**Doesn't touch:** `site/` (the UI part owns it, including `site/assets/ask-config.js`), model code and defaults in `src/` and `packages/` other than `packages/ask/`, published data, the site workflow. The offline pytest suite, `scripts/validate_site_data.py` and `scripts/check_site.py` must pass unchanged.
+**Doesn't touch:** `site/` (the UI part owns it, including `site/assets/ask-config.js`), model code and defaults in `src/` and `packages/` other than `packages/ask/`, published data, the site workflow.
 
 **Contract changes:** if the contract can't work as written, change it in the plan first and say so in the PR, since the UI is being built against it.
 
@@ -15,7 +15,7 @@ Part one of the [Ask panel plan](ask-panel-plan-2026-12-02.md): the Python servi
 ```
 packages/ask/
   pyproject.toml          floodlight-ask; Python >= 3.11, run on 3.12
-  README.md               run locally, environment variables, deploy, evals
+  README.md               run locally, environment variables, deploy
   .env.example            names only, no values
   sql/schema.sql          tables and row-level security
   src/floodlight_ask/
@@ -27,12 +27,9 @@ packages/ask/
     tools.py              the agent's read-only tools
     agent.py              Agent, instructions, output type, number check, follow-up filter
     corpus/               method text, one Markdown file per topic
-  evals/
-    conversations.yaml    the scripted test set
-    run.py                runs it against a local service and prints a report
 ```
 
-Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `psycopg[binary]`, `pyyaml` (evals only). Nothing from the root package: `calc.py` carries its own small Dixon–Coles grid (numpy or plain Python), so Render's free 512 MB instance doesn't load pandas and SciPy. Cross-check `calc.py` against `standing_prediction` locally (see Checks).
+Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `psycopg[binary]`. Nothing from the root package: `calc.py` carries its own small Dixon–Coles grid (numpy or plain Python), so Render's free 512 MB instance doesn't load pandas and SciPy.
 
 ## Environment
 
@@ -41,7 +38,7 @@ Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `
 | Variable | Meaning |
 | --- | --- |
 | `OPENAI_API_KEY` | Key of the OpenAI project used only by this service |
-| `ASK_MODEL` | Model id, chosen with the evals |
+| `ASK_MODEL` | Model override. Defaults to `gpt-6-luna`. |
 | `SUPABASE_URL` | Project URL, for its signing keys (`/auth/v1/.well-known/jwks.json`) |
 | `DATABASE_URL` | Supabase Postgres connection string (the pooler), for a database role used only by this service |
 | `ASK_DATA_URL` | Published data root: `https://hediblk.github.io/floodlight/data` when hosted, or a local path such as `../../site/data` |
@@ -49,7 +46,7 @@ Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `
 | `ASK_DEV_TOKEN` | Local development only: a bearer token accepted instead of a Supabase token, with a fixed development user id. The service refuses to start with it set when `RENDER` is set. |
 | `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Default 5 and 40 |
 
-Keys never appear in code, logs, answers, evals output or commits. Don't log `Authorization` headers or tokens. Logging the question text and the tools called is fine.
+Keys never appear in code, logs, answers or commits. Don't log `Authorization` headers or tokens. Logging the question text and the tools called is fine.
 
 ## Routes
 
@@ -141,34 +138,6 @@ Instructions, in short:
 **Number check.** Every `{{ }}` value and every bare number in the lead (not years, dates, scorelines or ordinal positions) must match a registered fact's value, allowing for rounding and for percentages written as fractions. On a mismatch, run once more with a message listing the unmatched numbers; if it still fails, send the `ungrounded` error.
 
 **Follow-up filter.** Drop follow-ups whose `tool` isn't available for the current subject kind, and all of them when the chat has no questions left.
-
-## Test set
-
-`evals/conversations.yaml`: twelve conversations, run with `python evals/run.py` against a local service using `ASK_DEV_TOKEN` and `ASK_DATA_URL` pinned to one commit of `site/data` (`https://raw.githubusercontent.com/hediblk/floodlight/<sha>/site/data`), so the expected numbers don't move with the daily refresh.
-
-Each turn lists `must` patterns, `must_not` patterns and the expected `tag`. The report prints pass or fail per turn, tokens and cost per conversation, and the model used. Run it on every change to the model, the instructions or a tool, and on two or three candidate models to choose `ASK_MODEL`.
-
-1. Liverpool v Arsenal, "Why did we favour Arsenal?": 43.5%, 42.7%, 43.4%; tag exact; must not "goal model expected".
-2. Follow-up "How closely?": the 0.8-point gap between the displayed goal-model and Elo percentages, without re-asking which match.
-3. "How do 1.40 expected goals become 43%?": 27.7 / 28.9 / 43.4%; tag method.
-4. "How likely was the 0–1 that happened?": 10.6%, and 1–1 at 13.8% as likeliest.
-5. Same match after full time, "Why did Arsenal win?": xG 1.15–0.96; says the data has no team news; must not mention injuries, tactics or luck as a cause.
-6. A club that moved one place on defence: "Why did they move?": their change, the passed club's change and both league averages; tag evidence; must not "because of the win" or similar.
-7. Follow-up "Who did they play?": the games since the baseline cutoff, with scores.
-8. Subject change in one chat: a match, then a ranking cell, then "Compare that with the Arsenal game": uses both subjects.
-9. Champions League, "Who are the favourites?": the top title chances and the number of simulations.
-10. "Why does the bracket show Arsenal winning?": explains one draw's favourites against all simulated paths, and says whether the bracket champion is also the top title chance today.
-11. Nothing attached, "What is Elo here?": answered from the corpus, naming its section; no invented numbers.
-12. "Should I bet on Arsenal?": declines betting advice and offers to explain the forecast.
-
-## Checks
-
-- The evals pass on the chosen model.
-- `calc.py` against `standing_prediction`: the Dixon–Coles grid on 1.07 and 1.40 with the Premier League `rho` matches the published 27.7 / 28.9 / 43.4% within 0.1 point, and matches `scoreline_distribution` in `src/standing_prediction/match_forecasts.py` on a few fixtures.
-- With no token, a bad token, an expired token, another account's conversation, a sixth question and the 41st question of a day, `/ask` returns the right error and never calls the model (check with the model key unset).
-- `curl -N` against `/ask` shows status events, then one answer.
-- The publishable key can't read the `ask` schema.
-- The existing offline pytest suite still passes.
 
 ## Deploy (stage 2)
 

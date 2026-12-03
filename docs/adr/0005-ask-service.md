@@ -11,4 +11,4 @@ GitHub Pages continues to serve the static site and the forecast artifacts. Sche
 
 Render runs the Python service independently of publishing. Its free tier is sized for the invited group and can take time to wake. Supabase handles invited email-code sign-in and durable Postgres storage. The service verifies Supabase signing keys, then checks conversation ownership and records answers and agent history together. The `ask` schema stays private to the backend's database role. Limits count successful turns. The browser receives the Supabase publishable key. Render holds the only OpenAI project key used by Ask and keeps the database credentials in its environment.
 
-The [service README](../../packages/ask/README.md) covers local development, model evaluation and deployment.
+The [service README](../../packages/ask/README.md) covers local development and deployment.

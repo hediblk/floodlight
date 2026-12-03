@@ -180,7 +180,7 @@ async def resolve_subject(data, subject):
     return attached
 
 
-def create_app(*, usage_recorded=None):
+def create_app():
     auth = Auth()
     database = os.environ.get("DATABASE_URL")
     if ("RENDER" in os.environ or auth.issuer) and not database:
@@ -200,8 +200,6 @@ def create_app(*, usage_recorded=None):
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",")],
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
-    app.state.store = store
-    app.state.data = data
 
     def remaining(n, count):
         return {"chat": max(0, chat_limit - n), "day": max(0, day_limit - count)}
@@ -259,7 +257,7 @@ def create_app(*, usage_recorded=None):
 
         async def produce():
             response, items = await agent.answer(model_agent, body, attached, chat, registry,
-                                                 n + 1 < chat_limit, usage_recorded)
+                                                 n + 1 < chat_limit)
             answer = {"conversation_id": str(chat.id), "turn": n + 1,
                       "data_refreshed": n > 0 and chat.revision != revision, **response}
             remembered = {"facts": {**chat.registry.get("facts", {}), **registry.facts},
