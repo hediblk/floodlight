@@ -15,20 +15,20 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-02T22:47:17.936217+00:00",
-    "url": "https://api.football-data.org/v4/competitions/CL/teams",
-    "sha256": "3c785cd6230828cc0064fc54a873c84f08ceb4010ddd6be7640b496932088bc6",
-    "snapshot": "data/players/rosters/2026-12-02/CL.json"
+    "observed_at": "2026-12-05T09:04:29.133619+00:00",
+    "url": "https://api.football-data.org/v4/competitions/PL/teams",
+    "sha256": "7e88f08e12a47c498747ae4d66f17ba1b1a9ed0e930419ff34755ba9184f8186",
+    "snapshot": "data/players/rosters/2026-12-05/PL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
   "coverage": {
-    "players": 29,
+    "players": 30,
     "matched": 29
   },
   "ideal_xi": {
     "formation": "4-3-3",
-    "status": "complete",
+    "status": "provisional",
     "mean_overall": 84.5,
     "slots": [
       {
@@ -723,6 +723,16 @@
       }
     },
     {
+      "id": 302268,
+      "name": "Joshua Sonni-Lambie",
+      "dob": "2007-11-16",
+      "provider_position": null,
+      "status": "unmatched",
+      "method": null,
+      "ea": null,
+      "reason": "no_name_and_birth_date_match"
+    },
+    {
       "id": "observed:uefa:250154417",
       "name": "Luke Chambers",
       "dob": null,
@@ -759,8 +769,8 @@
       "last_seen": "2026-11-25"
     }
   ],
-  "baseline_id": "fa993b821230af7c",
-  "generated_at": "2026-12-02T22:47:25.291639+00:00",
+  "baseline_id": "210556adf1c385d6",
+  "generated_at": "2026-12-05T09:05:01.003831+00:00",
   "usage": {
     "premier-league": {
       "source": "understat",
@@ -1120,6 +1130,17 @@
           ],
           "xg": 0.4113,
           "xa": 0.0424
+        },
+        "302268": {
+          "starts": 0,
+          "sub": 0,
+          "minutes": 0,
+          "share": 0.0,
+          "known_games": 1,
+          "unknown_games": 12,
+          "provider_ids": [],
+          "xg": 0,
+          "xa": 0
         },
         "observed:uefa:250154417": {
           "starts": 0,
@@ -2960,6 +2981,17 @@
           "avg_x": 0.6262,
           "avg_y": 0.4914
         },
+        "302268": {
+          "starts": 0,
+          "sub": 0,
+          "minutes": 0,
+          "share": 0.0,
+          "known_games": 5,
+          "unknown_games": 0,
+          "provider_ids": [],
+          "avg_x": null,
+          "avg_y": null
+        },
         "observed:uefa:250154417": {
           "starts": 0,
           "sub": 2,
@@ -3853,5 +3885,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-02T22:48:05.008283+00:00"
+  "usage_generated_at": "2026-12-05T09:05:31.380945+00:00"
 }

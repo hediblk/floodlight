@@ -15,15 +15,15 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:58:36.015226+00:00",
+    "observed_at": "2026-12-05T09:04:20.982455+00:00",
     "url": "https://api.football-data.org/v4/competitions/PD/teams",
-    "sha256": "2d6c638f2d7910ef3af408bf5ccd6f10544dd81570e4a388b760ee8eb4901f94",
-    "snapshot": "data/players/rosters/2026-11-28/PD.json"
+    "sha256": "da6dd149e9ccb853e7a0c3b836aabe7c0b9f29b0f3e716068d9479d033d6d698",
+    "snapshot": "data/players/rosters/2026-12-05/PD.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
   "coverage": {
-    "players": 25,
+    "players": 27,
     "matched": 20
   },
   "ideal_xi": {
@@ -563,6 +563,26 @@
       "reason": "no_name_and_birth_date_match"
     },
     {
+      "id": 304594,
+      "name": "Bafode Gassama",
+      "dob": "2008-01-25",
+      "provider_position": null,
+      "status": "unmatched",
+      "method": null,
+      "ea": null,
+      "reason": "no_name_and_birth_date_match"
+    },
+    {
+      "id": 304586,
+      "name": "Mady",
+      "dob": "2007-01-01",
+      "provider_position": null,
+      "status": "unmatched",
+      "method": null,
+      "ea": null,
+      "reason": "no_name_and_birth_date_match"
+    },
+    {
       "id": 302804,
       "name": "Ibra Danfakha",
       "dob": "2008-12-11",
@@ -631,8 +651,8 @@
       "last_seen": "2026-09-17"
     }
   ],
-  "baseline_id": "7c18f5c892357dab",
-  "generated_at": "2026-11-28T08:59:16.264360+00:00",
+  "baseline_id": "61cea747648fb95c",
+  "generated_at": "2026-12-05T09:05:01.791553+00:00",
   "usage": {
     "la-liga": {
       "source": "understat",
@@ -930,6 +950,28 @@
           "xa": 0.3353
         },
         "260763": {
+          "starts": null,
+          "sub": null,
+          "minutes": null,
+          "share": null,
+          "known_games": 0,
+          "unknown_games": 14,
+          "provider_ids": [],
+          "xg": null,
+          "xa": null
+        },
+        "304594": {
+          "starts": null,
+          "sub": null,
+          "minutes": null,
+          "share": null,
+          "known_games": 0,
+          "unknown_games": 14,
+          "provider_ids": [],
+          "xg": null,
+          "xa": null
+        },
+        "304586": {
           "starts": null,
           "sub": null,
           "minutes": null,
@@ -2745,5 +2787,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-01T17:26:35.272099+00:00"
+  "usage_generated_at": "2026-12-05T09:05:22.324414+00:00"
 }

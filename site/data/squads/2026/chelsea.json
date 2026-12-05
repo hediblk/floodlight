@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:58:44.016348+00:00",
+    "observed_at": "2026-12-05T09:04:29.133619+00:00",
     "url": "https://api.football-data.org/v4/competitions/PL/teams",
-    "sha256": "b62ca6c954710eff7ee851fffc6f8797be15e3e1c20a1e4d69b9baaeabcc1832",
-    "snapshot": "data/players/rosters/2026-11-28/PL.json"
+    "sha256": "7e88f08e12a47c498747ae4d66f17ba1b1a9ed0e930419ff34755ba9184f8186",
+    "snapshot": "data/players/rosters/2026-12-05/PL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
@@ -660,8 +660,8 @@
       }
     }
   ],
-  "baseline_id": "6f018a1968147cfe",
-  "generated_at": "2026-11-28T08:59:15.111700+00:00",
+  "baseline_id": "21d5899e5f7e1ed0",
+  "generated_at": "2026-12-05T09:05:01.056354+00:00",
   "usage": {
     "premier-league": {
       "source": "understat",
@@ -2659,5 +2659,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-02T22:47:41.522159+00:00"
+  "usage_generated_at": "2026-12-05T09:05:13.029891+00:00"
 }

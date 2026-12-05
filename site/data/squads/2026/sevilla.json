@@ -15,15 +15,15 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:58:36.015226+00:00",
+    "observed_at": "2026-12-05T09:04:20.982455+00:00",
     "url": "https://api.football-data.org/v4/competitions/PD/teams",
-    "sha256": "2d6c638f2d7910ef3af408bf5ccd6f10544dd81570e4a388b760ee8eb4901f94",
-    "snapshot": "data/players/rosters/2026-11-28/PD.json"
+    "sha256": "da6dd149e9ccb853e7a0c3b836aabe7c0b9f29b0f3e716068d9479d033d6d698",
+    "snapshot": "data/players/rosters/2026-12-05/PD.json"
   },
   "identity_overrides_sha256": "de81a2ba7a3ebce65df28c0fc55ee669a90583b5c9df47e45d83ac6fd35f58b6",
   "method": "ea-position-assignment-v1",
   "coverage": {
-    "players": 29,
+    "players": 30,
     "matched": 25
   },
   "ideal_xi": {
@@ -666,6 +666,16 @@
       }
     },
     {
+      "id": 304412,
+      "name": "Adrián Pérez",
+      "dob": "2007-09-05",
+      "provider_position": null,
+      "status": "unmatched",
+      "method": null,
+      "ea": null,
+      "reason": "no_name_and_birth_date_match"
+    },
+    {
       "id": 304245,
       "name": "Marc Scuri",
       "dob": "2005-08-21",
@@ -732,8 +742,8 @@
       "last_seen": "2026-08-22"
     }
   ],
-  "baseline_id": "b908c09835b14c4a",
-  "generated_at": "2026-11-28T08:59:15.828399+00:00",
+  "baseline_id": "54e3690085f42633",
+  "generated_at": "2026-12-05T09:05:01.468856+00:00",
   "usage": {
     "la-liga": {
       "source": "understat",
@@ -1072,6 +1082,17 @@
           ],
           "xg": 0.6025,
           "xa": 0.2845
+        },
+        "304412": {
+          "starts": 0,
+          "sub": 0,
+          "minutes": 0,
+          "share": 0.0,
+          "known_games": 10,
+          "unknown_games": 4,
+          "provider_ids": [],
+          "xg": 0,
+          "xa": 0
         },
         "304245": {
           "starts": 0,
@@ -2932,5 +2953,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-11-30T09:55:35.532459+00:00"
+  "usage_generated_at": "2026-12-05T09:05:47.084586+00:00"
 }

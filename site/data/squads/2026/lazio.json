@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:58:59.615038+00:00",
+    "observed_at": "2026-12-05T09:04:45.791530+00:00",
     "url": "https://api.football-data.org/v4/competitions/SA/teams",
-    "sha256": "86ca3ad9589b2d0d08c3e67d0c79ac73c070f3f27910634779c0664aec3a5098",
-    "snapshot": "data/players/rosters/2026-11-28/SA.json"
+    "sha256": "3ce9cac1cb62510ee657734a026d7fa6fa1089a0cb030e72fb3f8e8a90625245",
+    "snapshot": "data/players/rosters/2026-12-05/SA.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
@@ -789,8 +789,8 @@
       "reason": "no_name_match"
     }
   ],
-  "baseline_id": "154b6f5575ac34ce",
-  "generated_at": "2026-11-28T08:59:15.624717+00:00",
+  "baseline_id": "90ec26742aafc8ad",
+  "generated_at": "2026-12-05T09:05:01.362943+00:00",
   "usage": {
     "serie-a": {
       "source": "understat",
@@ -2860,5 +2860,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-11-29T08:47:49.380406+00:00"
+  "usage_generated_at": "2026-12-05T09:05:26.896783+00:00"
 }

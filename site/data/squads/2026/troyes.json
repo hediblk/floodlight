@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-11-28T08:59:07.631599+00:00",
+    "observed_at": "2026-12-05T09:04:53.705137+00:00",
     "url": "https://api.football-data.org/v4/competitions/FL1/teams",
-    "sha256": "31c5a95ed1a1b910d14cdf730de91897612f23b9d31508a40efb82604d1086a2",
-    "snapshot": "data/players/rosters/2026-11-28/FL1.json"
+    "sha256": "48b5aa2e335dff0c2e7af261b9e7990ce98159c51909da72ff414ec37b009582",
+    "snapshot": "data/players/rosters/2026-12-05/FL1.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
@@ -656,8 +656,8 @@
       "reason": "no_name_match"
     }
   ],
-  "baseline_id": "c0e02f74a07976d5",
-  "generated_at": "2026-11-28T08:59:16.218325+00:00",
+  "baseline_id": "4f8244847fb6b041",
+  "generated_at": "2026-12-05T09:05:01.827601+00:00",
   "usage": {
     "ligue-1": {
       "source": "understat",
@@ -2661,5 +2661,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-11-29T08:48:14.960530+00:00"
+  "usage_generated_at": "2026-12-05T09:05:57.621718+00:00"
 }
