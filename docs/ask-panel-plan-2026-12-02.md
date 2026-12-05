@@ -6,7 +6,7 @@ The work is split in two, built in parallel against the contract below:
 
 | Part | Builds | Document |
 | --- | --- | --- |
-| Backend | The Python service in `packages/ask/`: sign-in check, limits, storage, the agent and its tools, the test set, the Render deploy | [Ask backend](ask-panel-backend.md) |
+| Backend | The Python service in `packages/ask/`: sign-in check, limits, storage, the agent and its tools, the Render deploy | [Ask backend](ask-panel-backend.md) |
 | UI | The panel in `site/`: sign-in screen, entry points, Point mode, the thread, every state, phone layout | [Ask UI](ask-panel-ui.md) |
 
 This document holds what both sides share: the experience, the evidence each question can use, the API contract, the decisions and the stages. The [mockup](ask-panel-mock.html) shows two scenes of the panel over the real site.
@@ -24,11 +24,10 @@ The reference is the Ask page of the SCS hackathon project (Chrome & Oak): an at
 | Agent | OpenAI Agents SDK (`Agent`, `@function_tool`, `Runner`, a custom `Session`, `output_type`). |
 | Memory | Stored by the service in Supabase Postgres, not in the browser. |
 | Phones | In the first version: the chat goes full screen with ✕ to close. Nothing fancier. |
-| Test set | About 12 scripted conversations, built in stage 0; also used to choose the model. |
 | Limits | 5 questions a chat, 40 a day per account (UTC day), $10 a month at OpenAI. |
 | Daily refresh mid-chat | Always read the latest data; draw a "Data refreshed" divider when it changes. No timestamps on answers. |
 | Where the code lives | This repository: `packages/ask/` and `site/assets/ask.js` (plus its CSS). |
-| Model | A small OpenAI model, chosen by running the test set on two or three candidates. |
+| Model | GPT-6 Luna (`gpt-6-luna`) by default, with an `ASK_MODEL` override. |
 
 ## The experience
 
@@ -69,7 +68,7 @@ Every answer has four parts:
 3. **Show the math:** a collapsed disclosure with numbered steps and the files read. Opening it costs no question. Arithmetic comes from calculation tools, never from the language model.
 4. **A provenance tag:** **Exact from saved values**, **Method, not this game's numbers** (the method explained, but the saved forecast doesn't hold the breakdown) or **Evidence, not cause** (facts near the change, with no model comparison that attributes it).
 
-A check compares every number in the lead with the tool results (within rounding); an unmatched number fails the answer rather than reaching the reader.
+The agent copies each quoted value exactly as displayed by its tool and selects the supporting facts for the evidence board.
 
 ### Suggestions
 
@@ -97,7 +96,7 @@ What Floodlight publishes today, what each question can use, and where an answer
 
 Uses the fixture row in `site/data/matches/<competition>.json`: `p` (published blend), `exp` (expected goals of the published forecast), `top` and `p_score` (likeliest scores), `call`, `btts`, `o25`, `elo`, `published`, `at`; plus the ratings run before kickoff (`site/data/history/<season>/ratings/<YYYY-MM>.json`) and the fixture's notes (`site/data/notes/<competition>.json`).
 
-The goal model's outcome share is recoverable exactly. The published site runs without bookmaker prices (`scripts/refresh_site.sh` passes `--no-use-odds`), so `p = 0.844 × goal model + 0.156 × Elo` with the `no_odds_weights` in `src/standing_prediction/calibrated_weights.json` (created 13 Oct 2026). For Liverpool–Arsenal: the goal model gave Arsenal `(0.4339 − 0.156 × 0.4266) ÷ 0.844 = 43.5%`, Elo 42.7%, blend 43.4%. A forecast made before the weights file's `created_at` used other weights, so it can't be tagged Exact with today's file.
+The goal model's outcome shares are recoverable to the precision of the saved probabilities. For individual domestic and Champions League match forecasts, the site uses no direct bookmaker prices. The published blend normalizes `goal_model^w_goal × Elo^w_elo` over home win, draw and away win. To reverse it, normalize `(published ÷ Elo^w_elo)^(1/w_goal)` over those same outcomes using the saved `no_odds_weights`. For Liverpool–Arsenal this gives Arsenal 43.5% from the goal model, 42.7% from Elo and 43.4% from the blend. The two displayed estimates differ by 0.8 percentage points. Only use this artifact for forecasts made on or after its `created_at`.
 
 `exp`, `top` and `p_score` are **after** the blend: `describe_match` (`src/standing_prediction/match_forecasts.py`) rescales the Dixon–Coles score grid so its home/draw/away mass equals the blended `p`, then reads expected goals and scorelines from that grid. Answers say "the forecast expected 1.40 goals for Arsenal", never "the goal model expected 1.40". The goal model's own expected goals aren't published.
 
@@ -195,9 +194,9 @@ Every subject also has `label` and `detail`.
   ],
   "math": {
     "steps": [
-      "Published blend, no bookmaker prices: `p = 0.844 × goal model + 0.156 × Elo`",
-      "Goal model's away win: `(0.4339 − 0.156 × 0.4266) ÷ 0.844 = 0.435`",
-      "Check: `0.844 × 0.435 + 0.156 × 0.427 = 0.434`"
+      "For each outcome, undo Elo's contribution: `q = (p ÷ Elo^0.155832)^(1/0.844168)`",
+      "Normalize the three recovered shares: `q_away ÷ (q_home + q_draw + q_away) = 0.435216`",
+      "The away-win share rounds to 43.5%."
     ],
     "sources": "Premier League matches · fixture 560631 (p, elo, exp, at) · calibrated weights of 13 Oct"
   },
@@ -232,15 +231,15 @@ As a stream `error` event, none of them counted:
 
 | `error` | When |
 | --- | --- |
-| `ungrounded` | The answer failed the number check twice |
+| `ungrounded` | The selected evidence or working could not support the answer |
 | `unavailable` | The model provider, the database or a data read failed |
 | `spend_limit` | The provider refused for billing or quota |
 
 ## Stages
 
-0. **Local prototype.** Service on localhost with `ASK_DEV_TOKEN` and no accounts; the panel behind `?ask=1`; match subjects only; first tools and the test set.
-1. **All four subjects,** Point, follow-ups, the number check, the phone layout and every UI state, still local.
-2. **Hosted.** Supabase sign-in, Render deploy, limits, spending ceiling, CORS. Record it in ADR 0005: [ADR 0001](adr/0001-site-model-boundary.md) assumes the browser only reads JSON, and the assistant adds a runtime service that reads the same JSON and runs no forecast model.
+0. **Local prototype.** Run the service on localhost with `ASK_DEV_TOKEN` and open the panel with `?ask=1`. This stage supports match subjects and the first tools.
+1. **All four subjects,** Point, follow-ups, the phone layout and every UI state, still local.
+2. **Hosted.** Supabase sign-in, Render deploy, limits, spending ceiling, CORS. Record it in [ADR 0005](adr/0005-ask-service.md): [ADR 0001](adr/0001-site-model-boundary.md) assumes the browser only reads JSON, and the assistant adds a runtime service that reads the same JSON and runs no forecast model.
 
 Both parts reach each stage together. The UI can work ahead against a stub that returns the example Answer above.
 
@@ -249,7 +248,7 @@ Both parts reach each stage together. The UI can work ahead against a stub that 
 Things only the owner can do, needed by stage 2:
 
 1. Create a Supabase project. In Auth: turn off sign-ups, keep email sign-in on, and edit the sign-in email template so it sends the six-digit code (`{{ .Token }}`). Create your own user.
-2. Create an OpenAI project used only by this service, with prepaid credits and auto-recharge off, and a $10 monthly budget. Check whether the budget blocks requests or only warns.
+2. Create an OpenAI project used only by this service, with prepaid auto-recharge off and a $10 monthly project spend limit. Enable hard enforcement and allow for the provider's enforcement delay.
 3. Create the Render web service from this repository, root `packages/ask`, and set the environment variables listed in `packages/ask/.env.example`.
 4. Put the Render URL, Supabase URL and Supabase publishable key in `site/assets/ask-config.js`.
 

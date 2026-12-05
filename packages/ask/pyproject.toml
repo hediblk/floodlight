@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "floodlight-ask"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "openai-agents==0.26.2",
+    "fastapi>=0.121,<1",
+    "uvicorn>=0.34,<1",
+    "httpx>=0.28,<1",
+    "pyjwt[crypto]>=2.15.1,<3",
+    "psycopg[binary]>=3.2,<4",
+]
+
+[tool.setuptools.package-data]
+floodlight_ask = ["corpus/*.md"]
