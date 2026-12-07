@@ -774,13 +774,22 @@ def publish_matches(src, dest, competition, prefix):
     history = read_json(path) or {"slug": slug, "season": competition["season"], "fixtures": {}}
     receipts = history["fixtures"]
     previous = read_json(dest / "matches" / f"{slug}.json") or {"matches": []}
-    data = export_matches(src, slug, prefix, receipts, {row["id"]: row for row in previous["matches"]})
+    previous = {row["id"]: row for row in previous["matches"]}
+    data = export_matches(src, slug, prefix, receipts, previous)
     now = pd.Timestamp.now(tz="UTC")
     generated = pd.Timestamp(competition["generated_at"])
     changed = False
     for match in data["matches"]:
-        previous = receipts.get(str(match["id"]))
-        if previous and pd.Timestamp(previous["kickoff"]) <= now:
+        old = previous.get(match["id"], {})
+        if (match["status"] == old.get("status") == "FINISHED" and match["kickoff"] != old["kickoff"]
+                and all(match[key] is not None and match[key] == old.get(key) for key in ("home_id", "away_id"))):
+            detail_path = dest / "match" / competition["season"][:4] / slug / f"{match['id']}.json"
+            detail = read_json(detail_path)
+            if detail and (detail["id"], detail["competition"], detail["kickoff"]) == (match["id"], slug, old["kickoff"]):
+                detail["kickoff"] = match["kickoff"]
+                write_json(detail_path, detail)
+        saved = receipts.get(str(match["id"]))
+        if saved and pd.Timestamp(saved["kickoff"]) <= now:
             continue
         if match["status"] == "FINISHED" or "p" not in match or pd.Timestamp(match["kickoff"]) <= max(now, generated):
             continue
@@ -788,7 +797,7 @@ def publish_matches(src, dest, competition, prefix):
             "kickoff": match["kickoff"], "generated_at": competition["generated_at"],
             **{key: match[key] for key in FORECAST_FIELDS if key in match},
         }
-        if receipt != previous:
+        if receipt != saved:
             receipts[str(match["id"])] = receipt
             changed = True
     if changed:

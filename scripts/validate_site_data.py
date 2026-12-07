@@ -854,11 +854,14 @@ def validate_site_data(data_dir, *, site_dir=None):
             for slug, usage in squad["usage"].items():
                 if slug not in supported:
                     continue  # Historical seasons need not have today's fixtures.
-                fixtures = {f["id"]: f for f in files.get(f"matches/{slug}.json", {}).get("matches", [])}
+                match_file = files.get(f"matches/{slug}.json", {})
+                fixtures = {f["id"]: f for f in match_file.get("matches", [])}
                 for game in usage["games_list"]:
                     fixture = fixtures.get(game["fixture_id"])
                     require(fixture is not None and fixture["status"] == "FINISHED", "usage game has no finished fixture")
-                    require(fixture["kickoff"] == game["kickoff"], "usage kickoff differs from fixture")
+                    if fixture["kickoff"] != game["kickoff"]:
+                        require(datetime.fromisoformat(squad["usage_generated_at"]) <
+                                datetime.fromisoformat(match_file["generated_at"]), "usage kickoff differs from fixture")
                     require(squad["club_id"] in (fixture["home_id"], fixture["away_id"]), "usage club absent from fixture")
                     side = "h" if squad["club_id"] == fixture["home_id"] else "a"
                     require(game["opponent_id"] == fixture["away_id" if side == "h" else "home_id"], "usage opponent differs")
