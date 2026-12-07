@@ -1,7 +1,7 @@
 // Clubs view: a strength ranking for the five leagues and the Champions League, and a profile for every club.
 import {
   LEAGUES, compBySlug, $, esc, getJSON, setStatus, REFRESH_UTC, ordinal, pct, pct1, dec, verdict, sideProbs, sidePair,
-  outcome, expandable, bulb, shortDate, clock, callScore, clubName, loadForm, formDots, streak, xgBy,
+  outcome, expandable, bulb, shortDate, clock, callScore, clubName, loadForm, formDots, streak, xgBy, askData,
 } from "./core.js";
 import { matchPanel, record, BIG_STAKE, stakeNow } from "./matches.js";
 import { spreadPanel } from "./tables.js";
@@ -117,6 +117,21 @@ async function showIndex() {
   renderScatter();
 }
 
+function rankingSubject(club, metric, label, { rank, d }, baseline, since) {
+  const movement = typeof d === "number" && d !== 0;
+  const direction = d > 0 ? "up" : "down";
+  const change = movement ? ` · ${d > 0 ? "▲" : "▼"}${Math.abs(d)}` : "";
+  return {
+    kind: "ranking", club_id: club.id, metric, baseline, label: `${club.name} · ${label}`,
+    detail: `Power ranking${since ? ` · since Monday ${since}` : ""}${change}`,
+    href: "#clubs", placeholder: `Ask about ${club.name}'s ${label.toLowerCase()}…`,
+    suggestions: movement ? [`Why did ${club.name} move ${direction} on ${label.toLowerCase()}?`,
+      d > 0 ? "Who did they pass?" : "Who passed them?", "Which games are in this change?"]
+      : [`Why is ${club.name} ${ordinal(rank)} on ${label.toLowerCase()}?`,
+        "Who's just above them?", "Which games are in this week?"],
+  };
+}
+
 function renderRanking() {
   const chips = [{ slug: "all", label: "All leagues" }, ...LEAGUES, compBySlug["champions-league"]];
   $("c-chips").innerHTML = chips.map((l) => `<button type="button" class="chip" data-league="${l.slug}" aria-pressed="${leagueFilter === l.slug}">${esc(l.label)}</button>`).join("");
@@ -127,7 +142,7 @@ function renderRanking() {
   const sortable = (key, label) => `<th aria-sort="${sortKey === key ? "descending" : "none"}"><button type="button" data-sort="${key}">${label}${sortKey === key ? " ▾" : ""}</button></th>`;
   const since = view.since && weekDay(view.since);
   /* a strength cell: the value in bold, then its rank and movement, with a hairline meter underneath */
-  const strength = (m, tag) => `<td class="ad"><b>${dec(m.v)}</b>${tag ? ` ${rankTag(m.rank)}${move(m.d, since)}` : ""}<i style="--w:${m.v}%"></i></td>`;
+  const strength = (club, key, label, m) => `<td class="ad" ${askData(rankingSubject(club, key, label, m, view.since, since))}><b>${dec(m.v)}</b>${key !== "rating" ? ` ${rankTag(m.rank)}${move(m.d, since)}` : ""}<i style="--w:${m.v}%"></i></td>`;
   $("c-rank").innerHTML = `<thead><tr><th class="rk l">#</th><th class="mvc" title="Rating places gained or lost since Monday${since ? ` ${since}` : ""}" aria-label="Rating places gained or lost since Monday${since ? ` ${since}` : ""}">±</th><th class="club l">Club</th><th class="l">League</th>
       ${sortable("rating", "Rating")}${sortable("attack", "Attack")}${sortable("defense", "Defence")}
       <th class="sec">Scores</th><th class="sec">Concedes</th></tr></thead>
@@ -138,7 +153,7 @@ function renderRanking() {
         <td class="mvc">${move(m.rating.d, since)}</td>
         <td class="club l"><a href="#clubs/${c.slug}">${clubName(c.id, c.name)}</a></td>
         <td class="l lg">${esc(clubShort(c))}</td>
-        ${strength(m.rating)}${strength(m.attack, true)}${strength(m.defense, true)}
+        ${strength(c, "rating", "Rating", m.rating)}${strength(c, "attack", "Attack", m.attack)}${strength(c, "defense", "Defence", m.defense)}
         <td class="sec">${dec(c.gf, 2)}</td><td class="sec">${dec(c.ga, 2)}</td></tr>`;
     }).join("")}</tbody>`;
   $("c-more").hidden = limit >= shown.length;

@@ -70,10 +70,11 @@ After signing in, the panel switches to the empty Ask state and pings `/health`.
 | Width | Behaviour |
 | --- | --- |
 | ≥ 1200 px | Docked: `position: fixed; top: 0; right: 0; bottom: 0; width: 420px`. `body.ask-open .page` gets `margin-right: 420px`; charts redraw at their measured width (trigger the existing resize path). |
-| 768–1199 px | Overlay: same box with a `box-shadow` on its left edge, the page doesn't reflow. |
+| 768–1199 px | Overlay: same box with a `box-shadow` on its left edge, the page doesn't reflow. Point collapses the panel to its controls until a target is picked or Point is canceled. |
 | < 768 px | Full screen: `inset: 0`, above the header, page scroll locked. ✕ at top right is the only way out (plus browser back, see below). No ⌖ Point. |
 
 It survives hash navigation. On phones, opening the panel pushes a history entry so the back button closes it.
+Returning to an attached item closes the panel on tablets and phones so the source is visible. The conversation stays available when Ask is reopened.
 
 ### Anatomy and values
 
@@ -160,7 +161,7 @@ Three per subject, filled from data the page already has, shown as `↳` buttons
 
 ## States
 
-Every one of these exists in the stub and is visited by the browser check.
+Use the local stub to exercise these states without calling the Ask service.
 
 | State | What shows |
 | --- | --- |
@@ -203,7 +204,8 @@ Questions over 500 characters can't be sent; a dim counter appears in the fine l
 
 ## Checks
 
-- `scripts/check_site.py` gains Ask views run against `?ask=1&askStub=1`: each state in the table above, at desktop, tablet and phone widths, in both themes, with no console errors.
-- The existing site check and `scripts/validate_site_data.py` still pass.
-- Signed out, the site's network requests and layout are unchanged apart from the footer link.
-- One manual run against the real local service once the backend reaches stage 0.
+- Run `scripts/check_site.py --site site` and `scripts/validate_site_data.py --data site/data` for the public site. Signed-out pages load the chat module only when the footer link is used.
+- Serve `site/` on localhost and open `?ask=1&askStub=1#match/premier-league/560631` for the sample evidence board. Check the docked, overlay and full-screen layouts in both themes.
+- Add `&askGuest=1` to preview email-code sign-in. Any sample email works except those starting with `uninvited`. Use `123456` to sign in or `000000` to show an expired code.
+- Add `&askCase=refreshed` to show a refresh divider on the second answer. Set `askCase` to `wake`, `wake_timeout`, `few`, or an API error such as `ungrounded` to exercise those states. The stub clears retryable failures after the first attempt.
+- For a real local run, serve the site on `http://localhost:8000` or `http://localhost:8765`. Start the Ask service on port 8787 and open `?ask=1` without the stub. Enter the development token and ask a question from a match page.

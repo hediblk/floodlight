@@ -121,6 +121,9 @@ export function verdict(m) {
 export const sideProbs = (m, home) => (home ? m.p : [m.p[2], m.p[1], m.p[0]]);
 export const sidePair = (pair, home) => (home ? pair : [pair[1], pair[0]]);
 
+export const askData = (subject) => `data-ask="${esc(JSON.stringify(subject))}"`;
+export const askTag = '<button type="button" class="ask-tag" data-ask-entry>Ask</button>';
+
 /* ---------- recent form ---------- */
 /* Every club's finished games in all six competitions, oldest first:
    { id -> [{ k: kickoff, r: 0 win | 1 draw | 2 loss, h: at home, o: opponent id, gf, ga, tip }] } */

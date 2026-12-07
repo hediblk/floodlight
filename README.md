@@ -240,7 +240,7 @@ football-ucl --season 2026 --n-sim 10000
 
 ## Website
 
-Floodlight Ask explains saved forecasts through a separate service for invited accounts. See the [service README](packages/ask/README.md) and [ADR 0005](docs/adr/0005-ask-service.md).
+**Ask** opens a chat beside the forecast for invited accounts. To try a sample answer, serve `site/` and open [Ask about Liverpool v Arsenal](http://localhost:8000/?ask=1&askStub=1#match/premier-league/560631). The [Ask UI plan](docs/ask-panel-ui.md) covers local checks. See the [service README](packages/ask/README.md) and [ADR 0005](docs/adr/0005-ask-service.md) for hosted setup. The browser uses only the public settings in [ask-config.js](site/assets/ask-config.js).
 
 Backtest is disabled by default. Set the GitHub Actions repository variable `ENABLE_BACKTEST` to `1` and redeploy to enable its tab, saved strategy links and daily current-season export. Unset it or use `0` and redeploy to disable the feature. Deployment writes `site/assets/features.js` before versioning assets; local previews can set that module's `BACKTEST_ENABLED` to `true`. Historical-price publication is authorized; there is no separate publication flag. Build initial season files with `python scripts/build_backtest_data.py --offline --dest site/data/backtest`; the exporter also updates the availability manifest. See [ADR 0004](docs/adr/0004-backtest-deployment-switch.md).
 

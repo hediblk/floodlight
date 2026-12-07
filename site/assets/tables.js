@@ -1,5 +1,5 @@
 // Tables view: the projected final table for one competition.
-import { $, esc, ordinal, num, pct, bulb, getJSON, setStatus, clubName, loadForm, formDots, formPoints } from "./core.js";
+import { $, esc, ordinal, num, pct, bulb, getJSON, setStatus, clubName, loadForm, formDots, formPoints, askData, askTag } from "./core.js";
 import { showRounds } from "./rounds.js";
 import { showRace } from "./race.js";
 import { pointsByClub } from "./model-performance.js";
@@ -41,6 +41,9 @@ function render(data, matches) {
   document.title = `${data.name} forecast ${data.season} · Floodlight`;
   setStatus(data.generated_at, data.data_cutoff);
   renderHero(data);
+  const hero = $("hero");
+  hero.querySelector(".ask-tag")?.remove();
+  delete hero.dataset.ask;
   renderRaces(data);
   showRace(data);
   renderTable(data, matches);
@@ -48,6 +51,16 @@ function render(data, matches) {
   $("ko-frame").hidden = !ucl;
   $("bracket-frame").hidden = !ucl;
   if (ucl) {
+    const subject = {
+      kind: "cl", label: "Champions League", detail: `${data.n_sim.toLocaleString("en-GB")} simulations`,
+      href: "#champions-league", suggestions: ["Who are the favourites and why?",
+        `Why does the bracket show ${data.bracket.champion} winning?`, "What changed since last week?"],
+    };
+    hero.dataset.ask = JSON.stringify(subject);
+    $("bracket-frame").dataset.ask = JSON.stringify(subject);
+    for (const frame of [hero, $("bracket-frame")]) {
+      if (!frame.querySelector(".ask-tag")) frame.insertAdjacentHTML("beforeend", askTag);
+    }
     showRounds(data);
     renderKnockouts(data);
     renderBracket(data);
@@ -150,7 +163,10 @@ function renderTable(data, matches) {
       return `<td class="${cls}">${num(v)}</td>`;
     }).join("");
     const cut = !by && cuts[rank] && rank < n ? `<tr class="cut ${cuts[rank][1]}"><td colspan="${span}"><span>${cuts[rank][0]}</span></td></tr>` : "";
-    return `<tr class="row" data-i="${i}" aria-expanded="false" tabindex="0">
+    const subject = ucl ? askData({ kind: "cl_club", club_id: t.id, label: t.name, detail: "Champions League",
+      href: "#champions-league", suggestions: [`What are ${t.name}'s title chances built on?`,
+        "How likely are they to reach the last 16?", "What changed since last week?"] }) : "";
+    return `<tr class="row" data-i="${i}" aria-expanded="false" tabindex="0" ${subject}>
       <td class="rk l">${String(rank).padStart(2, "0")}</td>
       <td class="club l" title="${esc(t.full)}">${clubName(t.id, t.name)}</td>
       <td class="l">${formDots(t.id)}</td>
@@ -295,7 +311,12 @@ function renderBracket(data) {
     // league-phase places live in the tip, which keeps the play-off rows narrow enough for both halves to fit
     const placed = (name) => (stage === "playoffs" && seeds.get(name) ? ` (${ordinal(seeds.get(name))})` : "");
     const tip = `${esc(tie.team1)}${placed(tie.team1)} v ${esc(tie.team2)}${placed(tie.team2)}<br>${clubName(tie.winner_id ?? byName.get(tie.winner), tie.winner, "inline")} go through in <b>${tie.advance.toFixed(1)}%</b> of simulations of this tie`;
-    return `<div class="tie" data-w="${esc(key(tie.winner, tie.winner_id))}" ${pos} data-tip="${esc(tip)}">${side(tie.team1, tie.team1_id)}${side(tie.team2, tie.team2_id)}</div>`;
+    const team1 = tie.team1_id ?? byName.get(tie.team1);
+    const team2 = tie.team2_id ?? byName.get(tie.team2);
+    const subject = team1 && team2 ? askData({ kind: "cl_tie", stage, team1_id: team1, team2_id: team2, crest: team1,
+      label: `${tie.team1} v ${tie.team2}`, detail: STAGES.find(([key]) => key === stage)[1], href: "#champions-league",
+      suggestions: [`Why are ${tie.winner} favourites here?`, "How close is this tie?", "How was this pairing chosen?"] }) : "";
+    return `<div class="tie" data-w="${esc(key(tie.winner, tie.winner_id))}" ${pos} data-tip="${esc(tip)}" ${subject}>${side(tie.team1, tie.team1_id)}${side(tie.team2, tie.team2_id)}</div>`;
   };
   // A club already in the last 16 from the league phase: a card with no tie, joined by a dashed line.
   const directHtml = (name, id, pos) => {

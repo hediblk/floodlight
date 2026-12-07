@@ -1,0 +1,106 @@
+// Local browser preview of the Ask contract. No account, service or model is contacted.
+const KEY = "floodlight.ask.stub";
+const params = new URLSearchParams(location.search);
+const scenario = params.get("askCase");
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const json = (value, status = 200) => Response.json(value, { status });
+const problem = (error, status) => json({ error }, status);
+const authProblem = (message, status) => json({ message }, status);
+let failed = false;
+
+const example = {
+  lead: "Both of our models leaned the same way. The goal model on its own gave Arsenal {{43.5%}} and Elo {{42.7%}}, so the forecast settled at {{43.4%}}, expecting {{1.40}} Arsenal goals to Liverpool's {{1.07}}.",
+  evidence: [
+    { label: "Arsenal win · published", value: "43.4%", source: "p" },
+    { label: "Goal model alone", value: "43.5%", source: "derived" },
+    { label: "Elo alone", value: "42.7%", source: "elo" },
+    { label: "Expected goals · forecast", value: "1.07 – 1.40", source: "exp" },
+  ],
+  math: {
+    steps: [
+      "Undo Elo's contribution for each outcome: `q = (p ÷ Elo^0.155832)^(1/0.844168)`.",
+      "Normalize the three recovered shares: `q_away ÷ (q_home + q_draw + q_away) = 0.435216`.",
+      "The away-win share rounds to 43.5%.",
+    ],
+    sources: "Premier League matches · fixture 560631 · calibrated weights of 13 Oct",
+  },
+  tag: "exact",
+  follow_ups: ["How do 1.40 expected goals become 43%?", "How likely was the 0–1 that happened?"],
+};
+
+const method = {
+  lead: "Floodlight draws results and scorelines for each remaining fixture, then ranks the clubs by the competition's rules. A club's title chance is the share of simulations it wins.",
+  evidence: [], math: null, tag: "method",
+  follow_ups: ["How are scorelines forecast?", "What does Elo add?"],
+};
+
+function stream(type, data) {
+  const encoder = new TextEncoder();
+  let timer;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(": preview\r\n\r\nevent: stat"));
+      timer = setTimeout(() => {
+        controller.enqueue(encoder.encode('us\r\ndata: {"text":"Reading saved forecasts…"}\r\n\r\n'));
+        timer = setTimeout(() => {
+          controller.enqueue(encoder.encode(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`));
+          controller.close();
+        }, 550);
+      }, 250);
+    },
+    cancel() { clearTimeout(timer); },
+  });
+  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+}
+
+export async function stubFetch(url, options) {
+  const path = new URL(url, location.origin).pathname;
+  if (path === "/health") {
+    if (["wake", "wake_timeout"].includes(scenario) && !failed) {
+      await wait(2000);
+      failed = true;
+      if (scenario === "wake_timeout") throw new Error();
+    }
+    return json({ ok: true });
+  }
+  const body = options.body && JSON.parse(options.body);
+  if (path.endsWith("/otp")) {
+    if (scenario === "auth_network" && !failed) { failed = true; throw new Error(); }
+    if (scenario === "auth_rate" && !failed) { failed = true; return authProblem("Too many attempts", 429); }
+    return body.email.startsWith("uninvited") ? authProblem("Signups not allowed", 422) : json({});
+  }
+  if (path.endsWith("/verify")) {
+    if (body.token === "000000") return authProblem("Code expired", 403);
+    if (body.token !== "123456") return authProblem("Wrong code", 403);
+    return json({ access_token: "stub-verified" });
+  }
+
+  let chats = {};
+  try { chats = JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { /* Storage is optional in preview. */ }
+  const left = (turns) => ({ chat: 5 - turns.length, day: scenario === "few" ? 5 - turns.length : 40 - turns.length });
+  if (path.startsWith("/conversations/")) {
+    const id = path.split("/").at(-1);
+    const turns = chats[id];
+    return turns ? json({ conversation_id: id, turns, remaining: left(turns) }) : problem("unknown_conversation", 404);
+  }
+  if (path !== "/ask") return problem("unavailable", 404);
+  if (scenario === "signed_out" && options.headers.Authorization !== "Bearer stub-verified") return problem("signed_out", 401);
+  if (["chat_limit", "day_limit"].includes(scenario)) return problem(scenario, 429);
+  if (scenario === "unknown_subject" && body.subject) return problem(scenario, 404);
+  if (scenario === "spend_limit" || (["ungrounded", "unavailable"].includes(scenario) && !failed)) {
+    failed = true;
+    return stream("error", { error: scenario });
+  }
+  const id = body.conversation_id || crypto.randomUUID();
+  if (body.conversation_id && !chats[id]) return problem("unknown_conversation", 404);
+  const turns = chats[id] ||= [];
+  if (turns.length >= 5) return problem("chat_limit", 429);
+  const answer = {
+    ...(body.subject?.fixture_id === 560631 ? example : method),
+    conversation_id: id, turn: turns.length + 1, data_refreshed: scenario === "refreshed" && turns.length > 0,
+  };
+  if (turns.length === 4) answer.follow_ups = [];
+  turns.push({ question: body.question, subject: body.subject, answer });
+  try { sessionStorage.setItem(KEY, JSON.stringify(chats)); } catch { /* Preview is still usable without persistence. */ }
+  return stream("answer", { ...answer, remaining: left(turns) });
+}
