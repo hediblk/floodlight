@@ -448,7 +448,7 @@ Competition = Literal["premier-league", "la-liga", "bundesliga", "serie-a", "lig
 
 @read_tool("Read a league table: position, points and, for a named club and its nearest rivals, games played, goal difference, "
            "expected points, finishing position and title, zone and relegation chances. Without a club, read the whole table with "
-           "projections for the top and bottom. Use cl_overview or cl_club for Champions League knockout chances.")
+           "the four likeliest clubs for the title and each zone. Use cl_overview or cl_club for Champions League knockout chances.")
 async def league_table(ctx: RunContextWrapper[Registry], competition: Competition, club: str | None):
     r = ctx.context
     r.status("Reading the league table and season projections…")
@@ -458,8 +458,7 @@ async def league_table(ctx: RunContextWrapper[Registry], competition: Competitio
     teams = sorted(data["teams"], key=lambda row: row["position"])
     if club is None:
         found = None
-        rows = [(team, "top" if i < 4 else "bottom" if i >= len(teams) - 3 else "brief")
-                for i, team in enumerate(teams)]
+        rows = [(team, "brief") for team in teams]
     else:
         found, ambiguous = await find_club(r, club)
         if ambiguous:
@@ -473,8 +472,22 @@ async def league_table(ctx: RunContextWrapper[Registry], competition: Competitio
     out.fact("as_of", "Season forecast origin", data["as_of"], "as_of")
     out.fact("cutoff", "Results cut-off", data.get("data_cutoff"), "data_cutoff")
     out.fact("n", "Season simulations", data["n_sim"], "n_sim", display=f"{data['n_sim']:,}")
+    zones = data.get("zones", [])
     for team, level in rows:
-        table_row(out, team, data.get("zones", []), level)
+        table_row(out, team, zones, level)
+    if club is None:
+        # The likeliest clubs for each race, ranked by chance rather than by current position.
+        races = [("title", "title chance"), *((zone["key"], f"{zone['label']} zone chance (places {zone['from']}–{zone['to']})")
+                                              for zone in zones)]
+        listed = set()
+        for key, label in races:
+            for team in sorted((team for team in teams if team.get(key, 0) >= 1), key=lambda team: -team[key])[:4]:
+                out.percent(f"{team['id']}:{key}", f"{team['name']} · {label}", team[key] / 100, key)
+                if team["id"] in listed:
+                    continue
+                listed.add(team["id"])
+                out.fact(f"{team['id']}:xpts", f"{team['name']} · expected final points", team["xpts"], "xpts",
+                         display=f"{team['xpts']:.1f}")
     return out.result(competition=league["name"], season=league["season"], teams=len(teams),
                       club=found and found["name"])
 
