@@ -32,8 +32,8 @@ def fetch_ucl_xg(src, cache_dir):
     def get(path, url, keep):
         # Cached payloads are final: a completed scoreboard or a team's published xG.
         nonlocal last, fetched
-        if path.exists():
-            return json.loads(path.read_text())["payload"]
+        if path.exists() and keep(payload := json.loads(path.read_text())["payload"]):
+            return payload
         time.sleep(max(0, 1 - (time.monotonic() - last)))
         last = time.monotonic()
         fetched += 1
@@ -59,8 +59,9 @@ def fetch_ucl_xg(src, cache_dir):
             sides = check_score(event, fixture)
             xg = [team_xg(get(cache_dir / "teams" / f"{event['id']}-{side['id']}.json",
                               f"{CORE}/events/{event['id']}/competitions/{event['id']}/competitors/{side['id']}/statistics",
-                              lambda p: team_xg(p) is not None)) for side in sides]
-            if None in xg:
+                              lambda p: bool(team_xg(p)))) for side in sides]
+            # ESPN reports 0.0 for both sides when it has no xG for a match.
+            if None in xg or xg == [0.0, 0.0]:
                 raise ValueError("ESPN has no team xG")
             found[str(match["id"])] = {"espn": int(event["id"]), "xg": xg}
         except (requests.RequestException, OSError, ValueError, KeyError, TypeError, IndexError) as exc:
