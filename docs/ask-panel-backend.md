@@ -88,7 +88,7 @@ All read-only `@function_tool`s. Each one:
 
 - emits a `status` event first, in plain English ("Reading fixture 560631…", "Reading Liverpool's ratings since Monday 23 Nov…");
 - returns its numbers as **facts**: `{id, label, value, source}`, where `label` is plain English, `value` the display text, `source` the field name; and, where there's working to show, **steps** with ids, written by `calc.py`;
-- registers every fact and step in the turn's registry, which is the only place the evidence board and Show the math are built from.
+- registers every fact and step in the turn's registry, which is the only place the evidence board is built from.
 
 | Tool | Returns |
 | --- | --- |
@@ -101,9 +101,11 @@ All read-only `@function_tool`s. Each one:
 | `cl_overview()` | Leaders by title chance, `n_sim`, `as_of`, the bracket champion and its note |
 | `cl_club(club_id)` | Stage chances, title, expected points and position, change since last week |
 | `cl_tie(stage, team1_id, team2_id)` | Teams, `advance`, `winner`, `observed` and the bracket note |
+| `league_table(competition, club)` | `as_of`, cut-off and `n_sim`; with a club, its row and the four nearest rows (position, played, points, goal difference, expected points, title and zone chances; the club also gets expected and likeliest finish and its points range); without one, every team's position and points, with projections for the top four and bottom three |
+| `club_fixtures(club, when, limit)` | A club's next or latest 1–10 games across `index.json`'s competitions: competition slug and `fixture_id` for `get_match`, opponent, venue, date, and either the saved win/draw/loss chances from the club's side or the score with the club first. Upcoming games that kicked off after the last refresh are listed apart as awaiting a result |
 | `method(topic)` | One corpus section, with its title |
 
-Tools reject ids that aren't in published data, rather than guessing.
+Tools reject ids and club names that aren't in published data, rather than guessing; an ambiguous club name returns the matching names instead.
 
 ## Agent
 
@@ -122,7 +124,7 @@ class FollowUp(BaseModel):
     tool: str                    # the tool that would answer it
 ```
 
-The service turns a `Draft` into the contract's Answer: evidence rows and math steps come from the registry by id (unknown ids fail the answer), `math.sources` is built from the files read.
+The service turns a `Draft` into the contract's Answer: evidence rows and working steps come from the registry by id (unknown ids fail the answer). Steps only set the provenance tag; they aren't sent to the browser.
 
 Instructions, in short:
 

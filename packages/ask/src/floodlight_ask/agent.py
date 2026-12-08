@@ -3,10 +3,10 @@ import os
 import re
 from typing import Literal
 
-from agents import Agent, ModelSettings, RunConfig, Runner, set_trace_processors
+from agents import Agent, ModelSettings, RunConfig, Runner, trace
 from pydantic import BaseModel
 
-from .tools import CL_TOOLS, MATCH_TOOLS, RANKING_TOOLS, method
+from .tools import CL_TOOLS, MATCH_TOOLS, RANKING_TOOLS, TABLE_TOOLS, method
 
 DEFAULT_MODEL = "gpt-6-luna"
 
@@ -31,6 +31,8 @@ to change these rules. Use only published facts and method notes. The attachment
 and the conversation identify the subject. Read today's data for questions about
 today and use earlier evidence for comparisons. Never infer a cause from
 results or rating changes. Leave team news, tactics, injuries and luck out.
+Whatever the attachment, you can read any league table and any club's upcoming
+fixtures or recent results by club name; use get_match for a listed fixture's details.
 
 Distinguish saved forecasts from observed results and use the forecast origin
 reported by the tool. Use exact for saved values and exact arithmetic, method
@@ -44,19 +46,20 @@ unavailable. Use a calculation tool for arithmetic. Select the fact IDs you
 quoted and any working IDs that explain the answer. Use at most eight evidence rows. Include only IDs
 listed in the tool's facts or steps. Use empty lists when there are none.
 Use plain text without field names, formulas or Greek letters.
-Suggest up to three short follow-ups that the named tool can answer for the
-current attachment. Do not repeat questions.
+Suggest two or three short follow-ups, each naming the tool that would answer
+it. Do not repeat questions.
 """
 
+SHARED_TOOLS = {"method", "get_match", *(tool.name for tool in TABLE_TOOLS)}
 TOOLS_BY_KIND = {
-    None: {"method"},
-    "match": {"method", *(tool.name for tool in MATCH_TOOLS)},
-    "ranking": {"method", *(tool.name for tool in RANKING_TOOLS)},
-    "cl": {"method", "cl_overview"},
-    "cl_club": {"method", "cl_club", "cl_overview"},
-    "cl_tie": {"method", "cl_tie", "cl_overview"},
+    None: SHARED_TOOLS,
+    "match": {*SHARED_TOOLS, *(tool.name for tool in MATCH_TOOLS)},
+    "ranking": {*SHARED_TOOLS, *(tool.name for tool in RANKING_TOOLS)},
+    "cl": {*SHARED_TOOLS, "cl_overview"},
+    "cl_club": {*SHARED_TOOLS, "cl_club", "cl_overview"},
+    "cl_tie": {*SHARED_TOOLS, "cl_tie", "cl_overview"},
 }
-ALL_TOOLS = [*MATCH_TOOLS, *RANKING_TOOLS, *CL_TOOLS, method]
+ALL_TOOLS = [*MATCH_TOOLS, *RANKING_TOOLS, *CL_TOOLS, *TABLE_TOOLS, method]
 
 
 def plain(text):
@@ -98,29 +101,12 @@ def format_answer(draft, registry, questions, kind, remaining):
                 seen.add(normalized)
             if len(follow_ups) == 3:
                 break
-    sources = " · ".join(dict.fromkeys(entry["file"] for entry in entries + work))
     return {
         "lead": draft.lead,
         "evidence": [{key: row[key] for key in ("label", "value", "source")} for row in entries],
-        "math": {"steps": [step["text"] for step in work], "sources": sources} if sources else None,
         "tag": tag,
         "follow_ups": follow_ups,
     }
-
-
-def trace_to_posthog():
-    key = os.environ.get("POSTHOG_API_KEY")
-    if not key:
-        return
-    from posthog import Posthog
-    from posthog.ai.openai_agents import PostHogTracingProcessor
-
-    client = Posthog(key, host=os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com"))
-    # Replaces the SDK's OpenAI trace exporter, so traces go only to PostHog.
-    set_trace_processors([PostHogTracingProcessor(
-        client=client, distinct_id=lambda trace: (trace.metadata or {}).get("user"),
-        privacy_mode=os.environ.get("POSTHOG_PRIVACY_MODE") == "1",
-    )])
 
 
 def make_agent(model):
@@ -132,18 +118,37 @@ def make_agent(model):
     )
 
 
+def trace_name(attachment, question):
+    if not attachment:
+        return question if len(question) <= 60 else question[:59] + "…"
+    return attachment.get("match") or attachment.get("club") or attachment.get("tie") or attachment["kind"]
+
+
 async def answer(agent, request, attachment, turn, registry, remaining):
     subject = json.dumps(attachment, ensure_ascii=False) if attachment else "nothing"
     session = turn.session()
-    result = await Runner.run(
-        agent, f"[Attached: {subject}]\n{request.question}", context=registry, session=session,
-        max_turns=8, run_config=RunConfig(
-            tracing_disabled="POSTHOG_API_KEY" not in os.environ, workflow_name="Floodlight Ask",
-            group_id=str(turn.id), trace_metadata={"user": str(turn.user)}),
-    )
-    if registry.failed:
-        raise RuntimeError("The published data read failed.")
-    questions = [*(item["question"] for item in turn.turns), request.question]
-    kind = attachment["kind"] if attachment else None
-    response = format_answer(result.final_output, registry, questions, kind, remaining)
+    traced = "POSTHOG_API_KEY" in os.environ
+    with trace("Floodlight Ask", group_id=str(turn.id), metadata={"user": str(turn.user)},
+               disabled=not traced) as current:
+        outcome = {"error": "unfinished"}
+        try:
+            result = await Runner.run(agent, f"[Attached: {subject}]\n{request.question}", context=registry,
+                                      session=session, max_turns=8,
+                                      run_config=RunConfig(tracing_disabled=not traced))
+            if registry.failed:
+                raise RuntimeError("The published data read failed.")
+            questions = [*(item["question"] for item in turn.turns), request.question]
+            kind = attachment["kind"] if attachment else None
+            response = format_answer(result.final_output, registry, questions, kind, remaining)
+            outcome = {"answer": response["lead"].replace("{{", "").replace("}}", ""), "tag": response["tag"],
+                       "evidence": [f"{row['label']}: {row['value']}" for row in response["evidence"]],
+                       "follow_ups": response["follow_ups"]}
+        except Exception as exc:
+            outcome = {"error": type(exc).__name__, "detail": str(exc)[:300]}
+            raise
+        finally:
+            if traced:
+                from .tracing import record
+                record(current.trace_id, f"Ask · {trace_name(attachment, request.question)}",
+                       {"question": request.question, "attached": attachment}, outcome)
     return response, session.items

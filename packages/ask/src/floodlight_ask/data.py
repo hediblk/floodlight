@@ -1,5 +1,7 @@
 import asyncio
 import json
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -17,6 +19,15 @@ def lookup(rows, identifier):
         if row.get("id") == identifier:
             return row
     raise UnknownSubject
+
+
+CLUB_ALIASES = {"psg": "paris sg", "barca": "barcelona", "spurs": "tottenham", "man utd": "man united",
+                "atleti": "atletico madrid", "bayern munich": "bayern munchen", "inter milan": "inter"}
+
+
+def plain_name(text):
+    text = unicodedata.normalize("NFKD", text.casefold())
+    return " ".join(re.findall(r"[a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c))))
 
 
 def monday(iso):
@@ -80,6 +91,17 @@ class Published:
 
     async def club(self, club_id):
         return lookup((await self.read("clubs.json"))["clubs"], club_id)
+
+    async def clubs_named(self, name):
+        query = plain_name(name)
+        query = CLUB_ALIASES.get(query, query)
+        clubs = (await self.read("clubs.json"))["clubs"]
+        keys = [(club, {plain_name(club[field]) for field in ("name", "full", "slug")}) for club in clubs]
+        found = ([club for club, names in keys if query in names] or
+                 [club for club, names in keys if any(re.search(rf"\b{re.escape(query)}", key) for key in names)])
+        if not query or not found:
+            raise UnknownSubject
+        return found
 
     async def cl_club(self, club_id):
         return lookup((await self.read("champions-league.json"))["teams"], club_id)

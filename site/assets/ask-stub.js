@@ -16,21 +16,13 @@ const example = {
     { label: "Elo alone", value: "42.7%", source: "elo" },
     { label: "Expected goals · forecast", value: "1.07 – 1.40", source: "exp" },
   ],
-  math: {
-    steps: [
-      "Undo Elo's contribution for each outcome: `q = (p ÷ Elo^0.155832)^(1/0.844168)`.",
-      "Normalize the three recovered shares: `q_away ÷ (q_home + q_draw + q_away) = 0.435216`.",
-      "The away-win share rounds to 43.5%.",
-    ],
-    sources: "Premier League matches · fixture 560631 · calibrated weights of 13 Oct",
-  },
   tag: "exact",
   follow_ups: ["How do 1.40 expected goals become 43%?", "How likely was the 0–1 that happened?"],
 };
 
 const method = {
   lead: "Floodlight draws results and scorelines for each remaining fixture, then ranks the clubs by the competition's rules. A club's title chance is the share of simulations it wins.",
-  evidence: [], math: null, tag: "method",
+  evidence: [], tag: "method",
   follow_ups: ["How are scorelines forecast?", "What does Elo add?"],
 };
 
