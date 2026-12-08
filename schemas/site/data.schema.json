@@ -2319,7 +2319,21 @@
             },
             "score_1_1": {
               "$ref": "#/$defs/probability"
+            },
+            "over_2_5": {
+              "$ref": "#/$defs/probability"
+            },
+            "btts": {
+              "$ref": "#/$defs/probability"
             }
+          },
+          "dependentRequired": {
+            "over_2_5": [
+              "btts"
+            ],
+            "btts": [
+              "over_2_5"
+            ]
           },
           "required": [
             "kind",
@@ -2528,6 +2542,32 @@
       "properties": {
         "generated_at": {
           "$ref": "#/$defs/timestamp"
+        },
+        "goal_calibration": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "over_2_5",
+              "btts"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "intercept": {
+                "type": "number"
+              },
+              "slope": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "intercept",
+              "slope"
+            ],
+            "additionalProperties": false
+          }
         },
         "engines": {
           "type": "object",

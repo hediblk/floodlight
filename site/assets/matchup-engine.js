@@ -165,8 +165,15 @@ export function tie(engine, team1, team2, { final = false, secondHome = team1, f
   return { p: win + level * (etWin + el * team1Pens), split, aggregate, games, level };
 }
 
-// Goal markets and likeliest scores from a score grid.
-export function markets(grid) {
+// The saved logistic recalibration of a goal market; identity without coefficients.
+function calibrate(p, c) {
+  if (!c) return p;
+  const q = Math.min(Math.max(p, 1e-9), 1 - 1e-9);
+  return 1 / (1 + Math.exp(-(c.intercept + c.slope * Math.log(q / (1 - q)))));
+}
+
+// Goal markets and likeliest scores from a score grid; over 2.5 and both-teams-score pass through `calibration`.
+export function markets(grid, calibration = {}) {
   let over = 0, btts = 0, eh = 0, ea = 0;
   const scores = [];
   grid.forEach((row, i) => row.forEach((p, j) => {
@@ -177,7 +184,7 @@ export function markets(grid) {
   }));
   scores.sort((x, y) => y[2] - x[2]);
   return {
-    over, btts, exp: [eh, ea], top: scores.slice(0, 5),
+    over: calibrate(over, calibration?.over_2_5), btts: calibrate(btts, calibration?.btts), exp: [eh, ea], top: scores.slice(0, 5),
     clean: [grid.reduce((s, row) => s + row[0], 0), grid[0].reduce((s, p) => s + p, 0)],
   };
 }

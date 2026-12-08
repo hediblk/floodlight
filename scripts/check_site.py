@@ -596,6 +596,10 @@ def check_matchups(context, base, site):
             if (c.kind === 'single') {
                 const g = E.game(engine, c.home, c.away, { neutral: c.neutral });
                 got = [...g.p, ...g.rates, g.grid[1][1]]; want = [...c.p, ...c.rates, c.score_1_1];
+                if ('over_2_5' in c) {
+                    const m = E.markets(g.grid, data.goal_calibration);
+                    got.push(m.over, m.btts); want.push(c.over_2_5, c.btts);
+                }
             } else {
                 got = [E.tie(engine, c.team1, c.team2, { final: c.kind === 'final', secondHome: c.second_home, firstLeg: c.first_leg }).p];
                 want = [c.p];

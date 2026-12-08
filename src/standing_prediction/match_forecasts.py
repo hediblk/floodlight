@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from standing_prediction.defaults import GOAL_CALIBRATION
+
 TOP_SCORELINES = 4
 
 
@@ -31,13 +33,22 @@ def scoreline_distribution(matrix, p_outcome):
     return out / out.sum()
 
 
-def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES):
+def calibrate_goal_market(p, coefficients):
+    if not coefficients:
+        return float(p)
+    intercept, slope = coefficients
+    p = min(max(float(p), 1e-9), 1 - 1e-9)
+    return float(1 / (1 + math.exp(-(intercept + slope * math.log(p / (1 - p))))))
+
+
+def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES, goal_calibration=GOAL_CALIBRATION):
     """Outcome chances, expected goals, likeliest scorelines and goal markets for one fixture.
 
     `pick_score` is the likeliest scoreline within the likeliest outcome, so the predicted
     score never contradicts the predicted result (the overall likeliest score is often a draw
     even when a win is the likelier outcome, because draws spread over fewer scorelines).
     With `score` (home, away goals), also the probability the model gave that exact score.
+    Both-teams-score and over 2.5 pass through `goal_calibration`; None keeps the score grid's raw values.
     """
     dist = scoreline_distribution(matrix, p_outcome)
     goals = np.arange(dist.shape[0])
@@ -50,8 +61,8 @@ def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES):
     out = {
         "p_home": p_home, "p_draw": p_draw, "p_away": p_away,
         "exp_home_goals": float(dist.sum(axis=1) @ goals), "exp_away_goals": float(dist.sum(axis=0) @ goals),
-        "btts": float(dist[1:, 1:].sum()),
-        "over_2_5": float(dist[np.add.outer(goals, goals) >= 3].sum()),
+        "btts": calibrate_goal_market(dist[1:, 1:].sum(), (goal_calibration or {}).get("btts")),
+        "over_2_5": calibrate_goal_market(dist[np.add.outer(goals, goals) >= 3].sum(), (goal_calibration or {}).get("over_2_5")),
         "scorelines": [[int(h), int(a), float(dist[h, a])] for h, a in zip(*np.unravel_index(best, dist.shape))],
         "pick_score": [int(ph), int(pa), float(dist[ph, pa])],
     }

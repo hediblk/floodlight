@@ -18,3 +18,12 @@ if (set(DEFAULT_WEIGHTS) != {"main", "odds", "elo"}
         or not 0 <= DEFAULT_XG_WEIGHT <= 1
         or not np.isfinite(DEFAULT_XG_SCALE) or DEFAULT_XG_SCALE <= 0):
     raise ValueError("Invalid calibrated forecast defaults.")
+
+# Logistic recalibration of the displayed goal markets; see docs/goal-market-calibration.md.
+_goals_path = Path(__file__).with_name("goal_market_calibration.json")
+GOAL_CALIBRATION_ARTIFACT = json.loads(_goals_path.read_text()) if _goals_path.exists() else {}
+GOAL_CALIBRATION = {market: (float(values["intercept"]), float(values["slope"]))
+                    for market, values in GOAL_CALIBRATION_ARTIFACT.get("markets", {}).items()}
+if (set(GOAL_CALIBRATION) - {"over_2_5", "btts"}
+        or any(not np.isfinite(a) or not np.isfinite(b) or b <= 0 for a, b in GOAL_CALIBRATION.values())):
+    raise ValueError("Invalid goal-market calibration.")

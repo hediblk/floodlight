@@ -22,6 +22,7 @@ import pandas as pd
 
 from champions_league.identities import AREA_LEAGUES, COUNTRY_LEAGUES, canonical_team
 from standing_prediction import site_history
+from standing_prediction.defaults import GOAL_CALIBRATION_ARTIFACT
 from standing_prediction.scorecard import combine_entries, fixture_diagnostics, scorecard_entry, scoring_rows, valid_pair
 
 
@@ -745,7 +746,8 @@ def export_matchups(src, leagues, ucl, previous=None):
         }
     if "europe" not in engines:
         raise FileNotFoundError(src / "cl_matchup_params.json")
-    return {"generated_at": max(engine["generated_at"] for engine in engines.values()), "engines": engines}
+    return {"generated_at": max(engine["generated_at"] for engine in engines.values()),
+            "goal_calibration": GOAL_CALIBRATION_ARTIFACT.get("markets", {}), "engines": engines}
 
 
 def rated_clubs(src, leagues, ucl):
