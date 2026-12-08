@@ -168,6 +168,8 @@ Weights are renormalized over the models available for a fixture, so without odd
 
 They come from one global fit across the top five leagues, 2015/16–2025/26, stored in `src/standing_prediction/calibrated_weights.json` (version `global-4c0170be18f1`). Forecasts never refit them. To rebuild them, see the [forecast-calibration package](packages/forecast-calibration/README.md).
 
+Over 2.5 goals and both teams to score pass through a separate saved logistic recalibration, `src/standing_prediction/goal_market_calibration.json` (version `goals-d0975ac064e9`), because the raw score grid was overconfident on totals and low on both teams scoring. It improves their out-of-sample log loss by 0.0012 and 0.0020; the score grid, likeliest scores and season simulations are unchanged. See the [goal-market calibration](docs/goal-market-calibration.md).
+
 ## Outputs
 
 ```mermaid

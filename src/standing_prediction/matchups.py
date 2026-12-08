@@ -8,7 +8,7 @@ from pathlib import Path
 
 from standing_prediction.dixon_coles import outcome_probs_from_matrix
 from standing_prediction.ensemble import blend_probabilities
-from standing_prediction.match_forecasts import scoreline_distribution
+from standing_prediction.match_forecasts import describe_match, scoreline_distribution
 
 
 def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=None, max_goals=10):
@@ -30,14 +30,15 @@ def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=
     }
 
 
-# One game's blended chances, goal rates and 1–1 chance from the fitted objects (`model` may be the joint model).
+# One game's blended chances, goal rates, 1–1 chance and goal markets from the fitted objects (`model` may be the joint model).
 def single_reference(model, elo, weights, home, away, *, neutral=False, max_goals=10):
     kwargs = {"neutral": neutral} if neutral else {}
     _, matrix = model.score_matrix(home, away, max_goals=max_goals, **kwargs)
     p = blend_probabilities(outcome_probs_from_matrix(matrix), p_elo=elo(home, away), weights=weights)
-    dist = scoreline_distribution(matrix, p)
+    dist, goal_markets = scoreline_distribution(matrix, p), describe_match(matrix, p)
     return {"kind": "single", "home": home, "away": away, "neutral": neutral, "p": list(p),
-            "rates": list(model.expected_goals(home, away, **kwargs)), "score_1_1": float(dist[1, 1])}
+            "rates": list(model.expected_goals(home, away, **kwargs)), "score_1_1": float(dist[1, 1]),
+            "over_2_5": goal_markets["over_2_5"], "btts": goal_markets["btts"]}
 
 
 def write_matchup_params(path, params):

@@ -339,6 +339,10 @@ PSG's fall is league-level: without the Manchester City–PSG quote, PSG's ratin
 
 Tested and not adopted; see the [report](docs/late-season-stakes.md). Historical stakes come from rerunning the no-odds season simulation at every origin after half the season, with refits that reproduce the saved dataset. A side with nothing to play for is one whose title, top-4, top-6 and relegation chances all swing by less than 3 points across its results. Its fixtures trail the market by 0.0171, against 0.0091 when both sides play for something. A two-coefficient stakes shift on the published blend gains 0.00010 (SE 0.00031) held out, and the market already prices it.
 
+### R4: goal-market calibration (8 December 2026)
+
+Implemented; see the [report](docs/goal-market-calibration.md). The published over 2.5 beat the league rate but trailed the market by 0.0063 and had a logistic slope of 0.76; BTTS ran about two points low. A pooled logistic map per market (`goal_market_calibration.json`, fitted by `football-calibrate-goals`) improves expanding-window log loss on 2017/18–2025/26 by 0.0012 (SE 0.0004) for over 2.5 and 0.0020 (SE 0.0005) for BTTS, better in 8 of 9 seasons each, and points the same way on 2026/27. Per-league intercepts did no better. It changes only the displayed `btts`/`o25`, in Python and the What if engine; the score grid, likeliest scores and season simulations keep the raw goal model.
+
 ## Other existing priorities
 
 Upcoming work is listed in [ROADMAP.md](ROADMAP.md). Dated odds are now archived daily in [data/odds](data/odds/README.md). Add dated disciplinary adjustments and deciding-playoff handling before claiming official-table equivalence. Keep conditional uncertainty and score-derived historical targets explicit. The global weights stay fixed unless explicitly recalibrated; UCL is the separate-package plan above, while larger model experiments remain outside the league package.

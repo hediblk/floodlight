@@ -288,7 +288,7 @@ function throughFrame(ko, home, away, mode) {
 
 function forecastFrame(legs, home, away, mode) {
   const g = legs[state.leg], gh = bySlug[g.home], ga = bySlug[g.away];
-  const m = markets(g.grid), top = m.top[0][2];
+  const m = markets(g.grid, data.goal_calibration), top = m.top[0][2];
   const pc = (x) => `${Math.round(x * 100)}%`;
   const legend = mode === "legs" ? "Each leg" : mode === "final" ? "The 90 minutes" : "The forecast";
   const chips = mode === "legs" ? `<div class="chips wi-legs" role="group" aria-label="Leg">${legs.map((leg, i) =>
