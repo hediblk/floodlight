@@ -2325,6 +2325,18 @@
             },
             "btts": {
               "$ref": "#/$defs/probability"
+            },
+            "raked_1_1": {
+              "$ref": "#/$defs/probability"
+            },
+            "exp_goals": {
+              "$ref": "#/$defs/goalPair"
+            },
+            "clean_sheets": {
+              "type": "array",
+              "prefixItems": [{"$ref":"#/$defs/probability"},{"$ref":"#/$defs/probability"}],
+              "minItems": 2,
+              "maxItems": 2
             }
           },
           "dependentRequired": {
@@ -2333,6 +2345,17 @@
             ],
             "btts": [
               "over_2_5"
+            ],
+            "raked_1_1": [
+              "over_2_5",
+              "exp_goals",
+              "clean_sheets"
+            ],
+            "exp_goals": [
+              "raked_1_1"
+            ],
+            "clean_sheets": [
+              "raked_1_1"
             ]
           },
           "required": [

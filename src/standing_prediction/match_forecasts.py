@@ -1,9 +1,11 @@
 """Per-fixture forecasts: outcome chances, expected goals and the likeliest scores.
 
-A forecast uses the season simulation's scoreline law: the blended home/draw/away
+A forecast starts from the season simulation's scoreline law: the blended home/draw/away
 probabilities, with the score drawn from the goal model's distribution within that
-outcome. Played matches are forecast from a model fitted at 00:00 UTC on their match
-day, so each one only uses results known before kickoff.
+outcome. The displayed grid is then raked so over 2.5 and both-teams-score match their
+saved recalibration; the season simulation keeps the unraked grid. Played matches are
+forecast from a model fitted at 00:00 UTC on their match day, so each one only uses
+results known before kickoff.
 """
 
 from __future__ import annotations
@@ -41,6 +43,49 @@ def calibrate_goal_market(p, coefficients):
     return float(1 / (1 + math.exp(-(intercept + slope * math.log(p / (1 - p))))))
 
 
+# Each score's cell: 4 · outcome (home win, draw, away win) + 2 · over 2.5 + both teams score.
+def goal_cells(shape):
+    home, away = np.indices(shape)
+    return 4 * (np.sign(away - home) + 1) + 2 * (home + away >= 3) + ((home > 0) & (away > 0))
+
+
+GOAL_CELL_GROUPS = ([c for c in range(12) if c & 2], [c for c in range(12) if not c & 2],
+                    [c for c in range(12) if c & 1], [c for c in range(12) if not c & 1])
+RAKE_SWEEPS, RAKE_TOLERANCE = 1000, 1e-12
+
+
+# The smallest change to `dist` (minimum KL divergence) that keeps its home/draw/away masses and moves its
+# over 2.5 and both-teams-score masses to their recalibrated values: iterative proportional fitting over the
+# 12 cells, outcomes fitted last so they always hold. site/assets/matchup-engine.js `rake` mirrors it step for step.
+def rake_goal_markets(dist, goal_calibration):
+    dist = np.asarray(dist, dtype=float)
+    cells = goal_cells(dist.shape)
+    mass = np.bincount(cells.ravel(), weights=dist.ravel(), minlength=12).tolist()
+    over_cells, under_cells, both_cells, not_both_cells = GOAL_CELL_GROUPS
+    over = calibrate_goal_market(sum(mass[c] for c in over_cells), goal_calibration.get("over_2_5"))
+    both = calibrate_goal_market(sum(mass[c] for c in both_cells), goal_calibration.get("btts"))
+    steps = [(over_cells, over), (under_cells, 1 - over), (both_cells, both), (not_both_cells, 1 - both)]
+    steps += [(group, sum(mass[c] for c in group)) for group in ([0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11])]
+    q = list(mass)
+    for _ in range(RAKE_SWEEPS):
+        for group, target in steps:
+            total = sum(q[c] for c in group)
+            if total > 0:
+                for c in group:
+                    q[c] *= target / total
+        if max(abs(sum(q[c] for c in over_cells) - over), abs(sum(q[c] for c in both_cells) - both)) <= RAKE_TOLERANCE:
+            break
+    factor = np.array([q[c] / mass[c] if mass[c] > 0 else 0.0 for c in range(12)])
+    out = dist * factor[cells]
+    return out / out.sum()
+
+
+# The displayed score grid: the goal model matched to the blended outcomes, then raked to the recalibrated goal markets.
+def forecast_grid(matrix, p_outcome, goal_calibration=GOAL_CALIBRATION):
+    dist = scoreline_distribution(matrix, p_outcome)
+    return rake_goal_markets(dist, goal_calibration) if goal_calibration else dist
+
+
 def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES, goal_calibration=GOAL_CALIBRATION):
     """Outcome chances, expected goals, likeliest scorelines and goal markets for one fixture.
 
@@ -48,9 +93,10 @@ def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES, goal_ca
     score never contradicts the predicted result (the overall likeliest score is often a draw
     even when a win is the likelier outcome, because draws spread over fewer scorelines).
     With `score` (home, away goals), also the probability the model gave that exact score.
-    Both-teams-score and over 2.5 pass through `goal_calibration`; None keeps the score grid's raw values.
+    Every field comes from one grid, raked so both-teams-score and over 2.5 match `goal_calibration`;
+    None keeps the goal model's raw grid.
     """
-    dist = scoreline_distribution(matrix, p_outcome)
+    dist = forecast_grid(matrix, p_outcome, goal_calibration)
     goals = np.arange(dist.shape[0])
     best = np.argsort(-dist, axis=None, kind="stable")[:top]
     p_home, p_draw, p_away = (float(p) for p in p_outcome)
@@ -61,8 +107,7 @@ def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES, goal_ca
     out = {
         "p_home": p_home, "p_draw": p_draw, "p_away": p_away,
         "exp_home_goals": float(dist.sum(axis=1) @ goals), "exp_away_goals": float(dist.sum(axis=0) @ goals),
-        "btts": calibrate_goal_market(dist[1:, 1:].sum(), (goal_calibration or {}).get("btts")),
-        "over_2_5": calibrate_goal_market(dist[np.add.outer(goals, goals) >= 3].sum(), (goal_calibration or {}).get("over_2_5")),
+        "btts": float(dist[1:, 1:].sum()), "over_2_5": float(dist[np.add.outer(goals, goals) >= 3].sum()),
         "scorelines": [[int(h), int(a), float(dist[h, a])] for h, a in zip(*np.unravel_index(best, dist.shape))],
         "pick_score": [int(ph), int(pa), float(dist[ph, pa])],
     }

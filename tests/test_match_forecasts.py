@@ -5,7 +5,7 @@ import pytest
 from standing_prediction.club_ratings import club_ratings, points_share
 from standing_prediction.defaults import DEFAULT_WEIGHTS
 from standing_prediction.dixon_coles import DixonColesModel, score_matrix_from_rates
-from standing_prediction.match_forecasts import describe_match, scoreline_distribution
+from standing_prediction.match_forecasts import describe_match, forecast_grid, scoreline_distribution
 from standing_prediction.predict_positions import season_match_forecasts
 
 TEAMS = ["Alpha", "Bravo", "Charlie", "Delta"]
@@ -41,7 +41,7 @@ def test_describe_match_summarises_the_distribution():
     assert probs == sorted(probs, reverse=True) and len(probs) == 4
     assert out["exp_home_goals"] > out["exp_away_goals"]
     assert 0 < out["btts"] < 1 and 0 < out["over_2_5"] < 1
-    assert out["p_score"] == pytest.approx(scoreline_distribution(matrix, (0.6, 0.25, 0.15))[2, 1])
+    assert out["p_score"] == pytest.approx(forecast_grid(matrix, (0.6, 0.25, 0.15))[2, 1])
     assert describe_match(matrix, (0.6, 0.25, 0.15), score=(15, 0))["p_score"] == 0
 
 
@@ -52,7 +52,7 @@ def test_pick_score_agrees_with_the_picked_outcome():
     assert out["scorelines"][0][:2] == [1, 1]
     home, away, p = out["pick_score"]
     assert home > away
-    dist = scoreline_distribution(matrix, (0.42, 0.30, 0.28))
+    dist = forecast_grid(matrix, (0.42, 0.30, 0.28))
     assert p == pytest.approx(dist[home, away]) == pytest.approx(max(dist[h, a] for h in range(dist.shape[0]) for a in range(h)))
 
 

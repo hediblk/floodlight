@@ -95,7 +95,7 @@ export function rescale(m, p) {
   return out.map((row) => row.map((x) => x / total));
 }
 
-// One game: blended chances, goal rates and the blended score grid.
+// One game: blended chances, goal rates and the blended score grid (unraked: the tie maths and Play it's ties use it).
 export function game(engine, home, away, opts = {}) {
   const r = rates(engine, home, away, opts);
   const m = scoreMatrix(r[0], r[1], engine.rho, engine.max_goals);
@@ -172,8 +172,39 @@ function calibrate(p, c) {
   return 1 / (1 + Math.exp(-(c.intercept + c.slope * Math.log(q / (1 - q)))));
 }
 
-// Goal markets and likeliest scores from a score grid; over 2.5 and both-teams-score pass through `calibration`.
-export function markets(grid, calibration = {}) {
+// Each score's cell: 4 · outcome (home win, draw, away win) + 2 · over 2.5 + both teams score.
+const goalCell = (i, j) => 4 * (i > j ? 0 : i === j ? 1 : 2) + 2 * (i + j >= 3) + (i > 0 && j > 0 ? 1 : 0);
+const CELLS = [...Array(12).keys()];
+const GOAL_GROUPS = [CELLS.filter((c) => c & 2), CELLS.filter((c) => !(c & 2)), CELLS.filter((c) => c & 1), CELLS.filter((c) => !(c & 1))];
+
+// The displayed score grid: the smallest change to `grid` (minimum KL divergence) that keeps its home/draw/away
+// masses and moves over 2.5 and both-teams-score to `calibration`, by iterative proportional fitting over the 12
+// cells, outcomes last. Mirrors match_forecasts.rake_goal_markets step for step; without calibration, the grid itself.
+export function rake(grid, calibration) {
+  if (!calibration?.over_2_5 && !calibration?.btts) return grid;
+  const mass = new Array(12).fill(0);
+  grid.forEach((row, i) => row.forEach((p, j) => { mass[goalCell(i, j)] += p; }));
+  const sum = (q, group) => group.reduce((s, c) => s + q[c], 0);
+  const [overCells, underCells, bothCells, notBothCells] = GOAL_GROUPS;
+  const over = calibrate(sum(mass, overCells), calibration.over_2_5), both = calibrate(sum(mass, bothCells), calibration.btts);
+  const steps = [[overCells, over], [underCells, 1 - over], [bothCells, both], [notBothCells, 1 - both],
+    ...[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]].map((group) => [group, sum(mass, group)])];
+  const q = mass.slice();
+  for (let sweep = 0; sweep < 1000; sweep++) {
+    for (const [group, target] of steps) {
+      const total = sum(q, group);
+      if (total > 0) for (const c of group) q[c] *= target / total;
+    }
+    if (Math.max(Math.abs(sum(q, overCells) - over), Math.abs(sum(q, bothCells) - both)) <= 1e-12) break;
+  }
+  const factor = q.map((x, c) => (mass[c] > 0 ? x / mass[c] : 0));
+  const out = grid.map((row, i) => row.map((p, j) => p * factor[goalCell(i, j)]));
+  const total = out.flat().reduce((s, x) => s + x, 0);
+  return out.map((row) => row.map((x) => x / total));
+}
+
+// Goal markets, expected goals, clean sheets and likeliest scores, all summed from one score grid.
+export function markets(grid) {
   let over = 0, btts = 0, eh = 0, ea = 0;
   const scores = [];
   grid.forEach((row, i) => row.forEach((p, j) => {
@@ -184,7 +215,7 @@ export function markets(grid, calibration = {}) {
   }));
   scores.sort((x, y) => y[2] - x[2]);
   return {
-    over: calibrate(over, calibration?.over_2_5), btts: calibrate(btts, calibration?.btts), exp: [eh, ea], top: scores.slice(0, 5),
+    over, btts, exp: [eh, ea], top: scores.slice(0, 5),
     clean: [grid.reduce((s, row) => s + row[0], 0), grid[0].reduce((s, p) => s + p, 0)],
   };
 }

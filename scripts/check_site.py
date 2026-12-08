@@ -597,8 +597,11 @@ def check_matchups(context, base, site):
                 const g = E.game(engine, c.home, c.away, { neutral: c.neutral });
                 got = [...g.p, ...g.rates, g.grid[1][1]]; want = [...c.p, ...c.rates, c.score_1_1];
                 if ('over_2_5' in c) {
-                    const m = E.markets(g.grid, data.goal_calibration);
+                    const raked = E.rake(g.grid, data.goal_calibration), m = E.markets(raked);
                     got.push(m.over, m.btts); want.push(c.over_2_5, c.btts);
+                    if ('raked_1_1' in c) {
+                        got.push(raked[1][1], ...m.exp, ...m.clean); want.push(c.raked_1_1, ...c.exp_goals, ...c.clean_sheets);
+                    }
                 }
             } else {
                 got = [E.tie(engine, c.team1, c.team2, { final: c.kind === 'final', secondHome: c.second_home, firstLeg: c.first_leg }).p];

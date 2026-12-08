@@ -23,7 +23,8 @@ MARKETS = {"over_2_5": "over", "btts": "both"}
 ARTIFACT = replay.ROOT / "src/standing_prediction/goal_market_calibration.json"
 
 
-def replay_goal_markets(job, *, cache_dir, offline):
+# Every match of one league-season with its replayed goal matrix and blended no-odds outcome chances.
+def replayed_matches(job, *, cache_dir, offline):
     league, season = job
     artifact = json.loads(replay.ARTIFACT.read_text())
     settings = artifact["fit_settings"]
@@ -39,7 +40,6 @@ def replay_goal_markets(job, *, cache_dir, offline):
         history = [load_season(league, year) for year in range(max(2014, season - settings["prior_seasons"]), season + 1)]
     matches = history[-1]
     teams = sorted(set(matches.homeTeam) | set(matches.awayTeam))
-    rows = []
     for origin, group in matches.groupby("forecast_at", sort=True):
         cutoff = pd.to_datetime(origin, utc=True)
         try:
@@ -50,11 +50,16 @@ def replay_goal_markets(job, *, cache_dir, offline):
             _, matrix = model.score_matrix(match.homeTeam, match.awayTeam)
             p = blend_probabilities(model.match_outcome_probs(match.homeTeam, match.awayTeam),
                                     p_elo=elo.predict_probs(match.homeTeam, match.awayTeam), weights=DEFAULT_WEIGHTS)
-            raw = describe_match(matrix, p, goal_calibration=None)
-            rows.append({"league": league, "season": season, "forecast_at": cutoff.isoformat(),
-                         "utcDate": pd.Timestamp(match.utcDate).isoformat(), "homeTeam": match.homeTeam,
-                         "awayTeam": match.awayTeam, "homeGoals": int(match.homeGoals), "awayGoals": int(match.awayGoals),
-                         "over_2_5": raw["over_2_5"], "btts": raw["btts"]})
+            yield {"league": league, "season": season, "forecast_at": cutoff.isoformat(),
+                   "utcDate": pd.Timestamp(match.utcDate).isoformat(), "homeTeam": match.homeTeam,
+                   "awayTeam": match.awayTeam, "homeGoals": int(match.homeGoals), "awayGoals": int(match.awayGoals)}, matrix, p
+
+
+def replay_goal_markets(job, *, cache_dir, offline):
+    rows = []
+    for row, matrix, p in replayed_matches(job, cache_dir=cache_dir, offline=offline):
+        raw = describe_match(matrix, p, goal_calibration=None)
+        rows.append({**row, "over_2_5": raw["over_2_5"], "btts": raw["btts"]})
     return pd.DataFrame(rows)
 
 
