@@ -101,7 +101,7 @@ All read-only `@function_tool`s. Each one:
 | `cl_overview()` | Leaders by title chance, `n_sim`, `as_of`, the bracket champion and its note |
 | `cl_club(club_id)` | Stage chances, title, expected points and position, change since last week |
 | `cl_tie(stage, team1_id, team2_id)` | Teams, `advance`, `winner`, `observed` and the bracket note |
-| `league_table(competition, club)` | `as_of`, cut-off and `n_sim`; with a club, its row and the four nearest rows (position, played, points, goal difference, expected points, title and zone chances; the club also gets expected and likeliest finish and its points range); without one, every team's position and points, with projections for the top four and bottom three |
+| `league_table(competition, club)` | `as_of`, cut-off and `n_sim`; with a club, its row and the four nearest rows (position, played, points, goal difference, expected points, title and zone chances; the club also gets expected and likeliest finish and its points range); without one, every team's position and points, plus the four likeliest clubs (at least 1%) for the title and for each zone, ranked by chance, with their expected points |
 | `club_fixtures(club, when, limit)` | A club's next or latest 1–10 games across `index.json`'s competitions: competition slug and `fixture_id` for `get_match`, opponent, venue, date, and either the saved win/draw/loss chances from the club's side or the score with the club first. Upcoming games that kicked off after the last refresh are listed apart as awaiting a result |
 | `method(topic)` | One corpus section, with its title |
 
