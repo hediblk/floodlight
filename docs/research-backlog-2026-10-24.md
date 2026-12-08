@@ -43,7 +43,7 @@ Report: [late-season stakes](late-season-stakes.md). The code is kept off `main`
 
 ### R4: goal distribution beyond Poisson
 
-- **Status (8 December 2026):** the cheap check found over 2.5 overconfident (logistic slope 0.76, 0.0063 behind the market) and BTTS about two points low. A logistic recalibration of both markets was adopted; see the [goal-market calibration](goal-market-calibration.md). The displayed score grid is now raked to match both markets (exact-score log loss −0.0019 out of sample); the goal model's own grid and the season simulations are unchanged, so the distribution experiment below is still open.
+- **Status (8 December 2026):** the cheap check found over 2.5 overconfident (logistic slope 0.76, 0.0063 behind the market) and BTTS about two points low. A logistic recalibration of both markets was adopted; see the [goal-market calibration](goal-market-calibration.md). The displayed score grid is now raked to match both markets (exact-score log loss −0.0019 out of sample); the goal model's own grid and the season simulations are unchanged, so the distribution experiment below is still open. Drawing the season simulations from the raked grid was tested and not adopted ([report](season-sim-raked-grid.md)).
 - **Idea:** football scores can be less dispersed than Poisson. Dixon–Coles corrects only scores up to 1–1, through ρ (`dixon_coles.py`). A bivariate Weibull count model or Conway–Maxwell–Poisson margins change the whole score grid, mainly draws and totals.
 - **Sources:**
   - Boshnakov, Kharrat and McHale, "A bivariate Weibull count model for forecasting association football scores", *International Journal of Forecasting* (2017).

@@ -84,7 +84,7 @@ Mean forecast share of each score on the test matches: raking moves mass from go
 
 ## What does not change
 
-1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Whether the simulations should draw from the raked grid is the next step. The miss report (`miss_report.py`) keeps the raw grid, which it describes.
+1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Drawing them from the raked grid was tested and not adopted: standings do not change measurably and a two-leg knockout proxy gets slightly worse ([report](season-sim-raked-grid.md)). The miss report (`miss_report.py`) keeps the raw grid, which it describes.
 
 ## Reproduce
 
@@ -107,4 +107,5 @@ PYTHONDONTWRITEBYTECODE=1 football-evaluate-goal-grid --cache-dir .cache --jobs 
 - The 2015/16–2025/26 seasons also chose the xG weight and scale, which shape the raw grid, so the expanding window is not a fully independent holdout.
 - The map is fitted on the five domestic leagues; the Champions League and What if reuse it untested.
 - Raking is a minimal correction, not a new goal distribution: it lifts expected goals by about 0.04 a match and the 7+ goal tail with them. A goal model with a different shape ([R4](research-backlog-2026-10-24.md#r4-goal-distribution-beyond-poisson)) remains open.
+- The season simulations keep the raw grid ([raked draws tested](season-sim-raked-grid.md)), so the match panel's goal markets and the standings come from slightly different grids.
 - The low draw rate (24.4% forecast against 26.1% observed in 2023/24–2025/26) is a 1X2 question and is not addressed here.
