@@ -133,6 +133,7 @@ Light mode needs nothing extra: every value is a token.
 ### Rendering an answer
 
 - **Lead:** escape the text, then turn each `{{…}}` into `<span class="n">…</span>`. No other markup is honoured.
+- **Chart:** between the lead and the board when the answer has one (`ask-chart.js`). A `line` chart is drawn at the thread's measured width in the race chart's style: club colours, a keyed legend whose entries fade the other lines, and a tooltip with each saved day's values. A `bar` chart is a list of chance meters with the display value at the right, red for relegation. Both redraw on resize and theme change.
 - **Evidence board:** one row per item, label and value; `source` isn't shown here.
 - **Tag:** under the board. The earlier Show the math disclosure was removed on 7 Dec 2026: its file paths and field names meant nothing to readers.
 - **Tag text:** `exact` → "Exact from saved values"; `method` → "Method, not this game's numbers"; `evidence` → "Evidence, not cause".
@@ -202,5 +203,6 @@ Questions over 500 characters can't be sent; a dim counter appears in the fine l
 - Run `scripts/check_site.py --site site` and `scripts/validate_site_data.py --data site/data` for the public site. Signed-out pages load the chat module only when the footer link is used.
 - Serve `site/` on localhost and open `?ask=1&askStub=1#match/premier-league/560631` for the sample evidence board. Check the docked, overlay and full-screen layouts in both themes.
 - Add `&askGuest=1` to preview email-code sign-in. Any sample email works except those starting with `uninvited`. Use `12345678` to sign in or `00000000` to show an expired code.
+- With nothing attached, a question containing "moved", "since" or "over the season" returns the sample line chart; the fixture 560631 answer carries the sample bar chart.
 - Add `&askCase=refreshed` to show a refresh divider on the second answer. Set `askCase` to `wake`, `wake_timeout`, `few`, or an API error such as `ungrounded` to exercise those states. The stub clears retryable failures after the first attempt.
 - For a real local run, serve the site on `http://localhost:8000` or `http://localhost:8765`. Start the Ask service on port 8787 and open `?ask=1` without the stub. Enter the development token and ask a question from a match page.

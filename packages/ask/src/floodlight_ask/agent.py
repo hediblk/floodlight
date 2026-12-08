@@ -21,6 +21,7 @@ class Draft(BaseModel):
     evidence_ids: list[str]
     step_ids: list[str]
     tag: Literal["exact", "method", "evidence"]
+    chart: str | None
     follow_ups: list[FollowUp]
 
 
@@ -33,6 +34,7 @@ today and use earlier evidence for comparisons. Never infer a cause from
 results or rating changes. Leave team news, tactics, injuries and luck out.
 Whatever the attachment, you can read any league table and any club's upcoming
 fixtures or recent results by club name; use get_match for a listed fixture's details.
+Use forecast_history for how chances changed over the season.
 
 Distinguish saved forecasts from observed results and use the forecast origin
 reported by the tool. Use exact for saved values and exact arithmetic, method
@@ -46,6 +48,8 @@ unavailable. Use a calculation tool for arithmetic. Select the fact IDs you
 quoted and any working IDs that explain the answer. Use at most eight evidence rows. Include only IDs
 listed in the tool's facts or steps. Use empty lists when there are none.
 Use plain text without field names, formulas or Greek letters.
+When a tool lists charts, set chart to the one ID that best shows your answer
+(always for changes over time); otherwise null. Do not describe the chart.
 Suggest two or three short follow-ups, each naming the tool that would answer
 it. Do not repeat questions.
 """
@@ -105,6 +109,8 @@ def format_answer(draft, registry, questions, kind, remaining):
         "lead": draft.lead,
         "evidence": [{key: row[key] for key in ("label", "value", "source")} for row in entries],
         "tag": tag,
+        # An unknown chart ID is dropped: the chart only illustrates an answer grounded in its evidence.
+        "chart": registry.charts.get(draft.chart) if draft.chart else None,
         "follow_ups": follow_ups,
     }
 
@@ -142,6 +148,7 @@ async def answer(agent, request, attachment, turn, registry, remaining):
             response = format_answer(result.final_output, registry, questions, kind, remaining)
             outcome = {"answer": response["lead"].replace("{{", "").replace("}}", ""), "tag": response["tag"],
                        "evidence": [f"{row['label']}: {row['value']}" for row in response["evidence"]],
+                       "chart": response["chart"] and response["chart"]["title"],
                        "follow_ups": response["follow_ups"]}
         except Exception as exc:
             outcome = {"error": type(exc).__name__, "detail": str(exc)[:300]}

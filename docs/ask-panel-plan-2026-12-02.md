@@ -192,6 +192,11 @@ Every subject also has `label` and `detail`.
     { "label": "Expected goals · forecast", "value": "1.07 – 1.40", "source": "exp" }
   ],
   "tag": "exact",
+  "chart": {
+    "type": "bar", "title": "Liverpool v Arsenal · forecast", "unit": "%",
+    "x": ["Liverpool win", "Draw", "Arsenal win"],
+    "series": [{ "label": "Forecast", "values": [27.72, 28.89, 43.39], "display": ["27.7%", "28.9%", "43.4%"] }]
+  },
   "follow_ups": ["How do 1.40 expected goals become 43%?", "How likely was the 0–1 that happened?"],
   "remaining": { "chat": 4, "day": 39 }
 }
@@ -202,6 +207,7 @@ Every subject also has `label` and `detail`.
 - `lead`: plain text. Every quoted number is wrapped in `{{ }}`; the UI shows those amber. No other markup.
 - `evidence`: 0 to 8 rows; `value` is display-ready text; `source` is the field name, kept for tracing and not shown.
 - `tag`: `exact`, `method` or `evidence`.
+- `chart`: null, or one chart built by a tool from published values. `type` is `line` (`x` holds ISO dates; each series has `label`, nullable `values` aligned to `x` and an optional club `id` for its colour) or `bar` (`x` holds category labels; one series with `values`, the matching display text in `display`, and `tone: "red"` for relegation). `unit` is `%`; `note` is optional.
 - `follow_ups`: 0 to 3; none when `remaining.chat` is 0.
 
 ### Errors

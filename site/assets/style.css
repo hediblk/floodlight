@@ -1609,6 +1609,17 @@ body:not(.ask-signed-in) :is(.ask-tag, .ask-match-link) { display: none; }
 .ask-ev th, .ask-ev td { border-top: 1px solid var(--rule-2); padding: 6px 0; }
 .ask-ev th { color: var(--ink-2); font-weight: 400; text-align: left; padding-right: 12px; }
 .ask-ev td { text-align: right; font-variant-numeric: tabular-nums; }
+.ask-chart { margin: 12px 0 0; }
+.ask-chart figcaption { color: var(--dim); font: 700 11px/1.3 var(--sign); letter-spacing: .16em; text-transform: uppercase; margin-bottom: 8px; }
+.ask-chart .race-legend { margin-top: 8px; }
+.ask-chart-note { color: var(--dim); font-size: 11px; margin: 6px 0 0; }
+.ask-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 11.5px; }
+.ask-bars li { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
+.ask-bars span { color: var(--ink-2); }
+.ask-bars b { font-weight: 700; color: var(--amber-t); font-variant-numeric: tabular-nums; }
+.ask-bars .meter { grid-column: 1 / -1; margin: 0; }
+.ask-bars.red b { color: var(--red); }
+.ask-bars.red .meter i { background: var(--red); }
 .ask-provenance {
   display: inline-block; font: 700 11px/1 var(--sign); letter-spacing: .14em; text-transform: uppercase;
   color: var(--amber-t); border: 1px solid var(--rule); padding: 4px 6px; margin-top: 8px;
