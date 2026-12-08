@@ -273,14 +273,14 @@ function showAuth() {
   field.inputMode = code ? "numeric" : development ? "text" : "email";
   field.autocomplete = development ? "off" : code ? "one-time-code" : "email";
   if (code) {
-    field.pattern = "[0-9]{6}";
-    field.maxLength = 6;
+    field.pattern = "[0-9]{6,10}";
+    field.maxLength = 10;
   } else {
     field.removeAttribute("pattern");
     field.removeAttribute("maxlength");
   }
   $("ask-auth-label").hidden = !available;
-  $("ask-auth-label").textContent = development ? "Development token" : code ? "Six-digit code" : "Email";
+  $("ask-auth-label").textContent = development ? "Development token" : code ? "Email sign-in code" : "Email";
   $("ask-auth-submit").hidden = !available;
   $("ask-auth-submit").textContent = code || development ? "Sign in" : "Send code";
   $("ask-auth-change").hidden = !code;

@@ -36,7 +36,7 @@ The session is stored in `localStorage` under `floodlight.ask.session`. Refresh 
 **Sign-in screen:** the panel itself, legend "Sign in", no ticket.
 
 1. Email: a ruled input like the Ask box, placeholder "Email", and an outline button "Send code" (signage caps, `--rule` border, amber border on hover). Below, dim: "Accounts are by invitation."
-2. Code: "Code sent to h…@…" in dim mono, a six-digit input (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Sign in", and a dim "Use a different email" link.
+2. Code: "Code sent to h…@…" in dim mono, a numeric input for Supabase’s 6–10 digit email codes (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Sign in", and a dim "Use a different email" link.
 
 Errors appear as one line under the input in `--red`, plain English:
 
@@ -206,6 +206,6 @@ Questions over 500 characters can't be sent; a dim counter appears in the fine l
 
 - Run `scripts/check_site.py --site site` and `scripts/validate_site_data.py --data site/data` for the public site. Signed-out pages load the chat module only when the footer link is used.
 - Serve `site/` on localhost and open `?ask=1&askStub=1#match/premier-league/560631` for the sample evidence board. Check the docked, overlay and full-screen layouts in both themes.
-- Add `&askGuest=1` to preview email-code sign-in. Any sample email works except those starting with `uninvited`. Use `123456` to sign in or `000000` to show an expired code.
+- Add `&askGuest=1` to preview email-code sign-in. Any sample email works except those starting with `uninvited`. Use `12345678` to sign in or `00000000` to show an expired code.
 - Add `&askCase=refreshed` to show a refresh divider on the second answer. Set `askCase` to `wake`, `wake_timeout`, `few`, or an API error such as `ungrounded` to exercise those states. The stub clears retryable failures after the first attempt.
 - For a real local run, serve the site on `http://localhost:8000` or `http://localhost:8765`. Start the Ask service on port 8787 and open `?ask=1` without the stub. Enter the development token and ask a question from a match page.

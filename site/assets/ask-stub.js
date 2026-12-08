@@ -70,8 +70,8 @@ export async function stubFetch(url, options) {
     return body.email.startsWith("uninvited") ? authProblem("Signups not allowed", 422) : json({});
   }
   if (path.endsWith("/verify")) {
-    if (body.token === "000000") return authProblem("Code expired", 403);
-    if (body.token !== "123456") return authProblem("Wrong code", 403);
+    if (["000000", "00000000"].includes(body.token)) return authProblem("Code expired", 403);
+    if (!["123456", "12345678"].includes(body.token)) return authProblem("Wrong code", 403);
     return json({ access_token: "stub-verified" });
   }
 
