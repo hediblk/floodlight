@@ -1,4 +1,5 @@
 import { $, clubCrest, esc } from "./core.js";
+import { chartHTML } from "./ask-chart.js";
 import { auth, development, health, hosted, preview, readAnswer, request, session, setSession, stub } from "./ask-client.js";
 
 const ID = "floodlight.ask.conversation";
@@ -248,6 +249,10 @@ window.addEventListener("popstate", (event) => {
 });
 
 phone.addEventListener("change", layout);
+let resizing;
+const redraw = () => { if (!panel.hidden && turns.some((turn) => turn.answer?.chart)) renderTurns(); };
+window.addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(redraw, 150); });
+window.addEventListener("floodlight-theme-change", redraw);
 
 function showChat() {
   authShown = false;
@@ -412,10 +417,11 @@ function highlighted(text, pattern, tag, className = "") {
   return esc(text).replace(pattern, `<${tag}${className}>$1</${tag}>`);
 }
 
-function answerHTML(answer) {
+function answerHTML(answer, width) {
   const rows = answer.evidence.map(({ label, value }) => `<tr><th scope="row">${esc(label)}</th><td>${esc(value)}</td></tr>`).join("");
   const tag = `<span class="ask-provenance${answer.tag === "exact" ? " ask-exact" : ""}">${esc(tags[answer.tag])}</span>`;
   return `<p class="ask-a">${highlighted(answer.lead, /\{\{(.+?)\}\}/g, "strong", ' class="ask-number"')}</p>
+    ${chartHTML(answer.chart, width)}
     ${rows ? `<table class="ask-ev" aria-label="Evidence"><tbody>${rows}</tbody></table>` : ""}
     ${tag}`;
 }
@@ -424,13 +430,14 @@ const divider = (label) => `<div class="ask-divider">${esc(label)}</div>`;
 
 function renderTurns() {
   let previous = null;
+  const width = $("ask-turns").clientWidth || 380; // charts are drawn at the thread's width
   $("ask-turns").innerHTML = [...turns, ...(pending ? [pending] : [])].map((turn, i) => {
     const changed = i && subjectKey(previous) !== subjectKey(turn.subject);
     previous = turn.subject;
     return `<div class="ask-turn">${changed ? divider(`Now about · ${turn.subject?.label || "nothing attached"}`) : ""}
       <p class="ask-q">${esc(turn.question)}</p>
       ${turn.answer?.data_refreshed ? divider("Data refreshed") : ""}
-      ${turn.answer ? answerHTML(turn.answer) : ""}</div>`;
+      ${turn.answer ? answerHTML(turn.answer, width) : ""}</div>`;
   }).join("");
 }
 

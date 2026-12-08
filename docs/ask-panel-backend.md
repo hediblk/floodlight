@@ -103,9 +103,12 @@ All read-only `@function_tool`s. Each one:
 | `cl_tie(stage, team1_id, team2_id)` | Teams, `advance`, `winner`, `observed` and the bracket note |
 | `league_table(competition, club)` | `as_of`, cut-off and `n_sim`; with a club, its row and the four nearest rows (position, played, points, goal difference, expected points, title and zone chances; the club also gets expected and likeliest finish and its points range); without one, every team's position and points, plus the four likeliest clubs (at least 1%) for the title and for each zone, ranked by chance, with their expected points |
 | `club_fixtures(club, when, limit)` | A club's next or latest 1–10 games across `index.json`'s competitions: competition slug and `fixture_id` for `get_match`, opponent, venue, date, and either the saved win/draw/loss chances from the club's side or the score with the club first. Upcoming games that kicked off after the last refresh are listed apart as awaiting a result |
+| `forecast_history(competition, metric, clubs, since)` | A saved chance (domestic `title`, `ucl`, `releg`; Champions League `title`, `top8`, `top24`, `last16`, `qf`, `sf`, `final`) day by day from `history/<season>/<competition>.json`, for up to five named clubs or the five likeliest today, from the first saved day or `since`: each club's first and latest value, the change, and its highest and lowest with the day first reached, plus a line chart. History values are whole percentages |
 | `method(topic)` | One corpus section, with its title |
 
 Tools reject ids and club names that aren't in published data, rather than guessing; an ambiguous club name returns the matching names instead.
+
+Some tools also register **charts**, built by the tool from the same published values and listed in its result by id and title only: `forecast_history` a line per club; `get_match` the home/draw/away forecast; `league_table` the club's finishing positions (places with at least 1%) or, for the whole table, the four likeliest clubs for the title and each zone; `cl_overview` the leading title chances. The model picks one chart by id; it never supplies chart values, following the hackathon prototype's rule that code, not the model, decides what is drawn.
 
 ## Agent
 
@@ -117,6 +120,7 @@ class Draft(BaseModel):
     evidence_ids: list[str]      # facts from this turn's registry
     step_ids: list[str]          # steps from this turn's registry
     tag: Literal["exact", "method", "evidence"]
+    chart: str | None            # a chart id from this turn's registry
     follow_ups: list[FollowUp]   # up to 3
 
 class FollowUp(BaseModel):
@@ -124,7 +128,7 @@ class FollowUp(BaseModel):
     tool: str                    # the tool that would answer it
 ```
 
-The service turns a `Draft` into the contract's Answer: evidence rows and working steps come from the registry by id (unknown ids fail the answer). Steps only set the provenance tag; they aren't sent to the browser.
+The service turns a `Draft` into the contract's Answer: evidence rows and working steps come from the registry by id (unknown ids fail the answer). The chart comes from the registry too; an unknown chart id is dropped rather than failing the answer, since the evidence already grounds it. Charts are kept with the chat's facts and steps, so a later turn can show an earlier chart. Steps only set the provenance tag; they aren't sent to the browser.
 
 Instructions, in short:
 

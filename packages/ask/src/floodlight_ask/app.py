@@ -257,14 +257,15 @@ def create_app():
         events = asyncio.Queue()
         registry = Registry(published, data.weights, lambda text: events.put_nowait(("status", {"text": text})),
                             namespace=f"turn-{n + 1}", facts=chat.registry.get("facts", {}).copy(),
-                            steps=chat.registry.get("steps", {}).copy())
+                            steps=chat.registry.get("steps", {}).copy(),
+                            charts=chat.registry.get("charts", {}).copy())
 
         async def produce():
             response, items = await agent.answer(model_agent, body, attached, chat, registry,
                                                  n + 1 < chat_limit)
             answer = {"conversation_id": str(chat.id), "turn": n + 1,
                       "data_refreshed": n > 0 and chat.revision != revision, **response}
-            remembered = {"facts": registry.facts, "steps": registry.steps}
+            remembered = {"facts": registry.facts, "steps": registry.steps, "charts": registry.charts}
             subject = body.subject.model_dump(mode="json") if body.subject else None
             count_after = await store.save(chat, body.question, subject, answer, revision, items, remembered)
             return {**answer, "remaining": remaining(n + 1, count_after)}

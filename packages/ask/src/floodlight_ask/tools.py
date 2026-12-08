@@ -20,6 +20,7 @@ class Registry:
     namespace: str = "turn"
     facts: dict = dataclass_field(default_factory=dict)
     steps: dict = dataclass_field(default_factory=dict)
+    charts: dict = dataclass_field(default_factory=dict)
     failed: bool = False
 
     def read(self, scope, source, tag="exact"):
@@ -31,6 +32,7 @@ class Reading:
         self.registry, self.scope, self.source, self.tag = registry, scope, source, tag
         self.facts = []
         self.steps = []
+        self.charts = []
 
     def fact(self, key, label, value, source, *, display=None):
         if value is None:
@@ -52,8 +54,16 @@ class Reading:
             self.registry.steps[identifier] = {**step, "file": self.source, "tag": self.tag}
             self.steps.append(step)
 
+    def chart(self, key, kind, title, x, series, note=None):
+        # Charts are drawn from the published values; the model only picks one by ID.
+        identifier = f"{self.registry.namespace}:{self.scope}:chart:{key}"
+        self.registry.charts[identifier] = {"type": kind, "title": title, "unit": "%", "x": list(x),
+                                            "series": series, **({"note": note} if note else {})}
+        self.charts.append({"id": identifier, "title": title})
+
     def result(self, **context):
-        return {**context, "tag": self.tag, "facts": self.facts, "steps": self.steps}
+        charts = {"charts": self.charts} if self.charts else {}
+        return {**context, "tag": self.tag, "facts": self.facts, "steps": self.steps, **charts}
 
 
 def tool_error(ctx, error):
@@ -74,6 +84,11 @@ def read_tool(description):
         return function_tool(as_json, description_override=description, use_docstring_info=False,
                              failure_error_function=tool_error)
     return decorate
+
+
+def bar_series(label, chances, **extra):
+    return {"label": label, "values": [round(p * 100, 2) for p in chances],
+            "display": [f"{p:.1%}" for p in chances], **{key: value for key, value in extra.items() if value}}
 
 
 def score_text(score):
@@ -109,6 +124,9 @@ async def get_match(ctx: RunContextWrapper[Registry], competition: str, fixture_
     for field, description in (("p", "forecast"), ("elo", "Elo alone"), ("xg_p", "on observed chances")):
         for i, (label, value) in enumerate(zip(outcome_labels(row), row.get(field, []))):
             out.percent(f"{field}:{i}", f"{label} · {description}", value, field)
+    if row.get("p"):
+        out.chart("p", "bar", f"{sides[0]} v {sides[1]} · forecast", outcome_labels(row),
+                  [bar_series("Forecast", row["p"])])
     for field, description in (("exp", "expected goals · forecast"), ("xg", "observed xG")):
         for i, (side, value) in enumerate(zip(sides, row.get(field, []))):
             out.fact(f"{field}:{i}", f"{side} · {description}", value, field, display=f"{value:.2f}")
@@ -443,6 +461,10 @@ def table_row(out, team, zones, level):
                  display=f"{team['p10']}–{team['p90']}")
 
 
+def ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 Competition = Literal["premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1", "champions-league"]
 
 
@@ -475,13 +497,23 @@ async def league_table(ctx: RunContextWrapper[Registry], competition: Competitio
     zones = data.get("zones", [])
     for team, level in rows:
         table_row(out, team, zones, level)
+    if found is not None:
+        team = teams[index]
+        places = [(i + 1, p) for i, p in enumerate(team["probs"]) if p >= 1]
+        out.chart("positions", "bar", f"{team['name']} · finishing position", [ordinal(n) for n, _ in places],
+                  [bar_series("Chance", [p / 100 for _, p in places])], "Places with at least a 1% chance.")
     if club is None:
         # The likeliest clubs for each race, ranked by chance rather than by current position.
         races = [("title", "title chance"), *((zone["key"], f"{zone['label']} zone chance (places {zone['from']}–{zone['to']})")
                                               for zone in zones)]
         listed = set()
         for key, label in races:
-            for team in sorted((team for team in teams if team.get(key, 0) >= 1), key=lambda team: -team[key])[:4]:
+            likeliest = sorted((team for team in teams if team.get(key, 0) >= 1), key=lambda team: -team[key])[:4]
+            if likeliest:
+                out.chart(key, "bar", f"{league['name']} · {label}", [team["name"] for team in likeliest],
+                          [bar_series(label[0].upper() + label[1:], [team[key] / 100 for team in likeliest],
+                                      tone="red" if key == "releg" else None)])
+            for team in likeliest:
                 out.percent(f"{team['id']}:{key}", f"{team['name']} · {label}", team[key] / 100, key)
                 if team["id"] in listed:
                     continue
@@ -563,6 +595,8 @@ async def cl_overview(ctx: RunContextWrapper[Registry]):
         shown.append(champion)
     for team in shown:
         out.percent(f"title:{team['key']}", f"{team['name']} · title chance", team["title"] / 100, "title")
+    out.chart("title", "bar", "Champions League · title chance", [team["name"] for team in shown],
+              [bar_series("Title chance", [team["title"] / 100 for team in shown])])
     return out.result(leaders=[team["name"] for team in leaders[:5]], champion=bracket.get("champion"),
                       bracket_note=bracket["note"])
 
@@ -625,6 +659,83 @@ async def cl_tie(ctx: RunContextWrapper[Registry], stage: str, team1_id: int, te
                       winner=tie["winner"], observed=tie["observed"], bracket_note=note)
 
 
+HistoryMetric = Literal["title", "ucl", "releg", "top8", "top24", "last16", "qf", "sf", "final"]
+HISTORY_LABELS = {"title": "title chance", "ucl": "Champions League places chance", "releg": "relegation chance",
+                  "top8": "top 8 chance", "top24": "top 24 chance", "last16": "chance of reaching the last 16",
+                  "qf": "chance of reaching the quarter-finals", "sf": "chance of reaching the semi-finals",
+                  "final": "chance of reaching the final"}
+
+
+def short_day(iso):
+    day = datetime.fromisoformat(iso)
+    return f"{day.day} {day:%b}"
+
+
+def saved(values, indices):
+    return next(((i, values[i]) for i in indices if values[i] is not None), (None, None))
+
+
+@read_tool("Read how a saved season or tournament chance moved day by day, from the season's first saved forecast or a since date "
+           "(YYYY-MM-DD), for up to five named clubs or else the five likeliest today, with a line chart. Domestic metrics: title, "
+           "ucl (Champions League places), releg. Champions League metrics: title, top8, top24, last16, qf, sf, final. "
+           "History values are whole percentages, so they can differ slightly from today's table.")
+async def forecast_history(ctx: RunContextWrapper[Registry], competition: Competition, metric: HistoryMetric,
+                           clubs: list[str] | None, since: str | None):
+    r = ctx.context
+    r.status("Reading how the chances moved through the season…")
+    league = await r.data.competition(competition)
+    path = f"history/{season_year(league['season'])}/{competition}.json"
+    history = await r.data.read(path, optional=True)
+    if not history or metric not in history["metrics"]:
+        return {"available": False, "reason": f"No saved {metric} history for the {league['name']}.",
+                "metrics": (history or {}).get("metrics", [])}
+    dates = history["dates"]
+    first = next((i for i, day in enumerate(dates) if since is None or day >= since[:10]), None)
+    if first is None:
+        return {"available": False, "reason": "No saved forecast on or after that date.", "last_saved": dates[-1]}
+    span = range(first, len(dates))
+    if clubs:
+        rows = []
+        for name in clubs[:5]:
+            found, ambiguous = await find_club(r, name)
+            if ambiguous:
+                return ambiguous
+            row = next((team for team in history["teams"] if team.get("id") == found["id"]), None)
+            if row is None:
+                return {"available": False, "reason": f"{found['name']} has no saved {league['name']} history."}
+            rows.append(row)
+    else:
+        latest = {team["name"]: saved(team[metric], reversed(span))[1] or 0 for team in history["teams"]}
+        rows = sorted((team for team in history["teams"] if latest[team["name"]] >= 1),
+                      key=lambda team: -latest[team["name"]])[:5]
+    label = "title chance" if competition == "champions-league" and metric == "title" else HISTORY_LABELS[metric]
+    out = r.read(f"history:{competition}:{metric}:{dates[first]}", path, "evidence")
+    shown = lambda value: f"{round(value, 1):g}%"
+    for team in rows:
+        values, name, key = team[metric], team["name"], team.get("id")
+        start, then = saved(values, span)
+        end, now = saved(values, reversed(span))
+        if start is None:
+            continue
+        out.fact(f"{key}:start", f"{name} · {label} on {short_day(dates[start])}", then, metric, display=shown(then))
+        out.fact(f"{key}:now", f"{name} · {label} on {short_day(dates[end])}", now, metric, display=shown(now))
+        change = round(now - then, 1)
+        out.fact(f"{key}:change", f"{name} · {label} change since {short_day(dates[start])}", change, "derived",
+                 display=f"{change:+g} percentage points")
+        for kind, pick in (("high", max), ("low", min)):
+            value = pick(values[i] for i in span if values[i] is not None)
+            day = next(dates[i] for i in span if values[i] == value)
+            out.fact(f"{key}:{kind}", f"{name} · {'highest' if kind == 'high' else 'lowest'} {label}, first on {short_day(day)}",
+                     value, metric, display=shown(value))
+    if not out.facts:
+        return {"available": False, "reason": "Those clubs have no saved values in that period."}
+    out.chart(metric, "line", f"{league['name']} · {label}", dates[first:],
+              [{"label": team["name"], "id": team.get("id"), "values": team[metric][first:]} for team in rows],
+              "Each point is that day's saved forecast, rounded to whole percentages.")
+    return out.result(competition=league["name"], metric=label, first=dates[first], last=dates[-1],
+                      saved_days=len(span), clubs=[team["name"] for team in rows])
+
+
 RANKING_TOOLS = [club_rating_change, club_games]
 CL_TOOLS = [cl_overview, cl_club, cl_tie]
-TABLE_TOOLS = [league_table, club_fixtures]
+TABLE_TOOLS = [league_table, club_fixtures, forecast_history]

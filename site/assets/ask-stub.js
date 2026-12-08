@@ -17,7 +17,26 @@ const example = {
     { label: "Expected goals · forecast", value: "1.07 – 1.40", source: "exp" },
   ],
   tag: "exact",
+  chart: {
+    type: "bar", title: "Liverpool v Arsenal · forecast", unit: "%", x: ["Liverpool win", "Draw", "Arsenal win"],
+    series: [{ label: "Forecast", values: [27.72, 28.89, 43.39], display: ["27.7%", "28.9%", "43.4%"] }],
+  },
   follow_ups: ["How do 1.40 expected goals become 43%?", "How likely was the 0–1 that happened?"],
+};
+
+const history = {
+  lead: "Arsenal's title chance rose from {{63%}} on 21 Aug to {{81%}} on 6 Dec, while Man City's fell.",
+  evidence: [
+    { label: "Arsenal · title chance on 21 Aug", value: "63%", source: "title" },
+    { label: "Arsenal · title chance on 6 Dec", value: "81%", source: "title" },
+  ],
+  tag: "evidence",
+  chart: {
+    type: "line", title: "Premier League · title chance", unit: "%", x: ["2026-08-21", "2026-08-29", "2026-09-06", "2026-09-19", "2026-10-13", "2026-10-25", "2026-11-08", "2026-11-28", "2026-12-06", "2026-12-06"],
+    series: [{label: "Arsenal", id: 57, values: [63, 56, 61, 65, 46, 60, 82, 79, 81, 81]}, {label: "Man City", id: 65, values: [25, 36, 34, 33, 51, 37, 14, 12, 14, 14]}, {label: "Liverpool", id: 64, values: [4.4, 3.2, 1.4, 0.6, 0.5, 1.2, 0.7, 3.9, 2.2, 2.2]}],
+    note: "Each point is that day's saved forecast, rounded to whole percentages.",
+  },
+  follow_ups: ["Who could still catch Arsenal?"],
 };
 
 const method = {
@@ -88,7 +107,7 @@ export async function stubFetch(url, options) {
   const turns = chats[id] ||= [];
   if (turns.length >= 5) return problem("chat_limit", 429);
   const answer = {
-    ...(body.subject?.fixture_id === 560631 ? example : method),
+    ...(body.subject?.fixture_id === 560631 ? example : /moved|since|over the season/i.test(body.question) ? history : method),
     conversation_id: id, turn: turns.length + 1, data_refreshed: scenario === "refreshed" && turns.length > 0,
   };
   if (turns.length === 4) answer.follow_ups = [];
