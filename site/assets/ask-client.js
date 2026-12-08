@@ -5,8 +5,9 @@ const query = new URLSearchParams(location.search);
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 export const preview = local && query.get("ask") === "1";
 export const stub = preview && query.get("askStub") === "1";
-export const hosted = Boolean(SUPABASE_URL && SUPABASE_KEY);
-export const development = preview && !hosted && !stub;
+export const hosted = !local && Boolean(SUPABASE_URL && SUPABASE_KEY);
+export const development = preview && !stub;
+const endpoint = development ? "http://localhost:8787" : API;
 
 function readSession() {
   try {
@@ -102,7 +103,7 @@ async function refresh(rejected) {
 
 export async function request(path, { body, signal }) {
   if (!session) throw Object.assign(new Error(), { code: "signed_out" });
-  const send = (token) => transport(API + path, {
+  const send = (token) => transport(endpoint + path, {
     method: body ? "POST" : "GET",
     headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body && JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
@@ -119,7 +120,7 @@ export async function request(path, { body, signal }) {
 }
 
 export async function health() {
-  const response = await transport(API + "/health", { signal: AbortSignal.timeout(90000) });
+  const response = await transport(endpoint + "/health", { signal: AbortSignal.timeout(90000) });
   if (!response.ok) throw new Error();
 }
 

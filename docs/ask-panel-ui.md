@@ -15,7 +15,7 @@ Follow [DESIGN.md](../DESIGN.md) throughout: existing tokens only, no new colour
 - Visitors who aren't signed in load nothing new except the footer link and a few lines in `main.js`.
 - `main.js` imports `./ask.js` when a session is stored, when the URL has `?ask=1`, or when "Sign in" is clicked. Use `import("./ask.js")` with double quotes so `scripts/stamp_assets.py` versions it.
 - The CSS goes in `style.css` (stamped with everything else), under a `/* Ask */` heading. All selectors start with `.ask` or `.ask-`.
-- `ask-config.js` exports `API` (service URL), `SUPABASE_URL` and `SUPABASE_KEY` (publishable). Public values only. Until hosting exists, `API` is `http://localhost:8787`.
+- `ask-config.js` exports the hosted `API` URL, `SUPABASE_URL` and `SUPABASE_KEY` (publishable). Public values only.
 - `?ask=1&askStub=1` loads `ask-stub.js` instead of calling the service: canned answers, status lines and every error state, so the UI and the browser check don't depend on the backend.
 
 ## Sign-in
@@ -29,7 +29,7 @@ Supabase Auth's REST endpoints with `fetch`, no client library. Every call sends
 | Refresh | `POST {SUPABASE_URL}/auth/v1/token?grant_type=refresh_token` with `{"refresh_token"}` |
 | Sign out | `POST {SUPABASE_URL}/auth/v1/logout` with the bearer token, then clear storage |
 
-The session is stored in `localStorage` under `floodlight.ask.session`. Refresh 60 seconds before `expires_at`, and once on any `401 signed_out` before showing the expired state. With `?ask=1` and no Supabase settings, the panel uses the development token typed once into the sign-in screen's code field (stage 0 only).
+The session is stored in `localStorage` under `floodlight.ask.session`. Refresh 60 seconds before `expires_at`, and once on any `401 signed_out` before showing the expired state. On localhost, `?ask=1` without the stub uses the development token and sends questions to the local service at port 8787.
 
 **Footer:** the Project column gets "Sign in" as its last link. When signed in it reads "Sign out", and the header shows Ask.
 
