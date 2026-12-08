@@ -511,7 +511,9 @@ async def club_fixtures(ctx: RunContextWrapper[Registry], club: str, when: Liter
         out = r.read(f"fixtures:{identifier}:{slug}:{row['id']}", f"matches/{slug}.json · fixture {row['id']}",
                      "exact" if upcoming else "evidence")
         where = f"{name} at home" if home else f"{name} away"
-        out.fact("day", f"{teams} · {competition['name']} · {where} · date", row["kickoff"][:10], "kickoff")
+        kickoff = datetime.fromisoformat(row["kickoff"])
+        out.fact("day", f"{teams} · {competition['name']} · {where} · date", row["kickoff"][:10], "kickoff",
+                 display=f"{kickoff:%a} {kickoff.day} {kickoff:%b}")
         if upcoming:
             labels = (f"{name} win", "Draw", f"{opponent} win")
             for key, label, value in zip(("win", "draw", "loss"), labels, (row.get("p") or [])[::1 if home else -1]):
