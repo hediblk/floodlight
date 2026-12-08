@@ -1,6 +1,6 @@
 # Goal-market calibration (8 December 2026)
 
-Over 2.5 goals and both teams to score (BTTS) now pass through a saved logistic recalibration. This follows the cheap check in [R4](research-backlog-2026-10-24.md#r4-goal-distribution-beyond-poisson): the published over 2.5 beat the league rate but trailed the market and was overconfident, and BTTS ran about two points low.
+Over 2.5 goals and both teams to score (BTTS) now pass through a saved logistic recalibration, and the displayed score grid is [raked to match them](#a-consistent-score-grid-8-december-2026). This follows the cheap check in [R4](research-backlog-2026-10-24.md#r4-goal-distribution-beyond-poisson): the published over 2.5 beat the league rate but trailed the market and was overconfident, and BTTS ran about two points low.
 
 ## The map
 
@@ -34,7 +34,7 @@ The logistic slope of outcomes on forecasts moves from 0.76 to 0.97 for over 2.5
 
 **2026/27 holdout.** On 656 finished domestic matches of the current season, scored with the full-history coefficients: over 2.5 −0.0015 (SE 0.0023), BTTS −0.0024 (SE 0.0023). Both point the same way and are within noise. This season scores more than the model expects (observed over 2.5 rate 0.576), which the map only partly absorbs.
 
-## What changes
+## What the recalibration changed
 
 - `describe_match` returns the recalibrated `btts` and `over_2_5`. Domestic match forecasts, the Champions League (which shares `describe_match`) and the site's `btts`/`o25` all take them.
 - The What if engine applies the same map from `matchups.json`'s `goal_calibration`. Python reference cases now carry `over_2_5` and `btts`, and `scripts/check_site.py` compares the browser engine with them.
@@ -42,9 +42,49 @@ The logistic slope of outcomes on forecasts moves from 0.76 to 0.97 for over 2.5
 
 Published receipts in `site/data/history` are immutable and keep their raw values. Finished fixtures without a receipt are reconstructed on every build and so take the new values.
 
+## A consistent score grid (8 December 2026)
+
+After the recalibration, over 2.5 and BTTS were no longer sums of the score grid behind the likeliest scores (`top`), the predicted score (`call`), `p_score`, expected goals and the What if grid. The displayed grid is now raked to them, so every displayed figure comes from one grid again.
+
+**Method.** `rake_goal_markets` (`src/standing_prediction/match_forecasts.py`) finds the smallest change to the grid, in KL divergence, that keeps its home/draw/away masses and moves its over 2.5 and BTTS masses to the recalibrated values. The scores fall into 12 cells: outcome × over 2.5 × both teams score (three of them, such as a home win with under 2.5 and both scoring, are empty). Iterative proportional fitting rescales the cells, fitting the outcomes last so 1X2 always holds exactly; every score in a cell is scaled by the same factor. It stops once both markets match to 1e-12, usually within 10–40 sweeps. Nothing new is fitted: the raking only uses the artifact above. `site/assets/matchup-engine.js` `rake` mirrors it step for step.
+
+**Evaluation.** Fixed before scoring: ship only if exact-score log loss on the same 2017/18–2025/26 replays is no worse than the raw grid's. Each test season is raked with the map fitted on earlier seasons only, as in the expanding window above. All 16,111 test scores lie inside the 0–10 grid.
+
+| 16,111 test matches | Raw log loss | Raked log loss | Change (SE) | Seasons better |
+| --- | --- | --- | --- | --- |
+| Exact score | 2.9045 | 2.9026 | −0.0019 (0.0006) | 8 of 9 |
+| 1X2 | 0.9813 | 0.9813 | 0 | — |
+| Over 2.5 | 0.6773 | 0.6761 | −0.0012 (0.0004) | 8 of 9 |
+| BTTS | 0.6869 | 0.6848 | −0.0020 (0.0005) | 8 of 9 |
+
+1X2 is unchanged by construction, and over 2.5 and BTTS reproduce the recalibration table above. With the shipped full-history map, which is in sample for these seasons, exact score improves by 0.0023 (SE 0.0007). On 452 finished 2026/27 domestic matches in the cached replay inputs, scored with the full-history map, exact score improves by 0.0056 (SE 0.0028).
+
+| Score | Observed | Raw | Raked |
+| --- | --- | --- | --- |
+| 0–0 | 0.066 | 0.074 | 0.071 |
+| 1–0 | 0.092 | 0.089 | 0.085 |
+| 0–1 | 0.072 | 0.074 | 0.070 |
+| 1–1 | 0.120 | 0.113 | 0.113 |
+| 2–1 | 0.088 | 0.079 | 0.083 |
+| 2–2 | 0.055 | 0.046 | 0.049 |
+
+Mean forecast share of each score on the test matches: raking moves mass from goalless and one-nil games to scores where both teams score. 1–0 was already slightly low and falls further.
+
+**Expected goals rise slightly.** Over all 19,763 replayed matches, the raw grid's expected goals (2.776 a match) match the observed 2.782; the raked grid's are 2.814. Raking fixes the share of 0-goal and 3–4-goal games, but scaling the whole over-2.5 cell also lifts 7+ goals, which the raw grid already overstated (0.029 against 0.024 observed). On the test seasons the expanding-window grid gives 2.846 against 2.789 observed (raw 2.802).
+
+**The predicted score.** `call` (`pick_score`) changes on 13% of the test matches; its exact-hit rate moves from 11.41% to 11.43%, and the overall likeliest score's from 12.69% to 12.94%.
+
+## Where the raked grid is used
+
+- `describe_match` reads `top`, `call`, `p_score`, expected goals, `btts` and `o25` from the raked grid, for domestic and Champions League match forecasts, and so for the site's match panels and Ask, which reads the site JSON. `goal_calibration=None` keeps the raw grid; `scoreline_distribution` itself is unchanged.
+- What if: the likeliest scores, score grid, expected goals, goal markets, clean sheets and the single-game Play it read the raked grid. Python reference cases gain `raked_1_1`, `exp_goals` and `clean_sheets`, which `check_site.py` compares with the browser engine to 1e-9; `score_1_1` still checks the raw grid.
+- The backtest page's replayed forecasts (`scripts/build_backtest_data.py`) take the raked expected goals when they are next rebuilt.
+- The site's reconstructed "Exact" scorecard counts (`call` equal to the score, `scorecard.py`) can shift, because `call` comes from the raked grid. Published receipts in `site/data/history` are immutable and keep the grid they were published with.
+- The numerical baselines: only expected goals moved (`btts` and `over_2_5` by less than 1e-12).
+
 ## What does not change
 
-The score grid, likeliest scores (`top`, `call`), `p_score`, expected goals, 1X2 and the season simulations keep the raw goal model. Over 2.5 and BTTS are therefore no longer the sums of the displayed score grid, and the What if clean-sheet figures stay raw. Making the grid itself consistent is the next step.
+1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Whether the simulations should draw from the raked grid is the next step. The miss report (`miss_report.py`) keeps the raw grid, which it describes.
 
 ## Reproduce
 
@@ -56,8 +96,15 @@ PYTHONDONTWRITEBYTECODE=1 football-calibrate-goals --cache-dir .cache --jobs 4
 
 It writes the replayed raw forecasts to `out/goal-markets/replays.csv` (hashed in the artifact) and the artifact itself. Use `--no-offline` to download missing inputs.
 
+The raked-grid evaluation replays the same matches, keeps each raw grid in `out/goal-grid/` and writes `out/goal-grid/report.json` (`--reuse` rescores the saved grids):
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 football-evaluate-goal-grid --cache-dir .cache --jobs 4
+```
+
 ## Limits
 
 - The 2015/16–2025/26 seasons also chose the xG weight and scale, which shape the raw grid, so the expanding window is not a fully independent holdout.
 - The map is fitted on the five domestic leagues; the Champions League and What if reuse it untested.
+- Raking is a minimal correction, not a new goal distribution: it lifts expected goals by about 0.04 a match and the 7+ goal tail with them. A goal model with a different shape ([R4](research-backlog-2026-10-24.md#r4-goal-distribution-beyond-poisson)) remains open.
 - The low draw rate (24.4% forecast against 26.1% observed in 2023/24–2025/26) is a 1X2 question and is not addressed here.

@@ -1,7 +1,7 @@
 // What if: pick any two clubs, then the model's forecast for a single game, a two-leg tie or a final.
 // Routes: #whatif (pick sides) and #whatif/<home>/<away>/<single|neutral|legs|final>[/<first-leg score>].
 import { $, esc, getJSON, setStatus, crestPath, bulb, when, LEAGUES } from "./core.js";
-import { NO_TWEAKS, isTweaked, game, tie, markets, sampleScore, samplePoisson } from "./matchup-engine.js";
+import { NO_TWEAKS, isTweaked, game, tie, rake, markets, sampleScore, samplePoisson } from "./matchup-engine.js";
 
 const GROUPS = [...["premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1"].map((slug) => ({
   slug, label: LEAGUES.find((l) => l.slug === slug).label,
@@ -192,11 +192,13 @@ function renderResults(view, partial = false) {
     const p = legs[0].p, k = p.indexOf(Math.max(...p));
     hero = { p: p[k], text: [`${short(home)} win`, "Draw", `${short(away)} win`][k] };
   }
+  // Each game's displayed grid is raked to the recalibrated goal markets; the tie maths keep the unraked grid.
+  legs.forEach((leg) => { leg.raked = rake(leg.grid, data.goal_calibration); });
   if (state.leg == null || state.leg >= legs.length || (state.played && state.leg === 0)) state.leg = state.played ? 1 : 0;
   const shown = legs[state.leg];
   const caption = mode === "final" ? "One game on neutral ground; extra time, then penalties"
     : mode === "legs" ? (state.played ? `After the ${state.played.join("–")} first leg at ${esc(short(home))}` : "Over two legs; extra time, then penalties, in the second")
-    : `Expected goals <b>${markets(shown.grid).exp.map((x) => x.toFixed(2)).join(" – ")}</b>`;
+    : `Expected goals <b>${markets(shown.raked).exp.map((x) => x.toFixed(2)).join(" – ")}</b>`;
   const main = `<fieldset class="frame wi-frame"><legend>What if · ${TITLES[mode]}</legend>
       <div class="wi-head">
         <div class="wi-t">${crest(home, 80)}<span>${esc(home.name)}</span></div>
@@ -288,14 +290,14 @@ function throughFrame(ko, home, away, mode) {
 
 function forecastFrame(legs, home, away, mode) {
   const g = legs[state.leg], gh = bySlug[g.home], ga = bySlug[g.away];
-  const m = markets(g.grid, data.goal_calibration), top = m.top[0][2];
+  const grid = g.raked, m = markets(grid), top = m.top[0][2];
   const pc = (x) => `${Math.round(x * 100)}%`;
   const legend = mode === "legs" ? "Each leg" : mode === "final" ? "The 90 minutes" : "The forecast";
   const chips = mode === "legs" ? `<div class="chips wi-legs" role="group" aria-label="Leg">${legs.map((leg, i) =>
     `<button type="button" class="chip" data-leg="${i}" aria-pressed="${i === state.leg}"${i === 0 && state.played ? " disabled" : ""}>${i ? "2nd" : "1st"} leg · at ${esc(short(bySlug[leg.home]))}${i === 0 && state.played ? ` <span>${state.played.join("–")}</span>` : ""}</button>`).join("")}</div>` : "";
   const cell = (i, j) => {
-    const p = i === 5 ? g.grid.slice(5).reduce((s, row) => s + (j === 5 ? row.slice(5).reduce((a, b) => a + b, 0) : row[j]), 0)
-      : j === 5 ? g.grid[i].slice(5).reduce((a, b) => a + b, 0) : g.grid[i][j];
+    const p = i === 5 ? grid.slice(5).reduce((s, row) => s + (j === 5 ? row.slice(5).reduce((a, b) => a + b, 0) : row[j]), 0)
+      : j === 5 ? grid[i].slice(5).reduce((a, b) => a + b, 0) : grid[i][j];
     const label = `${i === 5 ? "5+" : i}–${j === 5 ? "5+" : j}`;
     return `<i style="background:${bulb(p, top)}" data-tip="${label}: ${(p * 100).toFixed(1)}%" aria-label="${label}: ${(p * 100).toFixed(1)}%" role="img">${p >= 0.05 ? Math.round(p * 100) : ""}</i>`;
   };
@@ -400,9 +402,9 @@ function playIt({ legs, ko, home, away, mode }) {
   const board = (h, a, sh, sa, label) => `<div class="wi-board" role="img" aria-label="${esc(label)}">
     ${crest(bySlug[h], 36)}<b>${sh}</b><span>–</span><b>${sa}</b>${crest(bySlug[a], 36)}</div>`;
   if (!ko) {
-    const [h, a] = sampleScore(legs[0].grid);
+    const [h, a] = sampleScore(legs[0].raked);
     return `${board(home.slug, away.slug, h, a, `${home.name} ${h}, ${away.name} ${a}`)}
-      <p class="note">This score had a ${(legs[0].grid[h][a] * 100).toFixed(1)}% chance. Press again for another.</p>`;
+      <p class="note">This score had a ${(legs[0].raked[h][a] * 100).toFixed(1)}% chance. Press again for another.</p>`;
   }
   const scores = legs.map((leg, i) => (i === 0 && leg.played ? leg.played : sampleScore(leg.grid)));
   let agg = 0;

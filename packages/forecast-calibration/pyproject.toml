@@ -13,6 +13,7 @@ dependencies = ["football-predictions>=0.1.0"]
 [project.scripts]
 football-calibrate = "forecast_calibration.cli:main"
 football-calibrate-goals = "forecast_calibration.goal_markets:main"
+football-evaluate-goal-grid = "forecast_calibration.goal_grid:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

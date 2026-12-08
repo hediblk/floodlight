@@ -25,7 +25,7 @@ football-calibrate --dataset out/global-calibration/features/dataset.csv \
   --weights-out src/standing_prediction/calibrated_weights.json
 ```
 
-Over 2.5 goals and both teams to score have their own artifact, `src/standing_prediction/goal_market_calibration.json`. `football-calibrate-goals --cache-dir .cache` replays the published no-odds forecast at the same origins for 2015/16–2025/26 with the saved weights, scores an expanding-window recalibration from 2017/18 and writes the full-history logistic map with its evaluation. Run it from a real checkout so the Understat archive resolves. See the [goal-market calibration](../../docs/goal-market-calibration.md).
+Over 2.5 goals and both teams to score have their own artifact, `src/standing_prediction/goal_market_calibration.json`. `football-calibrate-goals --cache-dir .cache` replays the published no-odds forecast at the same origins for 2015/16–2025/26 with the saved weights, scores an expanding-window recalibration from 2017/18 and writes the full-history logistic map with its evaluation. Run it from a real checkout so the Understat archive resolves. `football-evaluate-goal-grid --cache-dir .cache` replays the same matches and scores the score grid raked to that map against the raw grid (exact score, 1X2, over 2.5 and BTTS). See the [goal-market calibration](../../docs/goal-market-calibration.md).
 
 Use `--help` for a smaller run or custom output location. A calibration artifact summarizes match-level performance; it cannot make the model permanently optimal or establish that standings probabilities are calibrated.
 

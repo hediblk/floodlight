@@ -105,7 +105,7 @@ def replay(league, season, dataset, cache, output):
                 raise ValueError(f'Replay probability drift {league}/{season}: {drift}')
             p = blend(original[[f'{prefix}_{c}' for c in 'hda']].to_numpy(float), stored, artifact['no_odds_weights']['main'])
             _, matrix = model.score_matrix(row.homeTeam, row.awayTeam)
-            forecast = describe_match(matrix, p)
+            forecast = describe_match(matrix, p, goal_calibration=None)
             rows.append({**{key: getattr(row, key) for key in KEYS}, 'homeGoals': row.homeGoals, 'awayGoals': row.awayGoals,
                          'home_xg': row.home_xg, 'away_xg': row.away_xg, 'understat_id': row.understat_id,
                          'pred_home': forecast['exp_home_goals'], 'pred_away': forecast['exp_away_goals'],
