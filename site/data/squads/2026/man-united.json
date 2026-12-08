@@ -2698,11 +2698,11 @@
         },
         {
           "fixture_id": 560673,
-          "kickoff": "2026-12-05T15:00:00+00:00",
+          "kickoff": "2026-12-05T16:35:00+00:00",
           "opponent_id": 1076,
           "status": "missing",
           "reason": "missing_match_sheet",
-          "sheet_sha256": "03d7f6fc70f07bbc8c706405e0f3db4aa0f520f230d6b4d8fcea60aee48e73da",
+          "sheet_sha256": "2396f03f031a0019bfdc7f2c8a4b91038b15c0328b248e6224ca5670725db016",
           "appearances": [],
           "starters": [],
           "subs": [],
@@ -3972,5 +3972,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-06T08:55:43.272611+00:00"
+  "usage_generated_at": "2026-12-08T07:24:27.919348+00:00"
 }
