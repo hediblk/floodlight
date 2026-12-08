@@ -1609,21 +1609,11 @@ body:not(.ask-signed-in) :is(.ask-tag, .ask-match-link) { display: none; }
 .ask-ev th, .ask-ev td { border-top: 1px solid var(--rule-2); padding: 6px 0; }
 .ask-ev th { color: var(--ink-2); font-weight: 400; text-align: left; padding-right: 12px; }
 .ask-ev td { text-align: right; font-variant-numeric: tabular-nums; }
-.ask-math { margin-top: 10px; border: 1px solid var(--rule); padding: 8px 10px; }
-.ask-math summary {
-  font: 700 12px/1 var(--sign); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); cursor: pointer;
-  -webkit-tap-highlight-color: color-mix(in srgb, var(--amber) 20%, transparent);
-  user-select: none;
-}
-.ask-math ol { margin: 10px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 11.5px; }
-.ask-math li + li { margin-top: 5px; }
-.ask-math code { color: var(--ink); font-family: var(--mono); }
 .ask-provenance {
   display: inline-block; font: 700 11px/1 var(--sign); letter-spacing: .14em; text-transform: uppercase;
   color: var(--amber-t); border: 1px solid var(--rule); padding: 4px 6px; margin-top: 8px;
 }
 .ask-exact { color: var(--green-t); }
-.ask-src { color: var(--dim); font-size: 11px; margin: 8px 0 0; }
 .ask-fu { display: grid; gap: 6px; margin: 12px 0 4px; }
 .ask-fu:empty { display: none; }
 .ask-fu button {

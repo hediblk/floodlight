@@ -1,6 +1,8 @@
+import functools
+import json
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from typing import Literal
 
@@ -64,8 +66,14 @@ def tool_error(ctx, error):
 
 
 def read_tool(description):
-    return function_tool(description_override=description, use_docstring_info=False,
-                         failure_error_function=tool_error)
+    def decorate(read):
+        @functools.wraps(read)
+        async def as_json(*args, **kwargs):
+            return json.dumps(await read(*args, **kwargs), ensure_ascii=False, default=str)
+
+        return function_tool(as_json, description_override=description, use_docstring_info=False,
+                             failure_error_function=tool_error)
+    return decorate
 
 
 def score_text(score):
@@ -401,6 +409,125 @@ async def club_games(ctx: RunContextWrapper[Registry], club_id: int, since: str)
             "available": True, "tag": "evidence"}
 
 
+async def find_club(r, name):
+    clubs = await r.data.clubs_named(name)
+    if len(clubs) > 1:
+        return None, {"available": False, "reason": "Several published clubs match that name.",
+                      "candidates": [club["name"] for club in clubs[:6]]}
+    return clubs[0], None
+
+
+def table_row(out, team, zones, level):
+    key, name = team["id"], team["name"]
+    out.fact(f"{key}:position", f"{name} · position", team["position"], "position")
+    out.fact(f"{key}:points", f"{name} · points", team["points"], "points")
+    if level == "brief":
+        return
+    out.fact(f"{key}:xpts", f"{name} · expected final points", team["xpts"], "xpts", display=f"{team['xpts']:.1f}")
+    if level not in ("top", "bottom"):
+        out.fact(f"{key}:played", f"{name} · games played", team["played"], "played")
+        out.fact(f"{key}:gd", f"{name} · goal difference", team["gd"], "gd", display=f"{team['gd']:+d}")
+    if level != "bottom":
+        out.percent(f"{key}:title", f"{name} · title chance", team["title"] / 100, "title")
+    for zone in {"top": zones[:1], "bottom": zones[-1:]}.get(level, zones):
+        if zone["key"] in team:
+            out.percent(f"{key}:{zone['key']}", f"{name} · {zone['label']} zone chance (places {zone['from']}–{zone['to']})",
+                        team[zone["key"]] / 100, zone["key"])
+    if level == "club":
+        out.fact(f"{key}:xpos", f"{name} · expected finishing position", team["xpos"], "xpos",
+                 display=f"{team['xpos']:.1f}")
+        place = max(range(len(team["probs"])), key=team["probs"].__getitem__)
+        out.fact(f"{key}:likeliest", f"{name} · likeliest finishing position", place + 1, "probs")
+        out.percent(f"{key}:likeliest:p", f"{name} · chance of finishing {place + 1}", team["probs"][place] / 100, "probs")
+        out.fact(f"{key}:range", f"{name} · final points range (10th to 90th percentile)", team["p10"], "p10",
+                 display=f"{team['p10']}–{team['p90']}")
+
+
+Competition = Literal["premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1", "champions-league"]
+
+
+@read_tool("Read a league table: position, points and, for a named club and its nearest rivals, games played, goal difference, "
+           "expected points, finishing position and title, zone and relegation chances. Without a club, read the whole table with "
+           "projections for the top and bottom. Use cl_overview or cl_club for Champions League knockout chances.")
+async def league_table(ctx: RunContextWrapper[Registry], competition: Competition, club: str | None):
+    r = ctx.context
+    r.status("Reading the league table and season projections…")
+    league = await r.data.competition(competition)
+    path = f"{competition}.json"
+    data = await r.data.read(path)
+    teams = sorted(data["teams"], key=lambda row: row["position"])
+    if club is None:
+        found = None
+        rows = [(team, "top" if i < 4 else "bottom" if i >= len(teams) - 3 else "brief")
+                for i, team in enumerate(teams)]
+    else:
+        found, ambiguous = await find_club(r, club)
+        if ambiguous:
+            return ambiguous
+        index = next((i for i, team in enumerate(teams) if team["id"] == found["id"]), None)
+        if index is None:
+            return {"available": False, "reason": f"{found['name']} is not in the {league['name']} table.",
+                    "club_league": LEAGUES.get(found["league"])}
+        rows = [(team, "club" if team is teams[index] else "rival") for team in teams[max(0, min(index - 2, len(teams) - 5)):][:5]]
+    out = r.read(f"table:{competition}", path)
+    out.fact("as_of", "Season forecast origin", data["as_of"], "as_of")
+    out.fact("cutoff", "Results cut-off", data.get("data_cutoff"), "data_cutoff")
+    out.fact("n", "Season simulations", data["n_sim"], "n_sim", display=f"{data['n_sim']:,}")
+    for team, level in rows:
+        table_row(out, team, data.get("zones", []), level)
+    return out.result(competition=league["name"], season=league["season"], teams=len(teams),
+                      club=found and found["name"])
+
+
+@read_tool("List a club's upcoming fixtures with saved win, draw and loss chances from its side, or its recent results with its score first, "
+           "across the domestic leagues and the Champions League. Use get_match with a listed competition and fixture_id for details.")
+async def club_fixtures(ctx: RunContextWrapper[Registry], club: str, when: Literal["upcoming", "recent"], limit: int = 5):
+    r = ctx.context
+    r.status("Reading the club’s fixtures across competitions…")
+    found, ambiguous = await find_club(r, club)
+    if ambiguous:
+        return ambiguous
+    identifier, name = found["id"], found["name"]
+    upcoming = when == "upcoming"
+    rows = []
+    for competition in await r.data.read("index.json"):
+        payload = await r.data.read(f"matches/{competition['slug']}.json", optional=True)
+        for row in (payload or {}).get("matches", []):
+            finished = row["status"] == "FINISHED" and row.get("score") is not None
+            if identifier in (row.get("home_id"), row.get("away_id")) and finished != upcoming:
+                rows.append((competition, row))
+    rows.sort(key=lambda pair: pair[1]["kickoff"], reverse=not upcoming)
+    now = datetime.now(UTC)
+    # Games that kicked off after the last refresh have no published result yet.
+    awaiting = [f"{row['home']} v {row['away']} ({row['kickoff'][:10]})" for _, row in rows
+                if upcoming and datetime.fromisoformat(row["kickoff"]) <= now]
+    rows = [pair for pair in rows if not upcoming or datetime.fromisoformat(pair[1]["kickoff"]) > now]
+    fixtures = []
+    for competition, row in rows[:max(1, min(limit, 10))]:
+        slug = competition["slug"]
+        home = row["home_id"] == identifier
+        opponent = row["away" if home else "home"]
+        teams = f"{row['home']} v {row['away']}"
+        out = r.read(f"fixtures:{identifier}:{slug}:{row['id']}", f"matches/{slug}.json · fixture {row['id']}",
+                     "exact" if upcoming else "evidence")
+        out.fact("day", f"{teams} · date", row["kickoff"][:10], "kickoff")
+        if upcoming:
+            labels = (f"{name} win", "Draw", f"{opponent} win")
+            for key, label, value in zip(("win", "draw", "loss"), labels, (row.get("p") or [])[::1 if home else -1]):
+                out.percent(key, f"{teams} · {label} · forecast", value, "p")
+            extra = {"status": row["status"], "origin": forecast_origin(row) if row.get("p") else None}
+        else:
+            goals, against = row["score"] if home else row["score"][::-1]
+            out.fact("score", f"{teams} · final score, {name} first", score_text((goals, against)), "score")
+            extra = {"result": "win" if goals > against else "draw" if goals == against else "loss"}
+        fixtures.append(out.result(competition=slug, competition_name=competition["name"], fixture_id=row["id"],
+                                   opponent=opponent, venue="home" if home else "away",
+                                   kickoff=row["kickoff"], **extra))
+    return {"club": name, "when": when, "fixtures": fixtures, "available": True,
+            **({"played_awaiting_result": awaiting} if awaiting else {}),
+            "tag": "exact" if upcoming else "evidence"}
+
+
 @read_tool("Quote the top three Champions League title chances and simulation count. For bracket questions compare its champion to today's favourite "
            "and use the Champions League method section to explain one permitted draw versus all simulated paths.")
 async def cl_overview(ctx: RunContextWrapper[Registry]):
@@ -484,3 +611,4 @@ async def cl_tie(ctx: RunContextWrapper[Registry], stage: str, team1_id: int, te
 
 RANKING_TOOLS = [club_rating_change, club_games]
 CL_TOOLS = [cl_overview, cl_club, cl_tie]
+TABLE_TOOLS = [league_table, club_fixtures]

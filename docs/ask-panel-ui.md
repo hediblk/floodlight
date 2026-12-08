@@ -109,13 +109,8 @@ From the mockup's CSS, which is the reference:
 .ask-ev { width: 100%; border-collapse: collapse; margin: 10px 0 0; font-size: 11.5px; }
 .ask-ev td { border-top: 1px solid var(--rule-2); padding: 6px 0; color: var(--ink-2); }
 .ask-ev td.v { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
-details.ask-math { margin: 10px 0 0; border: 1px solid var(--rule-2); padding: 8px 10px; }
-details.ask-math summary { font: 700 12px/1 var(--sign); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); cursor: pointer; }
-details.ask-math ol { margin: 10px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 11.5px; }
-details.ask-math code { color: var(--ink); font-family: var(--mono); }
 .ask-tag-v { display: inline-block; font: 700 11px/1 var(--sign); letter-spacing: .14em; text-transform: uppercase; color: var(--green-t); border: 1px solid var(--rule); padding: 4px 6px; margin-top: 8px; }  /* exact */
 .ask-tag-v.part { color: var(--amber-t); }                                                       /* method, evidence */
-.ask-src { color: var(--dim); font-size: 11px; margin-top: 8px; }
 .ask-fu { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 4px; }
 .ask-fu button { text-align: left; font: 400 12px/1.3 var(--mono); color: var(--ink-2); background: none; border: 1px solid var(--rule); padding: 8px 10px; }
 .ask-fu button::before { content: "↳ "; color: var(--dim); }
@@ -139,7 +134,7 @@ Light mode needs nothing extra: every value is a token.
 
 - **Lead:** escape the text, then turn each `{{…}}` into `<span class="n">…</span>`. No other markup is honoured.
 - **Evidence board:** one row per item, label and value; `source` isn't shown here.
-- **Show the math:** collapsed `<details>`. Steps as an ordered list with backtick spans as `<code>`; the tag; then the sources line, which ends with the field names of the evidence rows ("Fields: p, elo, exp"). When `math` is null, show only the tag.
+- **Tag:** under the board. The earlier Show the math disclosure was removed on 7 Dec 2026: its file paths and field names meant nothing to readers.
 - **Tag text:** `exact` → "Exact from saved values"; `method` → "Method, not this game's numbers"; `evidence` → "Evidence, not cause".
 - **Follow-ups:** under the newest answer only; earlier ones are removed when a new question is sent.
 - **Attached element:** while the ticket's subject is on screen, its element gets `outline: 1px solid var(--amber); outline-offset: 2px`.
@@ -171,7 +166,7 @@ Use the local stub to exercise these states without calling the Ask service.
 | Empty, nothing attached | A dashed `--rule` ticket: "Nothing attached" and the dim line "⌖ Point at a number, or ask about the method". Three method suggestions. |
 | Empty, subject attached | The ticket and three opening suggestions. Placeholder "Ask about this match…", "Ask about Liverpool's defence…", "Ask about the Champions League…". |
 | Working | The question appears at once. Status lines replace each other in one working line with the lamp lit. Send is disabled; typing still works. |
-| Answer | Lead, board, math, follow-ups. Bulbs update from `remaining.chat`. |
+| Answer | Lead, board, tag, follow-ups. Bulbs update from `remaining.chat`. |
 | Subject changed | Divider "Now about · {label}" before the next question. |
 | Ticket detached | Divider "Now about · nothing attached". |
 | Data refreshed | When an answer has `data_refreshed`, a "Data refreshed" divider goes above it. |

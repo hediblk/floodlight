@@ -415,19 +415,14 @@ function highlighted(text, pattern, tag, className = "") {
 function answerHTML(answer) {
   const rows = answer.evidence.map(({ label, value }) => `<tr><th scope="row">${esc(label)}</th><td>${esc(value)}</td></tr>`).join("");
   const tag = `<span class="ask-provenance${answer.tag === "exact" ? " ask-exact" : ""}">${esc(tags[answer.tag])}</span>`;
-  const fields = [...new Set(answer.evidence.map(({ source }) => source).filter(Boolean))].join(", ");
-  const math = answer.math && `<details class="ask-math"><summary>Show the math</summary>
-    <ol>${answer.math.steps.map((step) => `<li>${highlighted(step, /`([^`]+)`/g, "code")}</li>`).join("")}</ol>
-    ${tag}<p class="ask-src">${esc(answer.math.sources)}${fields ? ` · Fields: ${esc(fields)}` : ""}</p></details>`;
   return `<p class="ask-a">${highlighted(answer.lead, /\{\{(.+?)\}\}/g, "strong", ' class="ask-number"')}</p>
     ${rows ? `<table class="ask-ev" aria-label="Evidence"><tbody>${rows}</tbody></table>` : ""}
-    ${math || tag}`;
+    ${tag}`;
 }
 
 const divider = (label) => `<div class="ask-divider">${esc(label)}</div>`;
 
 function renderTurns() {
-  const expanded = [...$("ask-turns").querySelectorAll("details")].map((node) => node.open);
   let previous = null;
   $("ask-turns").innerHTML = [...turns, ...(pending ? [pending] : [])].map((turn, i) => {
     const changed = i && subjectKey(previous) !== subjectKey(turn.subject);
@@ -437,7 +432,6 @@ function renderTurns() {
       ${turn.answer?.data_refreshed ? divider("Data refreshed") : ""}
       ${turn.answer ? answerHTML(turn.answer) : ""}</div>`;
   }).join("");
-  $("ask-turns").querySelectorAll("details").forEach((node, i) => { node.open = Boolean(expanded[i]); });
 }
 
 function blocked() {

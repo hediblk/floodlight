@@ -17,7 +17,7 @@ The reference is the Ask page of the SCS hackathon project (Chrome & Oak): an at
 
 | Question | Decision |
 | --- | --- |
-| Who it's for | A small circle of invited football fans; at first the owner is the only account. Answers are plain English; field names appear only under Show the math. |
+| Who it's for | A small circle of invited football fans; at first the owner is the only account. Answers are plain English, without field names. |
 | Accounts | Supabase Auth, emailed one-time code, sign-ups disabled, accounts created by the owner. |
 | Changing subject | One chat continues with a "Now about · …" divider; earlier answers stay usable for follow-ups. |
 | Service | Python 3.12 in `packages/ask/`, on Render's free tier. |
@@ -59,14 +59,13 @@ A full-height frame docked on the right, 420 px, with "Ask" as its legend. The p
 
 Exact values, markup and every state are in [Ask UI](ask-panel-ui.md).
 
-### One answer: short first, math on demand
+### One answer: short and grounded
 
-Every answer has four parts:
+Every answer has three parts:
 
 1. **The lead:** two or three plain sentences that answer the question, quoting saved values.
 2. **Evidence board:** a small ruled table of every number the lead used, with readable labels ("Arsenal win · published", "Elo alone", "Expected goals · forecast"). Built from tool results, not from the model's text.
-3. **Show the math:** a collapsed disclosure with numbered steps and the files read. Opening it costs no question. Arithmetic comes from calculation tools, never from the language model.
-4. **A provenance tag:** **Exact from saved values**, **Method, not this game's numbers** (the method explained, but the saved forecast doesn't hold the breakdown) or **Evidence, not cause** (facts near the change, with no model comparison that attributes it).
+3. **A provenance tag:** **Exact from saved values**, **Method, not this game's numbers** (the method explained, but the saved forecast doesn't hold the breakdown) or **Evidence, not cause** (facts near the change, with no model comparison that attributes it).
 
 The agent copies each quoted value exactly as displayed by its tool and selects the supporting facts for the evidence board.
 
@@ -192,14 +191,6 @@ Every subject also has `label` and `detail`.
     { "label": "Elo alone", "value": "42.7%", "source": "elo" },
     { "label": "Expected goals · forecast", "value": "1.07 – 1.40", "source": "exp" }
   ],
-  "math": {
-    "steps": [
-      "For each outcome, undo Elo's contribution: `q = (p ÷ Elo^0.155832)^(1/0.844168)`",
-      "Normalize the three recovered shares: `q_away ÷ (q_home + q_draw + q_away) = 0.435216`",
-      "The away-win share rounds to 43.5%."
-    ],
-    "sources": "Premier League matches · fixture 560631 (p, elo, exp, at) · calibrated weights of 13 Oct"
-  },
   "tag": "exact",
   "follow_ups": ["How do 1.40 expected goals become 43%?", "How likely was the 0–1 that happened?"],
   "remaining": { "chat": 4, "day": 39 }
@@ -209,8 +200,7 @@ Every subject also has `label` and `detail`.
 - `turn`: 1-based number of this question in the chat.
 - `data_refreshed`: true when the published data changed since the chat's previous answer. The revision is the `generated_at` values of `index.json` and `clubs.json`. Always false on turn 1.
 - `lead`: plain text. Every quoted number is wrapped in `{{ }}`; the UI shows those amber. No other markup.
-- `evidence`: 0 to 8 rows; `value` is display-ready text; `source` is the field name, shown only under Show the math.
-- `math`: null when there's nothing to show (a method question). In `steps`, text in backticks is a formula.
+- `evidence`: 0 to 8 rows; `value` is display-ready text; `source` is the field name, kept for tracing and not shown.
 - `tag`: `exact`, `method` or `evidence`.
 - `follow_ups`: 0 to 3; none when `remaining.chat` is 0.
 
