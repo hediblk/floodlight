@@ -178,7 +178,7 @@ Every one of these exists in the stub and is visited by the browser check.
 | Day used up | Input disabled with "You've used today's 40 questions. Ask opens again at 00:00 UTC." |
 | Few left today | When `remaining.day` ≤ 5, the fine line reads "{n} questions left today". |
 | Expired sign-in | After a failed refresh: "Your sign-in expired." with "Sign in", which opens the sign-in screen in place. The typed question is kept and sent after signing in. |
-| `ungrounded` | Under the question, dim: "Couldn't check every number in that answer, so it isn't shown. Not counted." and Retry. |
+| `ungrounded` | Under the question, dim: "Couldn't attach the supporting evidence for that answer. Not counted." and Retry. |
 | `unavailable` or network | "The service didn't answer. Not counted." and Retry. |
 | `spend_limit` | Input disabled: "Ask is paused until next month." |
 | `unknown_subject` | "That item isn't in today's data any more." The ticket detaches. |

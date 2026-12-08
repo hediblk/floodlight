@@ -1,0 +1,486 @@
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from datetime import datetime, timedelta
+from importlib.resources import files
+from typing import Literal
+
+from agents import RunContextWrapper, function_tool
+
+from . import calc
+from .data import UnknownSubject, monday, season_year
+
+
+@dataclass
+class Registry:
+    data: object
+    weights: dict
+    status: object
+    namespace: str = "turn"
+    facts: dict = dataclass_field(default_factory=dict)
+    steps: dict = dataclass_field(default_factory=dict)
+    failed: bool = False
+
+    def read(self, scope, source, tag="exact"):
+        return Reading(self, scope, source, tag)
+
+
+class Reading:
+    def __init__(self, registry, scope, source, tag):
+        self.registry, self.scope, self.source, self.tag = registry, scope, source, tag
+        self.facts = []
+        self.steps = []
+
+    def fact(self, key, label, value, source, *, display=None):
+        if value is None:
+            return
+        identifier = f"{self.registry.namespace}:{self.scope}:{key}"
+        fact = {"id": identifier, "label": label, "value": str(value) if display is None else display,
+                "source": source}
+        self.registry.facts[identifier] = {**fact, "file": self.source, "tag": self.tag}
+        self.facts.append(fact)
+
+    def percent(self, key, label, value, source):
+        if value is not None:
+            self.fact(key, label, value, source, display=f"{value:.1%}")
+
+    def working(self, steps):
+        for i, text in enumerate(steps):
+            identifier = f"{self.registry.namespace}:{self.scope}:step:{i + 1}"
+            step = {"id": identifier, "text": text}
+            self.registry.steps[identifier] = {**step, "file": self.source, "tag": self.tag}
+            self.steps.append(step)
+
+    def result(self, **context):
+        return {**context, "tag": self.tag, "facts": self.facts, "steps": self.steps}
+
+
+def tool_error(ctx, error):
+    if isinstance(error, UnknownSubject):
+        return "That fixture, club or baseline is absent from the published data."
+    if isinstance(error, calc.CalculationUnavailable):
+        return str(error)
+    ctx.context.failed = True
+    return "The published data read failed."
+
+
+def read_tool(description):
+    return function_tool(description_override=description, use_docstring_info=False,
+                         failure_error_function=tool_error)
+
+
+def score_text(score):
+    return "–".join(map(str, score))
+
+
+def outcome_labels(row):
+    return (f"{row['home']} win", "Draw", f"{row['away']} win")
+
+
+def forecast_origin(row):
+    if row.get("published"):
+        return "Published before kickoff"
+    if row.get("status") == "FINISHED":
+        return "Reconstructed"
+    return "Current forecast"
+
+
+@read_tool("Read forecast, result, notes and ratings. For score questions quote the actual score's saved chance and the likeliest score and chance. "
+           "For a win or loss compare both sides' observed xG and explain the limits of that evidence.")
+async def get_match(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
+    r = ctx.context
+    r.status(f"Reading fixture {fixture_id}…")
+    row = await r.data.match(competition, fixture_id)
+    source = f"matches/{competition}.json · fixture {fixture_id}"
+    prefix = f"match:{competition}:{fixture_id}"
+    out = r.read(prefix, source)
+    sides = (row["home"], row["away"])
+    for key, label in (("kickoff", "Kickoff"), ("at", "Forecast origin")):
+        out.fact(key, label, row.get(key), key)
+    if row.get("score") is not None:
+        out.fact("score", "Final score", score_text(row["score"]), "score")
+    for field, description in (("p", "forecast"), ("elo", "Elo alone"), ("xg_p", "on observed chances")):
+        for i, (label, value) in enumerate(zip(outcome_labels(row), row.get(field, []))):
+            out.percent(f"{field}:{i}", f"{label} · {description}", value, field)
+    for field, description in (("exp", "expected goals · forecast"), ("xg", "observed xG")):
+        for i, (side, value) in enumerate(zip(sides, row.get(field, []))):
+            out.fact(f"{field}:{i}", f"{side} · {description}", value, field, display=f"{value:.2f}")
+    for i, (h, a, p) in enumerate(row.get("top", [])):
+        score = score_text((h, a))
+        out.fact(f"top:{i}:score", "Likeliest score" if i == 0 else "Likely score", score, "top")
+        out.percent(f"top:{i}", f"{score} · {'likeliest score' if i == 0 else 'forecast chance'}", p, "top")
+    if row.get("call"):
+        h, a, p = row["call"]
+        out.fact("call:score", "Predicted score within the likeliest outcome", score_text((h, a)), "call")
+        out.percent("call", f"{score_text((h, a))} · predicted score", p, "call")
+    for field, label in (("btts", "Both teams score"), ("o25", "Over 2.5 goals"),
+                         ("p_score", "Chance of the score that happened")):
+        out.percent(field, label, row.get(field), field)
+    notes_file = f"notes/{competition}.json"
+    notes_data = await r.data.read(notes_file, optional=True)
+    notes = (notes_data or {}).get("fixtures", {}).get(str(fixture_id), {})
+    notes_read = r.read(f"{prefix}:notes", notes_file)
+    for i, meeting in enumerate(notes.get("meetings", [])):
+        label = f"{meeting['home']} v {meeting['away']} · {meeting['date']}"
+        notes_read.fact(f"meeting:{i}", label, score_text(meeting["score"]), "meetings")
+    return out.result(teams=sides, status=row["status"], origin=forecast_origin(row),
+                      xg_source=(row.get("xg_source") or "understat") if "xg" in row else None,
+                      diagnosis=row.get("miss"), notes=notes_read.result(
+                          pre=notes.get("pre", []), post=notes.get("post", [])),
+                      ratings=await match_ratings(r, row, competition, prefix))
+
+
+async def match_ratings(r, row, competition, prefix):
+    kickoff = datetime.fromisoformat(row["kickoff"])
+    season = season_year((await r.data.competition(competition))["season"])
+    months = {(kickoff.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"),
+              kickoff.strftime("%Y-%m")}
+    if row.get("score"):
+        months.add((kickoff.replace(day=1) + timedelta(days=32)).strftime("%Y-%m"))
+    runs = []
+    for month in sorted(months):
+        path = f"history/{season}/ratings/{month}.json"
+        history = await r.data.read(path, optional=True)
+        runs.extend((run, path, history["fields"]) for run in (history or {}).get("runs", []))
+    before = [item for item in runs if datetime.fromisoformat(item[0]["as_of"]) < kickoff]
+    after = [item for item in runs if item[0]["cutoff"] and
+             datetime.fromisoformat(item[0]["cutoff"]) >= kickoff]
+    result = []
+    for choices, name in ((before[-1:], "before"), (after[:1] if row.get("score") else [], "after")):
+        for run, path, fields in choices:
+            out = r.read(f"{prefix}:ratings:{name}", path, "evidence")
+            for side in ("home", "away"):
+                for metric, value in zip(fields, run["clubs"].get(str(row[f"{side}_id"]), [])):
+                    out.fact(f"{side}:{metric}", f"{row[side]} · {METRIC_NAMES[metric]} {name} kickoff",
+                             value, "clubs", display=f"{value:.1f}")
+            out.fact("league", f"League average overall rating {name} kickoff",
+                     run["leagues"].get(competition), "leagues")
+            result.append(out.result(as_of=run["as_of"], timing=name))
+    return result
+
+
+@read_tool("Read published post-match team statistics, timeline and shot data for a fixture when available.")
+async def get_match_detail(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
+    r = ctx.context
+    r.status(f"Reading match details for fixture {fixture_id}…")
+    row = await r.data.match(competition, fixture_id)
+    season = season_year((await r.data.competition(competition))["season"])
+    path = f"match/{season}/{competition}/{fixture_id}.json"
+    out = r.read(f"detail:{competition}:{fixture_id}", path)
+    detail = await r.data.read(path, optional=True)
+    if detail is None:
+        return out.result(available=False)
+    for stat, pair in detail.get("box", {}).items():
+        for team, value in zip(("home", "away"), pair):
+            label = f"{row[team]} · {stat.replace('_', ' ')}"
+            if stat in {"possession", "pass_accuracy"}:
+                out.percent(f"{stat}:{team}", label, value / 100, "box")
+            else:
+                out.fact(f"{stat}:{team}", label, value, "box", display=f"{value:g}")
+    events, shots = [], []
+    for i, event in enumerate(detail.get("events", [])):
+        side = row["home" if event["side"] == "h" else "away"]
+        label = f"{side} · {event['type'].replace('_', ' ')} · {', '.join(event['players'])}"
+        out.fact(f"event:{i}", label, event["minute"], "events", display=event["clock"])
+        events.append({"team": side, **event})
+    for i, shot in enumerate(detail.get("shots", [])):
+        minute, side, x, y, xg, result, situation, body, player, *_ = shot
+        out.fact(f"shot:{i}:minute", f"{player} · shot minute", minute, "shots")
+        out.fact(f"shot:{i}:xg", f"{player} · shot xG", xg, "shots", display=f"{xg:.2f}")
+        for axis, location in (("x", x), ("y", y)):
+            out.fact(f"shot:{i}:{axis}", f"{player} · shot location ({axis})", location, "shots",
+                     display=f"{location:.2f}")
+        shots.append({"team": row["home" if side == "h" else "away"], "player": player,
+                      "minute": minute, "xg": xg, "result": result, "situation": situation, "body": body})
+    for i, (label, value) in enumerate(zip(outcome_labels(row), detail.get("retro", []))):
+        out.percent(f"retro:{i}", f"{label} · chances from observed shots", value, "retro")
+    return out.result(available=True, providers=list(detail["sources"]), events=events, shots=shots)
+
+
+@read_tool("Explain a favourite using that side's goal-model, Elo and combined win shares. For agreement quote the displayed gap in percentage points. "
+           "If the split is unavailable, explain why and use the saved forecast from get_match.")
+async def blend_breakdown(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
+    r = ctx.context
+    r.status(f"Checking how the models combined for fixture {fixture_id}…")
+    row = await r.data.match(competition, fixture_id)
+    source = f"matches/{competition}.json · fixture {fixture_id}; calibrated_weights.json"
+    at = row.get("at")
+    if not (row.get("p") and row.get("elo") and at):
+        return {"available": False, "reason": "The fixture lacks saved forecast or Elo probabilities."}
+    if datetime.fromisoformat(at) < datetime.fromisoformat(r.weights["created_at"]):
+        return {"available": False, "reason": "The forecast predates the available calibration."}
+    # Reconstructed rows are generated with the current defaults at refresh. Require
+    # a compatible forecast origin as well, so old receipts and replays use one rule.
+    probs, steps = calc.invert_blend(row["p"], row["elo"], r.weights["no_odds_weights"])
+    out = r.read(f"blend:{competition}:{fixture_id}", source)
+    for i, label in enumerate(outcome_labels(row)):
+        for key, qualifier, value in (("goal", "goal model alone", probs[i]),
+                                      ("elo", "Elo alone", row["elo"][i]),
+                                      ("p", "forecast", row["p"][i])):
+            out.percent(f"{key}:{i}", f"{label} · {qualifier}", value, key if key != "goal" else "derived")
+        gap, step = calc.display_gap(probs[i], row["elo"][i])
+        out.fact(f"gap:{i}", f"{label} · gap between displayed model estimates", gap, "derived",
+                 display=f"{gap:.1f} percentage points")
+        steps.append(f"{label}. {step}")
+    out.working(steps)
+    return out.result(available=True, origin=forecast_origin(row))
+
+
+@read_tool("Illustrate how the forecast's expected goals map to chances. Quote home win, draw and away win; the unblended goal estimates are unavailable.")
+async def goals_to_chances(ctx: RunContextWrapper[Registry], competition: str, fixture_id: int):
+    r = ctx.context
+    r.status("Building a score grid from the expected goals…")
+    row = await r.data.match(competition, fixture_id)
+    if not row.get("exp"):
+        return {"available": False, "reason": "The fixture has no saved expected goals."}
+    home_goals, away_goals = row["exp"]
+    engines = (await r.data.read("matchups.json"))["engines"]
+    engine = engines["europe" if competition == "champions-league" else competition]
+    probs, steps = calc.goal_chances(home_goals, away_goals, engine["rho"], engine["max_goals"])
+    out = r.read(f"grid:{competition}:{fixture_id}",
+                 f"matches/{competition}.json · fixture {fixture_id}; matchups.json", "method")
+    for i, (label, value) in enumerate(zip(("Home win", "Draw", "Away win"), probs)):
+        out.percent(str(i), f"{label} · illustrative score grid", value, "derived")
+    out.working(steps)
+    return out.result()
+
+
+Topic = Literal["elo", "goals", "blend", "simulation", "xg", "ratings", "champions-league", "forecast-origins"]
+
+
+@read_tool("Read a Floodlight method section and name it in the answer. Corpus-only answers have empty evidence and working IDs.")
+async def method(ctx: RunContextWrapper[Registry], topic: Topic):
+    r = ctx.context
+    r.status("Reading Floodlight’s model notes…")
+    title, _, content = files("floodlight_ask").joinpath("corpus", f"{topic}.md").read_text().partition("\n")
+    return {"title": title.removeprefix("# "), "text": content.strip(), "tag": "method"}
+
+
+METRIC_NAMES = {"rating": "overall rating", "attack": "attack rating", "defense": "defence rating"}
+MATCH_TOOLS = [get_match, get_match_detail, blend_breakdown, goals_to_chances]
+
+Metric = Literal["rating", "attack", "defense"]
+LEAGUES = {"premier-league": "Premier League", "la-liga": "La Liga", "bundesliga": "Bundesliga",
+           "serie-a": "Serie A", "ligue-1": "Ligue 1", "champions-league": "Champions League"}
+STAGES = {"playoffs": "Knockout play-offs", "round16": "Round of 16", "quarterfinal": "Quarter-finals",
+          "semifinal": "Semi-finals", "final": "Final"}
+
+
+async def weekly_ranks(data, clubs, metric, baseline):
+    if baseline is None:
+        return {}, {}
+    week = await data.week(baseline)
+    field = (await data.weeks())["fields"].index(metric)
+    values = {c["id"]: week["clubs"][str(c["id"])][field]
+              for c in clubs["clubs"] if str(c["id"]) in week["clubs"]}
+    return values, calc.ranks(values)
+
+
+async def league_baseline(data, season, week):
+    day = datetime.fromisoformat(week["date"])
+    months = {day.strftime("%Y-%m"), (day + timedelta(days=1)).strftime("%Y-%m")}
+    for month in sorted(months):
+        path = f"history/{season}/ratings/{month}.json"
+        history = await data.read(path, optional=True)
+        for run in (history or {}).get("runs", []):
+            if monday(run["as_of"]) == week["date"] and run["cutoff"] == week["cutoff"]:
+                return run["leagues"], path
+    return {}, None
+
+
+def register_rating(out, club, metric, values, ranks):
+    identifier, name = club["id"], club["name"]
+    rank, value = club[f"{metric}_rank"], club[metric]
+    out.fact("now", f"{name} · {METRIC_NAMES[metric]} today", value, metric, display=f"{value:.1f}")
+    out.fact("rank", f"{name} · rank today", rank, f"{metric}_rank")
+    if identifier not in values:
+        return
+    previous, previous_rank = values[identifier], ranks[identifier]
+    out.fact("before", f"{name} · {METRIC_NAMES[metric]} at baseline", previous, "clubs",
+             display=f"{previous:.1f}")
+    out.fact("old_rank", f"{name} · rank at baseline", previous_rank, "derived")
+    delta, value_step = calc.change(previous, value)
+    move, rank_step = calc.change(previous_rank, rank, places=True)
+    out.fact("change", f"{name} · rating change", delta, "derived", display=f"{delta:+.1f}")
+    if delta < 0:
+        out.fact("decrease", f"{name} · rating decrease", -delta, "derived", display=f"{-delta:.1f}")
+    out.fact("places", f"{name} · places gained or lost", move, "derived", display=f"{move:+d}")
+    out.working([f"{name}. {value_step}", f"{name}. {rank_step}"])
+
+
+async def rating_report(r, clubs, club, metric, baseline, values, ranks, **context):
+    season = season_year(clubs["season"])
+    scope = f"ranking:{club['id']}:{metric}:{baseline}"
+    source = "clubs.json"
+    week = await r.data.week(baseline) if baseline else None
+    if week:
+        source += f" · history/{season}/clubs.json · {baseline}"
+    out = r.read(scope, source, "evidence")
+    register_rating(out, club, metric, values, ranks)
+    league = club["league"]
+    average_report = None
+    if league:
+        values_then, path = await league_baseline(r.data, season, week) if week else ({}, None)
+        avg = r.read(f"{scope}:league", f"clubs.json · {path}" if path else "clubs.json", "evidence")
+        current, prior = clubs["league_averages"].get(league), values_then.get(league)
+        name = LEAGUES[league]
+        avg.fact("now", f"{name} · average overall rating today", current, "league_averages")
+        avg.fact("before", f"{name} · average overall rating at baseline", prior, "leagues")
+        if current is not None and prior is not None:
+            delta, step = calc.change(prior, current)
+            avg.fact("change", f"{name} · average overall rating change", delta, "derived",
+                     display=f"{delta:+.1f}")
+            if delta < 0:
+                avg.fact("decrease", f"{name} · average overall rating decrease", -delta, "derived",
+                         display=f"{-delta:.1f}")
+            avg.working([f"{name}. {step}"])
+        average_report = avg.result(league=name)
+    return out.result(club=club["name"], metric=METRIC_NAMES[metric], baseline=baseline,
+                      cutoff=week["cutoff"] if week else None, league_average=average_report, **context)
+
+
+@read_tool("Explain ranking movement since the attached Monday (null without a baseline). Compare the club and the neighbours it crossed, "
+           "including both named leagues’ average changes. A ranking and a match forecast measure different things.")
+async def club_rating_change(ctx: RunContextWrapper[Registry], club_id: int, metric: Metric, baseline: str | None):
+    r = ctx.context
+    r.status("Reading the club’s current and weekly ratings…")
+    clubs = await r.data.read("clubs.json")
+    club = await r.data.club(club_id)
+    values, ranks = await weekly_ranks(r.data, clubs, metric, baseline)
+    neighbours = []
+    if club_id in values:
+        current, previous = club[metric], values[club_id]
+        for other in clubs["clubs"]:
+            identifier = other["id"]
+            if identifier == club_id or identifier not in values:
+                continue
+            was, now = values[identifier], other[metric]
+            if previous <= was and current > now:
+                relation = "passed"
+            elif previous >= was and current < now:
+                relation = "was passed by"
+            else:
+                continue
+            neighbours.append(await rating_report(r, clubs, other, metric, baseline,
+                                                  values, ranks, relation=relation))
+    return await rating_report(r, clubs, club, metric, baseline, values, ranks, neighbours=neighbours)
+
+
+@read_tool("List games since the ranking baseline or its cutoff when asked about results. Name each opponent and score with the queried club first.")
+async def club_games(ctx: RunContextWrapper[Registry], club_id: int, since: str):
+    r = ctx.context
+    r.status("Reading the club’s recent results across competitions…")
+    club = await r.data.club(club_id)
+    week = await r.data.week(since)
+    if week["cutoff"] is None:
+        return {"available": False, "reason": "That week's results cut-off was not saved."}
+    cutoff = datetime.fromisoformat(week["cutoff"])
+    results = []
+    for competition in await r.data.read("index.json"):
+        slug = competition["slug"]
+        path = f"matches/{slug}.json"
+        payload = await r.data.read(path, optional=True)
+        for row in (payload or {}).get("matches", []):
+            if row.get("score") is None or club_id not in (row.get("home_id"), row.get("away_id")):
+                continue
+            if datetime.fromisoformat(row["kickoff"]) <= cutoff:
+                continue
+            out = r.read(f"games:{slug}:{row['id']}", path, "evidence")
+            teams, day = f"{row['home']} v {row['away']}", row["kickoff"][:10]
+            out.fact("day", f"{teams} · date", day, "kickoff")
+            out.fact("score", f"{teams} · final score", score_text(row["score"]), "score")
+            home = row["home_id"] == club_id
+            opponent = row["away" if home else "home"]
+            if not home and row["score"][0] != row["score"][1]:
+                out.fact("club_score", f"{club['name']} v {opponent} · club score first",
+                         score_text(row["score"][::-1]), "score")
+            for side, value in zip(("home", "away"), row.get("xg", [])):
+                out.fact(f"xg:{side}", f"{row[side]} · observed xG", value, "xg", display=f"{value:.2f}")
+            results.append((row["kickoff"], out.result(competition=competition["name"], teams=teams,
+                                                       opponent=opponent, date=day, fixture_id=row["id"])))
+    return {"club": club["name"], "cutoff": week["cutoff"], "games": [item for _, item in sorted(results, key=lambda pair: pair[0])],
+            "available": True, "tag": "evidence"}
+
+
+@read_tool("Quote the top three Champions League title chances and simulation count. For bracket questions compare its champion to today's favourite "
+           "and use the Champions League method section to explain one permitted draw versus all simulated paths.")
+async def cl_overview(ctx: RunContextWrapper[Registry]):
+    r = ctx.context
+    r.status("Reading the Champions League title chances and bracket…")
+    path = "champions-league.json"
+    data = await r.data.read(path)
+    out = r.read("cl", path)
+    out.fact("n", "Tournament simulations", data["n_sim"], "n_sim", display=f"{data['n_sim']:,}")
+    out.fact("as_of", "Tournament forecast origin", data["as_of"], "as_of")
+    out.fact("cutoff", "Results cut-off", data.get("data_cutoff"), "data_cutoff")
+    leaders = sorted(data["teams"], key=lambda row: row["title"], reverse=True)
+    bracket = data["bracket"]
+    shown = leaders[:5]
+    champion = next((team for team in leaders if team["name"] == bracket.get("champion")), None)
+    if champion is not None and champion not in shown:
+        shown.append(champion)
+    for team in shown:
+        out.percent(f"title:{team['key']}", f"{team['name']} · title chance", team["title"] / 100, "title")
+    return out.result(leaders=[team["name"] for team in leaders[:5]], champion=bracket.get("champion"),
+                      bracket_note=bracket["note"])
+
+
+@read_tool("Read a Champions League club's current stage and title chances, expected league-phase points and place, plus movement since the prior frozen Monday.")
+async def cl_club(ctx: RunContextWrapper[Registry], club_id: int):
+    r = ctx.context
+    r.status("Reading the club’s Champions League forecast and weekly changes…")
+    team = await r.data.cl_club(club_id)
+    data = await r.data.read("champions-league.json")
+    out = r.read(f"cl-club:{club_id}", "champions-league.json")
+    name = team["name"]
+    out.fact("xpts", f"{name} · expected league-phase points", team.get("xpts"), "xpts")
+    out.fact("xpos", f"{name} · expected league-phase position", team.get("xpos"), "xpos")
+    metrics = {"top8": ("Direct entry to the round of 16", team["r16"], "r16"),
+               "top24": ("Top 24 in the league phase", sum((team["r16"], team["playoff"])), "derived"),
+               "playoff": ("Knockout play-off place", team["playoff"], "playoff"),
+               "out": ("Eliminated in the league phase", team["out"], "out"),
+               "title": ("Wins the Champions League", team["title"], "title")}
+    stage_keys = {"round16": "last16", "quarterfinal": "qf", "semifinal": "sf", "final": "final"}
+    for stage, probability in team["stages"].items():
+        metrics[stage_keys[stage]] = (f"Reaches the {STAGES[stage].lower()}", probability, "stages")
+    for key, (label, probability, field) in metrics.items():
+        out.percent(key, f"{name} · {label}", probability / 100, field)
+
+    season = season_year(data["season"])
+    path = f"history/{season}/champions-league.json"
+    history = await r.data.read(path, optional=True)
+    past_mondays = [week["date"] for week in (await r.data.weeks())["weeks"]
+                    if week["date"] < monday(data["generated_at"])]
+    baseline = past_mondays[-1] if past_mondays else None
+    changes = r.read(f"cl-club:{club_id}:weekly", f"champions-league.json · {path}")
+    if history and baseline:
+        indices = [i for i, date in enumerate(history["dates"]) if date < baseline]
+        old = next((row for row in history["teams"] if row.get("id") == club_id), {})
+        steps = []
+        for key, (label, probability, _) in metrics.items():
+            if not indices or key not in old or old[key][indices[-1]] is None:
+                continue
+            prior = old[key][indices[-1]]
+            current = int(probability + 0.5)  # The page compares with whole-point history.
+            delta, step = calc.change(prior, current)
+            changes.percent(f"{key}:before", f"{name} · {label} at baseline", prior / 100, key)
+            changes.fact(key, f"{name} · {label} change", delta, "derived",
+                         display=f"{delta:+g} percentage points")
+            steps.append(f"{label}. {step}")
+        changes.working(steps)
+    return out.result(club=name, weekly=changes.result(baseline=baseline))
+
+
+@read_tool("Read the two clubs, projected or observed winner, and saved advancement chance for a named Champions League bracket tie. Team order can be reversed.")
+async def cl_tie(ctx: RunContextWrapper[Registry], stage: str, team1_id: int, team2_id: int):
+    r = ctx.context
+    r.status("Reading the Champions League bracket tie…")
+    tie, note = await r.data.cl_tie(stage, team1_id, team2_id)
+    out = r.read(f"cl-tie:{stage}:{tie['team1_id']}:{tie['team2_id']}", "champions-league.json · bracket")
+    if tie.get("advance") is not None:
+        out.percent("advance", f"{tie['winner']} · chance of advancing", tie["advance"] / 100, "advance")
+    return out.result(teams=(tie["team1"], tie["team2"]), stage=STAGES.get(stage, stage),
+                      winner=tie["winner"], observed=tie["observed"], bracket_note=note)
+
+
+RANKING_TOOLS = [club_rating_change, club_games]
+CL_TOOLS = [cl_overview, cl_club, cl_tie]

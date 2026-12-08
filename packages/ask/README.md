@@ -1,0 +1,40 @@
+# Floodlight Ask
+
+A FastAPI service that answers questions about Floodlight's published forecasts. It streams tool status lines and sends one answer with evidence and working. See the [API contract](../../docs/ask-panel-plan-2026-12-02.md#api-contract) and [ADR 0005](../../docs/adr/0005-ask-service.md).
+
+## Run locally
+
+From `packages/ask`, with Python 3.12:
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+PYTHONDONTWRITEBYTECODE=1 pip install -e .
+export ASK_DATA_URL=../../site/data
+PYTHONDONTWRITEBYTECODE=1 uvicorn floodlight_ask.app:app --host localhost --port 8787
+```
+
+Set `OPENAI_API_KEY` and a random `ASK_DEV_TOKEN` in the environment before starting. Use an environment or secret manager that keeps values out of shell history. The local site can run on either contracted localhost origin. Point its local Ask client to port 8787 and use that development bearer token. Without `DATABASE_URL`, chats live in memory and reset on restart.
+
+## Environment
+
+| Variable | Use |
+| --- | --- |
+| `OPENAI_API_KEY` | Key of the separate Floodlight OpenAI project |
+| `ASK_MODEL` | Overrides the default OpenAI Responses model, `gpt-6-luna`. |
+| `SUPABASE_URL` | Supabase project URL and issuer base. Uses asymmetric JWT signing keys. |
+| `DATABASE_URL` | Direct Postgres connection string through the Supabase session pooler, with TLS, for `ask_service` |
+| `ASK_DATA_URL` | Published HTTPS JSON root or a local data path. Local default is the checkout's `site/data`. |
+| `ASK_ALLOWED_ORIGINS` | Comma-separated browser origins. Defaults to `https://hediblk.github.io`, plus `http://localhost:8000` and `http://localhost:8765` in development. |
+| `ASK_DEV_TOKEN` | Local bearer token for the fixed development user. Render startup rejects this variable when it has a value. |
+| `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Defaults of 5 per conversation and 40 per account in a UTC day. |
+
+## Hosted setup
+
+1. In Supabase, enable asymmetric Auth signing keys (ES256 or RS256), keep email sign-in on, disable sign-ups, and use `{{ .Token }}` in the email template for the six-digit code. Create the invited accounts.
+2. As the project Postgres administrator, apply [schema.sql](sql/schema.sql) and set the dedicated `ask_service` password using `psql`'s interactive `\password ask_service` command. Use that role's Supavisor **session** pooler URL in `DATABASE_URL` with `sslmode=require`. Keep `ask` out of the Data API's exposed schemas. The database owner role is used by the backend. The browser uses the publishable key.
+3. Create the dedicated OpenAI project. Set a $10 monthly project spend limit with hard enforcement enabled, and turn prepaid auto-recharge off if using prepaid billing. OpenAI's tracked spending can overshoot during its enforcement delay. [OpenAI spend settings](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
+4. Create a free native Python Render Web Service. Set the root directory to `packages/ask`, `PYTHON_VERSION` to `3.12.13`, build command to `pip install .`, start command to `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT` and health-check path to `/health`. If enabling autodeploy, include `src/standing_prediction/calibrated_weights.json` in Render's build filters or redeploy manually when it changes. The native runtime can read the calibration artifact from the checkout. [Render monorepo settings](https://render.com/docs/monorepo-support)
+5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://hediblk.github.io/floodlight/data` and `ASK_ALLOWED_ORIGINS=https://hediblk.github.io`. Give the UI the Render URL, Supabase URL and Supabase publishable key.
+
+Keep the database password and OpenAI key in Render's environment.
