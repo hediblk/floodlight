@@ -58,7 +58,7 @@ def cli_options(module, command):
         patch.setattr(module, "load_dotenv", lambda: None)
         module.main(command)
     keys = ("n_sim", "seed", "max_goals", "xi", "lambda_reg", "prior_seasons", "use_odds", "weights",
-            "calibrate", "xg_weight", "xg_scale", "h2h_weight", "odds_snapshot", "odds_archive",
+            "calibrate", "xg_weight", "xg_scale", "odds_snapshot", "odds_archive",
             "match_forecasts", "sensitivity")
     return {key: str(value) if isinstance(value, Path) else value
             for key, value in captured.items() if key in keys}
@@ -89,7 +89,7 @@ def effective_configuration():
     for function in (domestic.run_prediction, domestic.fit_prediction_models, ucl_cli.run_forecast, strengths.fit_strengths):
         settings[function.__module__ + "." + function.__name__] = {
             key: parameter.default for key, parameter in inspect.signature(function).parameters.items()
-            if key in ("xi", "lambda_reg", "prior_seasons", "xg_weight", "xg_scale", "h2h_weight", "calibrate",
+            if key in ("xi", "lambda_reg", "prior_seasons", "xg_weight", "xg_scale", "calibrate",
                        "offset_ridge", "club_ridge", "market_weight", "shift_ridge")}
     return settings
 
@@ -134,7 +134,7 @@ def run_case(name, out_dir, patch):
         forecasts = json.loads((out_dir / "pl_match_forecasts.json").read_text())["matches"]
         model = models[0][0]
         fitting = {key: result.metadata[key] for key in ("xi", "lambda_reg", "weights", "xg_weight", "xg_scale",
-                                                        "h2h_weight", "calibrated", "odds_matched")}
+                                                        "calibrated", "odds_matched")}
         assert 0 < result.metadata["odds_matched"] < result.metadata["remaining_fixtures"]
     else:
         original = strengths.fit_strengths
@@ -157,7 +157,7 @@ def run_case(name, out_dir, patch):
                                      out_dir=out_dir, inputs=inputs)
         forecasts = json.loads((out_dir / "cl_match_forecasts.json").read_text())["matches"]
         model = models[0]
-        fitting = {key: result.metadata[key] for key in ("fit_settings", "weights", "xg_weight", "xg_scale", "h2h_weight")}
+        fitting = {key: result.metadata[key] for key in ("fit_settings", "weights", "xg_weight", "xg_scale")}
         fitting["market_quotes"] = model.metadata["market_quotes"]
         fitting["joint_fit"] = {key: model.metadata[key] for key in
                                 ("xi", "lambda_reg", "offset_ridge", "offset_prior", "club_ridge", "market_weight", "shift_ridge")}

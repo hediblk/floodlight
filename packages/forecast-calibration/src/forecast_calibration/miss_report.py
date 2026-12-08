@@ -90,7 +90,7 @@ def replay(league, season, dataset, cache, output):
             raise ValueError('Forecast at/after kickoff')
         if not group.training_matches.eq(len(train)).all() or not pd.to_datetime(group.training_last_available_at, utc=True).eq(train.available_at.max()).all():
             raise ValueError('Training provenance differs from saved features')
-        dc, elo, xg, _ = fit_model_components(train, teams=teams, reference_date=cutoff,
+        dc, elo, xg = fit_model_components(train, teams=teams, reference_date=cutoff,
                                               xi=metadata['xi'], lambda_reg=metadata['lambda_reg'], xg=True)
         model = blend_xg_strengths(dc, xg, artifact['xg_weight'], artifact['xg_scale'])
         prefix = dc_prefix(artifact['xg_weight'], artifact['xg_scale'])

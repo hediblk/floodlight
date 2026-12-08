@@ -12,8 +12,6 @@ from standing_prediction.match_forecasts import describe_match, scoreline_distri
 
 
 def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=None, max_goals=10):
-    if dc.pair_shift:
-        raise ValueError("Matchup parameters cannot express head-to-head shifts.")
     main, elo_weight = float(weights.get("main", 0.0)), float(weights.get("elo", 0.0))
     if main + elo_weight <= 0:
         raise ValueError("Matchups need a positive model weight.")

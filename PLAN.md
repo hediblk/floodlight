@@ -12,7 +12,7 @@ Keep `src/standing_prediction` as the main product, with one current notebook in
 - Vectorized simulations, expected points/positions, point percentiles, event probabilities, and Monte Carlo standard errors.
 - Chart-first HTML/notebook output with continuous nonlinear colors, two-decimal percentages, saved provenance, input snapshots, and timestamped forecast archives.
 - Chronological historical snapshots and expanding-season calibration evaluation, with match, position, and event metrics. Official completed-season prediction exports bypass fitting.
-- xG and predictive head-to-head (H2H) goal-rate adjustments, a `football-ablation` command that tunes them on earlier seasons and compares variants on later ones, and tests for prior-only features. xG now uses the stored global default; H2H remains off.
+- xG and predictive head-to-head (H2H) goal-rate adjustments, a `football-ablation` command that tunes them on earlier seasons and compares variants on later ones, and tests for prior-only features. xG now uses the stored global default. H2H was never switched on; it and `football-ablation` were removed in December 2026 and remain at commit [00700c2](https://github.com/hediblk/floodlight/tree/00700c2a47fce0028be18cc99126fb4f7ef61029).
 - Separately installable `packages/forecast-calibration`, with `football-calibrate`, pooled league-season weighting, chronological holdout and leave-out checks, external robustness leagues, and versioned defaults included with `standing_prediction`.
 - A calibrated xG scale and a stronger ridge, so the xG blend no longer pulls title contenders toward average (Plan C); the Champions League joint fit uses the same scale.
 - Champions League league offsets shrink toward a typical league level, with shrunk club European effects, and club ratings sit on one European scale (Plan D).
@@ -50,7 +50,7 @@ Checked on **2026-10-09**:
 | Premier League | xG | 0.75, 0 | **0.9820** | **0.0710** | **5.87** | 0.0152 / 0.0620 / 0.0445 |
 
 - **xG helps consistently.** In La Liga it improves match log loss in 21/24 snapshots and RPS in 23/24, and every evaluation season improves on average. In the Premier League it improves log loss in 18/24 and RPS in 16/24. Only 2021/22 is worse on average.
-- **H2H adds nothing.** In both leagues, every positive weight raised tuning log loss, monotonically: La Liga 0.9706 → 0.9741 and Premier League 0.9484 → 0.9556 from weight 0 to 0.3. Tuning therefore selected 0, so the H2H-only and combined variants equal baseline and xG. H2H stays available but off.
+- **H2H adds nothing.** In both leagues, every positive weight raised tuning log loss, monotonically: La Liga 0.9706 → 0.9741 and Premier League 0.9484 → 0.9556 from weight 0 to 0.3. Tuning therefore selected 0, so the H2H-only and combined variants equal baseline and xG. H2H stayed off and was later removed.
 - **Caveats:** snapshots within a season overlap; xG availability is assumed rather than reconstructed; odds were excluded. These experiments preceded the global calibration below, which now supplies the defaults. That calibration uses approximate historical quote times; prospective timestamped odds archives remain necessary for exact live-forecast comparisons.
 
 ## Plan A: one-time global weight calibration (implemented)

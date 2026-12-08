@@ -3,8 +3,6 @@ import pandas as pd
 import pytest
 
 from standing_prediction.dixon_coles import fit_dixon_coles
-from standing_prediction.h2h import encounter_residuals, h2h_shifts, pair_effects
-from standing_prediction.predict_positions import adjust_goal_model
 from standing_prediction.xg import attach_xg, blend_xg_strengths, fit_xg_strengths
 
 TEAMS = ["Alpha", "Bravo", "Charlie", "Delta"]
@@ -47,44 +45,13 @@ def test_attach_xg_rejects_score_and_kickoff_mismatches():
     assert (coverage["matched"], coverage["score_mismatch"], coverage["kickoff_mismatch"]) == (1, 1, 1)
 
 
-def test_residual_baseline_ignores_the_match_and_later_results():
-    results = round_robin("2020-08-01", seasons=6)
-    base = encounter_residuals(results, refit_days=28, min_matches=12, cache_dir=None)
-    target = results.index[-5]
-    changed = results.copy()
-    changed.loc[target:, ["homeGoals", "awayGoals"]] = [9, 0]
-    after = encounter_residuals(changed, refit_days=28, min_matches=12, cache_dir=None)
-    when = results.at[target, "utcDate"]
-    pd.testing.assert_series_equal(base.loc[base["utcDate"] <= when, "expected_diff"].reset_index(drop=True),
-                                   after.loc[after["utcDate"] <= when, "expected_diff"].reset_index(drop=True))
-
-
-def test_pair_effects_filter_at_origin_and_are_antisymmetric():
-    residuals = pd.DataFrame({
-        "utcDate": pd.to_datetime(["2024-01-01", "2024-06-01", "2025-01-01"], utc=True),
-        "home_key": ["bravo", "alpha", "alpha"], "away_key": ["alpha", "bravo", "bravo"],
-        "goal_diff": [0, 2, 5], "expected_diff": [1.0, 0.0, 0.0], "residual": [-1.0, 2.0, 5.0],
-    })
-    effects = pair_effects(residuals, "2024-12-31", half_life_days=1e9, shrinkage=2.0)
-    assert effects.iloc[0]["effect"] == pytest.approx((1.0 + 2.0) / (2.0 + 2.0))
-    shifts = h2h_shifts(["Alpha", "Bravo"], effects, 0.1)
-    assert shifts[("Alpha", "Bravo")] == pytest.approx(-shifts[("Bravo", "Alpha")])
-
-
-def test_adjustments_are_identity_at_zero_and_shift_rates_in_opposite_directions():
+def test_xg_blend_is_identity_at_zero_and_uses_xg_strengths_at_one():
     matches = round_robin("2023-08-01", seasons=2)
     dc = fit_dixon_coles(matches)
     xg = fit_xg_strengths(matches)
-    assert adjust_goal_model(dc, teams=TEAMS, xg_strengths=xg, xg_weight=0.0) is dc
+    assert blend_xg_strengths(dc, xg, 0.0) is dc
     full = blend_xg_strengths(dc, xg, 1.0)
     assert full.attack[full.team_index["Alpha"]] == pytest.approx(xg.attack["Alpha"])
-    effects = pd.DataFrame({"team_a": ["alpha"], "team_b": ["bravo"], "effect": [0.5]})
-    shifted = adjust_goal_model(dc, teams=TEAMS, h2h_effects=effects, h2h_weight=0.2)
-    home, away = dc.expected_goals("Alpha", "Bravo")
-    new_home, new_away = shifted.expected_goals("Alpha", "Bravo")
-    assert new_home == pytest.approx(home * np.exp(0.1))
-    assert new_away == pytest.approx(away * np.exp(-0.1))
-    assert shifted.expected_goals("Charlie", "Delta") == dc.expected_goals("Charlie", "Delta")
 
 
 def test_xg_scale_stretches_only_the_xg_part_of_the_blend():

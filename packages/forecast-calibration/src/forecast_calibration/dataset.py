@@ -118,7 +118,7 @@ def build_dataset(*, leagues, seasons, out_dir, xg_grid=XG_GRID, xg_scale_grid=X
                 teams = sorted(set(matches["homeTeam"]) | set(matches["awayTeam"]))
                 for cutoff, future in matches.groupby("forecast_at", sort=True):
                     train = prior[(prior["available_at"] <= cutoff) & (prior["utcDate"] < cutoff)]
-                    dc, elo, xg, _ = fit_model_components(train, teams=teams, reference_date=cutoff, xi=xi,
+                    dc, elo, xg = fit_model_components(train, teams=teams, reference_date=cutoff, xi=xi,
                                                          lambda_reg=lambda_reg, xg=league in XG_COMPETITIONS)
                     models = {dc_prefix(w, scale): blend_xg_strengths(dc, xg, w, scale)
                               for w in xg_grid for scale in (xg_scale_grid if w else [1.0])}
