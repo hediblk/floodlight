@@ -1,8 +1,9 @@
 import json
+import os
 import re
 from typing import Literal
 
-from agents import Agent, ModelSettings, RunConfig, Runner
+from agents import Agent, ModelSettings, RunConfig, Runner, set_trace_processors
 from pydantic import BaseModel
 
 from .tools import CL_TOOLS, MATCH_TOOLS, RANKING_TOOLS, method
@@ -107,6 +108,21 @@ def format_answer(draft, registry, questions, kind, remaining):
     }
 
 
+def trace_to_posthog():
+    key = os.environ.get("POSTHOG_API_KEY")
+    if not key:
+        return
+    from posthog import Posthog
+    from posthog.ai.openai_agents import PostHogTracingProcessor
+
+    client = Posthog(key, host=os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com"))
+    # Replaces the SDK's OpenAI trace exporter, so traces go only to PostHog.
+    set_trace_processors([PostHogTracingProcessor(
+        client=client, distinct_id=lambda trace: (trace.metadata or {}).get("user"),
+        privacy_mode=os.environ.get("POSTHOG_PRIVACY_MODE") == "1",
+    )])
+
+
 def make_agent(model):
     return Agent(
         name="Floodlight Ask", model=model, instructions=INSTRUCTIONS, output_type=Draft,
@@ -121,7 +137,9 @@ async def answer(agent, request, attachment, turn, registry, remaining):
     session = turn.session()
     result = await Runner.run(
         agent, f"[Attached: {subject}]\n{request.question}", context=registry, session=session,
-        max_turns=8, run_config=RunConfig(tracing_disabled=True),
+        max_turns=8, run_config=RunConfig(
+            tracing_disabled="POSTHOG_API_KEY" not in os.environ, workflow_name="Floodlight Ask",
+            group_id=str(turn.id), trace_metadata={"user": str(turn.user)}),
     )
     if registry.failed:
         raise RuntimeError("The published data read failed.")

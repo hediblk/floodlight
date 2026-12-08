@@ -191,6 +191,7 @@ def create_app():
     if "RENDER" in os.environ and urlsplit(data_root).scheme != "https":
         raise RuntimeError("Set a published HTTPS ASK_DATA_URL on Render.")
     data = Data(data_root)
+    agent.trace_to_posthog()
     model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
