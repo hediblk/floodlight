@@ -146,7 +146,7 @@ def calibrate(frame, metadata, *, robustness=None, robustness_metadata=None, hol
     spread["xg_weight"] = {"min": min(f["xg_weight"] for f in folds), "max": max(f["xg_weight"] for f in folds)}
     spread["xg_scale"] = {"min": min(f["xg_scale"] for f in folds), "max": max(f["xg_scale"] for f in folds)}
     report = {"schema_version": 1, "created_at": datetime.now(timezone.utc).isoformat(), **fitted,
-              "h2h_weight": 0.0, "fit_settings": {key: metadata[key] for key in ("xi", "lambda_reg", "prior_seasons")},
+              "fit_settings": {key: metadata[key] for key in ("xi", "lambda_reg", "prior_seasons")},
               "dataset": metadata, "grid": grid, "chronological_holdout": chronological,
               "folds": folds, "fold_weight_spread": spread,
               "baseline": score(frame, 0, LEGACY_WEIGHTS),

@@ -366,9 +366,9 @@ def note_results(src, competition, match_file):
         from standing_prediction.odds import (
             FOOTBALL_DATA_UK_BASE, _football_data_matches, _football_data_uk_season_code,
         )
-        from standing_prediction.predict_positions import DEFAULT_H2H, COMPETITION_TO_FOOTBALL_DATA_UK_LEAGUE
+        from standing_prediction.predict_positions import COMPETITION_TO_FOOTBALL_DATA_UK_LEAGUE
 
-        for year in range(season - DEFAULT_H2H["seasons"] - 2, season):
+        for year in range(season - 8, season):  # eight seasons of past meetings for match notes
             league = COMPETITION_TO_FOOTBALL_DATA_UK_LEAGUE.get(competition["code"])
             url = f"{FOOTBALL_DATA_UK_BASE}/{_football_data_uk_season_code(year)}/{league}.csv"
             content = cached_note_content(url, ".cache/football-data-uk")

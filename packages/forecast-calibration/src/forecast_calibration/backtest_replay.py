@@ -72,7 +72,7 @@ def _model_inputs(history, origin, teams, settings, artifact):
     train = prior[(prior.available_at <= origin) & (prior.utcDate < origin)]
     if train.empty:
         raise ValueError(f"No eligible training results before {origin}.")
-    dc, elo, xg, _ = fit_model_components(
+    dc, elo, xg = fit_model_components(
         train, teams=teams, reference_date=origin, xi=settings["xi"],
         lambda_reg=settings["lambda_reg"], xg=True,
     )

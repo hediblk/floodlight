@@ -27,7 +27,6 @@ test = ["pytest>=8", "jsonschema>=4.23", "rfc3339-validator>=0.1.4", "rfc3986-va
 [project.scripts]
 football-predict = "standing_prediction.predict_positions:main"
 football-backtest = "standing_prediction.backtest:main"
-football-ablation = "standing_prediction.ablation:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

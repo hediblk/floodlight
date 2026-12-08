@@ -162,7 +162,6 @@ flowchart LR
 | `odds` | ≈ 1.0 | When odds exist, the market dominates the blend |
 | `xi` | 0.003 | Daily time decay (a match a year old counts about one third) |
 | `lambda_reg` | 2 | Ridge penalty on team strengths |
-| `h2h_weight` | 0 | Head-to-head adjustment, off |
 
 Weights are renormalized over the models available for a fixture, so without odds the blend is 84% Dixon–Coles and 16% Elo. The website runs without odds.
 
@@ -212,7 +211,6 @@ forecast.probabilities
 Other commands:
 
 - `football-backtest --competition PD --seasons 2022 2023 2024`: score past forecasts.
-- `football-ablation --competition PD ...`: compare the xG and head-to-head adjustments.
 - `pytest` (after `pip install -e '.[test]'`).
 - Notebook: `pip install -e '.[notebook]'`, then open `notebooks/laliga_prediction.ipynb`.
 

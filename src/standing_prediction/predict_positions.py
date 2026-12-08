@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from html import escape
 import json
 import logging
@@ -27,7 +27,6 @@ from standing_prediction.odds import (
     fetch_the_odds_api_h2h_probs,
     match_odds,
 )
-from standing_prediction.h2h import encounter_residuals, h2h_shifts, pair_effects
 from standing_prediction.match_forecasts import describe_match, forecast_played, match_records, write_match_forecasts
 from standing_prediction.matchups import matchup_params, single_reference, write_matchup_params
 from standing_prediction.scorecard import frequency_baseline
@@ -39,7 +38,6 @@ from standing_prediction.utils import normalize_team
 
 LOG = logging.getLogger(__name__)
 DEFAULT_FIXTURE_OVERRIDES = "fixture_overrides.csv"
-DEFAULT_H2H = {"seasons": 6, "half_life_days": 730, "shrinkage": 4.0}
 COMPETITION_TO_THE_ODDS_API_SPORT = {
     "PD": "soccer_spain_la_liga", "PL": "soccer_epl", "BL1": "soccer_germany_bundesliga",
     "SA": "soccer_italy_serie_a", "FL1": "soccer_france_ligue_one",
@@ -80,8 +78,6 @@ def main(argv=None):
     parser.add_argument("--calibration-cutoffs", "--calibration-cutoff-matchday", nargs="+", type=int, default=[5, 10, 20, 30])
     parser.add_argument("--xg-weight", type=float, default=DEFAULT_XG_WEIGHT, help="Override the stored global xG weight (0 disables)")
     parser.add_argument("--xg-scale", type=float, default=DEFAULT_XG_SCALE, help="Override the stored scale on xG strengths before blending")
-    parser.add_argument("--h2h-weight", type=float, default=0.0, help="Log-rate shift per goal of shrunk head-to-head residual (0 disables)")
-    parser.add_argument("--h2h-seasons", type=int, default=DEFAULT_H2H["seasons"])
     parser.add_argument("--cache", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--fixture-overrides", type=Path, default=Path(DEFAULT_FIXTURE_OVERRIDES),
                         help="CSV of official decisions for cancelled or awarded fixtures (skipped if absent)")
@@ -148,22 +144,9 @@ def load_history(client, competition, season, teams, *, prior_seasons=2, cache=T
     return history
 
 
-def load_h2h_results(client, competition, season, *, seasons=DEFAULT_H2H["seasons"], warmup_seasons=2, cache=True):
-    """Results for head-to-head residuals: `seasons` of meetings plus warm-up seasons for prior-only baselines."""
-    frames = []
-    for year in range(season - seasons - warmup_seasons, season):
-        try:
-            frames.append(load_season_results(client, competition, year, cache=cache))
-        except (ValueError, OSError, RuntimeError) as exc:
-            LOG.warning("Head-to-head season %s unavailable (%s).", year, type(exc).__name__)
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-
-
 def fit_model_components(finished, *, teams, history=None, reference_date=None, xi=DEFAULT_FIT["xi"],
-                         lambda_reg=DEFAULT_FIT["lambda_reg"],
-                         xg=False, h2h_residuals=None, h2h_half_life=DEFAULT_H2H["half_life_days"],
-                         h2h_shrinkage=DEFAULT_H2H["shrinkage"]):
-    """Fit goal, Elo and optional xG/head-to-head inputs once; weights are applied separately."""
+                         lambda_reg=DEFAULT_FIT["lambda_reg"], xg=False):
+    """Fit goal, Elo and optional xG inputs once; weights are applied separately."""
     frames = [frame for frame in [history, finished] if frame is not None and not frame.empty]
     if not frames:
         raise ValueError("No results available: load prior seasons before forecasting an unplayed season.")
@@ -175,30 +158,16 @@ def fit_model_components(finished, *, teams, history=None, reference_date=None, 
     dc = fit_dixon_coles(matches, teams=teams, reference_date=reference_date, xi=xi, lambda_reg=lambda_reg)
     elo = fit_elo(matches, teams=teams, reference_date=reference_date)
     xg_strengths = fit_xg_strengths(matches, reference_date=reference_date, xi=xi, lambda_reg=lambda_reg) if xg else None
-    effects = None
-    if h2h_residuals is not None:
-        as_of = reference_date if reference_date is not None else matches["utcDate"].max() + pd.Timedelta(seconds=1)
-        effects = pair_effects(h2h_residuals, as_of, half_life_days=h2h_half_life, shrinkage=h2h_shrinkage)
-    return dc, elo, xg_strengths, effects
-
-
-def adjust_goal_model(dc, *, teams, xg_strengths=None, xg_weight=0.0, xg_scale=1.0, h2h_effects=None, h2h_weight=0.0):
-    dc = blend_xg_strengths(dc, xg_strengths, xg_weight, xg_scale)
-    shifts = h2h_shifts(teams, h2h_effects, h2h_weight)
-    return replace(dc, pair_shift=shifts) if shifts else dc
+    return dc, elo, xg_strengths
 
 
 def fit_prediction_models(finished, *, teams, history=None, reference_date=None, xi=DEFAULT_FIT["xi"],
                           lambda_reg=DEFAULT_FIT["lambda_reg"],
-                          xg_weight=DEFAULT_XG_WEIGHT, xg_scale=DEFAULT_XG_SCALE, h2h_weight=0.0, h2h_residuals=None,
-                          h2h_half_life=DEFAULT_H2H["half_life_days"], h2h_shrinkage=DEFAULT_H2H["shrinkage"]):
-    dc, elo, xg_strengths, effects = fit_model_components(
+                          xg_weight=DEFAULT_XG_WEIGHT, xg_scale=DEFAULT_XG_SCALE):
+    dc, elo, xg_strengths = fit_model_components(
         finished, teams=teams, history=history, reference_date=reference_date, xi=xi, lambda_reg=lambda_reg,
-        xg=xg_weight > 0, h2h_residuals=h2h_residuals if h2h_weight else None,
-        h2h_half_life=h2h_half_life, h2h_shrinkage=h2h_shrinkage)
-    dc = adjust_goal_model(dc, teams=teams, xg_strengths=xg_strengths, xg_weight=xg_weight, xg_scale=xg_scale,
-                           h2h_effects=effects, h2h_weight=h2h_weight)
-    return dc, elo
+        xg=xg_weight > 0)
+    return blend_xg_strengths(dc, xg_strengths, xg_weight, xg_scale), elo
 
 
 def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_goals=10,
@@ -206,13 +175,13 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
                    odds_provider="the_odds_api", odds_days=180, odds_snapshot=None,
                    out_dir=Path("out"), weights=None, calibrate=False, calibration_seasons=None,
                    calibration_cutoffs=(5, 10, 20, 30), cache=True, client=None,
-                   xg_weight=DEFAULT_XG_WEIGHT, xg_scale=DEFAULT_XG_SCALE, h2h_weight=0.0, h2h_seasons=DEFAULT_H2H["seasons"],
+                   xg_weight=DEFAULT_XG_WEIGHT, xg_scale=DEFAULT_XG_SCALE,
                    fixture_overrides=DEFAULT_FIXTURE_OVERRIDES, strict_fixtures=False, match_forecasts=True, as_of=None):
     """Forecast the final table; with `as_of`, as it would have been forecast then from today's data."""
     if n_sim < 1 or max_goals < 1 or prior_seasons < 0:
         raise ValueError("n_sim/max_goals must be positive; prior_seasons cannot be negative.")
-    if not 0 <= xg_weight <= 1 or not np.isfinite(xg_scale) or xg_scale <= 0 or not np.isfinite(h2h_weight) or h2h_seasons < 1:
-        raise ValueError("xg_weight must be in [0, 1], xg_scale positive, h2h_weight finite, and h2h_seasons positive.")
+    if not 0 <= xg_weight <= 1 or not np.isfinite(xg_scale) or xg_scale <= 0:
+        raise ValueError("xg_weight must be in [0, 1] and xg_scale positive.")
     now = pd.Timestamp.now(tz="UTC")
     origin = now if as_of is None else pd.to_datetime(as_of, utc=True)
     if origin > now:
@@ -240,12 +209,11 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
     for column in ["understat_id", "xg_source", *ESPN_XG_COLUMNS]:
         if column in finished:
             matches[column] = finished[column]
-    h2h_pairs = 0
     cutoff = origin
     teams = standings["team"].tolist()
     history = pd.DataFrame()
     odds, lookup, calibrator, years = None, {}, None, []
-    current_models, residuals = None, None
+    current_models = None
     tracked, details = [], None
     if remaining.empty:
         counts = pd.DataFrame(0, index=teams, columns=range(1, len(teams) + 1))
@@ -257,10 +225,6 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
         history = load_history(client, competition, season, teams, prior_seasons=prior_seasons, cache=cache,
                                xg=xg_weight > 0, frequency=match_forecasts)
         xg_coverage.update(history.attrs.get("xg_coverage", {}))
-        if h2h_weight:
-            h2h_results = pd.concat([load_h2h_results(client, competition, season, seasons=h2h_seasons, cache=cache), finished],
-                                    ignore_index=True)
-            residuals = encounter_residuals(h2h_results, xi=xi, lambda_reg=lambda_reg)
         if use_odds:
             if odds_snapshot is not None:
                 odds = pd.read_csv(odds_snapshot)
@@ -268,10 +232,8 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
                 odds = _load_odds(competition=competition, season=season, provider=odds_provider, days=odds_days)
         cutoff = pd.Timestamp.now(tz="UTC") if as_of is None else origin
         dc, elo = fit_prediction_models(finished, teams=teams, history=history, reference_date=cutoff, xi=xi,
-                                        lambda_reg=lambda_reg, xg_weight=xg_weight, xg_scale=xg_scale, h2h_weight=h2h_weight,
-                                        h2h_residuals=residuals)
+                                        lambda_reg=lambda_reg, xg_weight=xg_weight, xg_scale=xg_scale)
         current_models = dc, elo
-        h2h_pairs = len(dc.pair_shift)
         lookup = match_odds(remaining, odds, as_of=cutoff) if odds is not None else {}
         LOG.info("Odds coverage: %s/%s remaining fixtures.", len(lookup), len(remaining))
 
@@ -303,13 +265,12 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
         "weights": weights or DEFAULT_WEIGHTS, "calibrated": calibrator is not None,
         "weight_calibration_version": CALIBRATION_VERSION,
         "global_defaults_overridden": bool((weights is not None and weights != DEFAULT_WEIGHTS)
-                                           or xg_weight != DEFAULT_XG_WEIGHT or xg_scale != DEFAULT_XG_SCALE or h2h_weight != 0
+                                           or xg_weight != DEFAULT_XG_WEIGHT or xg_scale != DEFAULT_XG_SCALE
                                            or xi != DEFAULT_FIT["xi"] or lambda_reg != DEFAULT_FIT["lambda_reg"]
                                            or prior_seasons != DEFAULT_FIT["prior_seasons"]),
         "calibration_seasons": years if calibrate else [],
         "calibration_cutoffs": list(calibration_cutoffs) if calibrate else [],
         "xg_weight": xg_weight, "xg_scale": xg_scale, "xg_provider": XG_PROVIDERS, "xg_coverage": xg_coverage,
-        "h2h_weight": h2h_weight, "h2h": {**DEFAULT_H2H, "seasons": h2h_seasons, "adjusted_fixtures": h2h_pairs} if h2h_weight else None,
         "tiebreak_fallback": "Random ordering only after modeled sporting criteria; fair-play and playoff matches are not modeled.",
         "uncertainty": "Point intervals reflect simulated match results, conditional on fitted team strengths.",
     }
@@ -321,7 +282,7 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
         club_ratings(current_models[0], teams).to_csv(ratings_path, index=False, float_format="%.4f")
     params_path = Path(out_dir) / f"{competition.lower()}_matchup_params.json"
     params_path.unlink(missing_ok=True)
-    if current_models is not None and calibrator is None and not current_models[0].pair_shift:
+    if current_models is not None and calibrator is None:
         dc, elo = current_models
         model_weights = weights or DEFAULT_WEIGHTS
         params = matchup_params(dc, elo, model_weights, teams=teams, generated_at=metadata["generated_at"],
@@ -345,7 +306,7 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
         records = season_match_forecasts(
             matches, teams=teams, history=history, current_models=current_models, cutoff=cutoff,
             weights=weights or DEFAULT_WEIGHTS, odds=odds, calibrator=calibrator, max_goals=max_goals,
-            xi=xi, lambda_reg=lambda_reg, xg_weight=xg_weight, xg_scale=xg_scale, h2h_weight=h2h_weight, h2h_residuals=residuals)
+            xi=xi, lambda_reg=lambda_reg, xg_weight=xg_weight, xg_scale=xg_scale)
         write_match_forecasts(forecasts_path, records, {
             "competition": competition, "season": season, "generated_at": cutoff.isoformat(),
             "frequency_baseline": history.attrs.get("frequency_baseline"),
