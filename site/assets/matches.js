@@ -1,7 +1,7 @@
 // Matches view: one day's fixtures across the six competitions, with the model's call on each.
 import {
   COMPS, compBySlug, $, esc, getJSON, setStatus, clock, shortDate, dayKey, parseDay, shiftDay, verdict, pick, pct1, dec,
-  expandable, bulb, outcome, callScore, clubName, num, pct, loadForm, formDots, streak, meetings, xgBy,
+  expandable, bulb, outcome, callScore, clubName, num, pct, loadForm, formDots, streak, meetings, xgBy, askData, when as forecastTime,
 } from "./core.js";
 
 import { renderScorecardTable } from "./scorecard.js";
@@ -306,13 +306,36 @@ function stakeBadge(m, slug) {
   return `<span class="m-stake" title="${esc(`${top.race}: ${top.team.name} ${num(Math.min(...known))}–${num(Math.max(...known))}%`)}">Stakes</span>`;
 }
 
+export function matchSubject(m, competition, fromList = false) {
+  const label = `${m.home} v ${m.away}`;
+  const score = m.score?.join("–");
+  const favorite = m.p && (m.p[0] >= m.p[2] ? m.home : m.away);
+  let detail = "No pre-match forecast";
+  if (m.p) {
+    const origin = m.score && !m.published ? "reconstructed" : `${m.score ? "published " : ""}${forecastTime(m.at)}`;
+    detail = `Pre-match forecast · ${origin}`;
+  }
+  const first = !favorite ? "What data is available for this match?"
+    : !score && Math.max(...m.p) <= 0.4 ? "Why is this so close?"
+    : `Why ${score ? "did" : "do"} we favour ${favorite}?`;
+  const winner = score && (m.score[0] > m.score[1] ? m.home : m.score[0] < m.score[1] ? m.away : null);
+  return {
+    kind: "match", competition, fixture_id: m.id, label, crest: m.home_id,
+    href: fromList ? `#matches/${dayKey(new Date(m.kickoff))}` : `#match/${competition}/${m.id}`,
+    detail: detail + (score ? ` · result ${score}` : ""),
+    suggestions: score ? [first, `How likely was the ${score} that happened?`,
+      winner ? `Did ${winner} deserve it on chances?` : "Who had the better chances?"]
+      : [first, "How did Elo see it?", "What's the likeliest score?"],
+  };
+}
+
 /* `when` replaces the kickoff column, e.g. with the round and date when listing one team's games; `note` is a
    line under the row; `lens` "xg" judges a played game's call by the chances instead of the score */
 export function matchRow(m, slug, when = null, note = "", lens = "score") {
   const status = m.score ? "FT" : PENDING[m.reported || m.status] ? "–" : clock(m.kickoff);
   const [hs, as] = m.score || ["", ""];
   const win = m.score ? outcome(m.score) : -1;
-  return `<div class="mrow" role="button" tabindex="0" aria-expanded="false" data-c="${slug}" data-id="${m.id}">
+  return `<div class="mrow" role="button" tabindex="0" aria-expanded="false" data-c="${slug}" data-id="${m.id}" ${askData(matchSubject(m, slug, true))}>
     <span class="m-when">${when ? when(status) : status}</span>
     <span class="m-home${win === 0 ? " won" : ""}">${clubName(m.home_id, m.home)}${formDots(m.home_id, m.kickoff)}</span>
     <span class="m-hs">${hs}</span><span class="m-sep">${m.score ? "–" : "v"}</span><span class="m-as">${as}</span>
@@ -363,7 +386,7 @@ export function matchPanel(m, slugs = null, league = null) {
   const clubLinks = slugs ? [[m.home_id, m.home], [m.away_id, m.away]]
     .filter(([id]) => slugs.has(id))
     .map(([id, name]) => `<a class="more" href="#clubs/${slugs.get(id)}">${clubName(id, name, "inline")} →</a>`).join("") : "";
-  const links = (league ? `<a class="more" href="#match/${league}/${m.id}">Match page →</a>` : "") + clubLinks;
+  const links = (league ? `<button type="button" class="ask-match-link more" data-ask-entry ${askData(matchSubject(m, league, true))}>Ask about this match →</button><a class="more" href="#match/${league}/${m.id}">Match page →</a>` : "") + clubLinks;
   if (!m.p) {
     panel.innerHTML = `<p class="note">No forecast for this fixture.</p>${links ? `<p class="links">${links}</p>` : ""}`;
     return panel;

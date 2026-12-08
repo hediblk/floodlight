@@ -15,7 +15,7 @@ Follow [DESIGN.md](../DESIGN.md) throughout: existing tokens only, no new colour
 - Visitors who aren't signed in load nothing new except the footer link and a few lines in `main.js`.
 - `main.js` imports `./ask.js` when a session is stored, when the URL has `?ask=1`, or when "Sign in" is clicked. Use `import("./ask.js")` with double quotes so `scripts/stamp_assets.py` versions it.
 - The CSS goes in `style.css` (stamped with everything else), under a `/* Ask */` heading. All selectors start with `.ask` or `.ask-`.
-- `ask-config.js` exports `API` (service URL), `SUPABASE_URL` and `SUPABASE_KEY` (publishable). Public values only. Until hosting exists, `API` is `http://localhost:8787`.
+- `ask-config.js` exports the hosted `API` URL, `SUPABASE_URL` and `SUPABASE_KEY` (publishable). Public values only.
 - `?ask=1&askStub=1` loads `ask-stub.js` instead of calling the service: canned answers, status lines and every error state, so the UI and the browser check don't depend on the backend.
 
 ## Sign-in
@@ -29,14 +29,14 @@ Supabase Auth's REST endpoints with `fetch`, no client library. Every call sends
 | Refresh | `POST {SUPABASE_URL}/auth/v1/token?grant_type=refresh_token` with `{"refresh_token"}` |
 | Sign out | `POST {SUPABASE_URL}/auth/v1/logout` with the bearer token, then clear storage |
 
-The session is stored in `localStorage` under `floodlight.ask.session`. Refresh 60 seconds before `expires_at`, and once on any `401 signed_out` before showing the expired state. With `?ask=1` and no Supabase settings, the panel uses the development token typed once into the sign-in screen's code field (stage 0 only).
+The session is stored in `localStorage` under `floodlight.ask.session`. Refresh 60 seconds before `expires_at`, and once on any `401 signed_out` before showing the expired state. On localhost, `?ask=1` without the stub uses the development token and sends questions to the local service at port 8787.
 
 **Footer:** the Project column gets "Sign in" as its last link. When signed in it reads "Sign out", and the header shows Ask.
 
 **Sign-in screen:** the panel itself, legend "Sign in", no ticket.
 
 1. Email: a ruled input like the Ask box, placeholder "Email", and an outline button "Send code" (signage caps, `--rule` border, amber border on hover). Below, dim: "Accounts are by invitation."
-2. Code: "Code sent to h…@…" in dim mono, a six-digit input (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Sign in", and a dim "Use a different email" link.
+2. Code: "Code sent to h…@…" in dim mono, a numeric input for Supabase’s 6–10 digit email codes (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Sign in", and a dim "Use a different email" link.
 
 Errors appear as one line under the input in `--red`, plain English:
 
@@ -70,10 +70,11 @@ After signing in, the panel switches to the empty Ask state and pings `/health`.
 | Width | Behaviour |
 | --- | --- |
 | ≥ 1200 px | Docked: `position: fixed; top: 0; right: 0; bottom: 0; width: 420px`. `body.ask-open .page` gets `margin-right: 420px`; charts redraw at their measured width (trigger the existing resize path). |
-| 768–1199 px | Overlay: same box with a `box-shadow` on its left edge, the page doesn't reflow. |
+| 768–1199 px | Overlay: same box with a `box-shadow` on its left edge, the page doesn't reflow. Point collapses the panel to its controls until a target is picked or Point is canceled. |
 | < 768 px | Full screen: `inset: 0`, above the header, page scroll locked. ✕ at top right is the only way out (plus browser back, see below). No ⌖ Point. |
 
 It survives hash navigation. On phones, opening the panel pushes a history entry so the back button closes it.
+Returning to an attached item closes the panel on tablets and phones so the source is visible. The conversation stays available when Ask is reopened.
 
 ### Anatomy and values
 
@@ -160,7 +161,7 @@ Three per subject, filled from data the page already has, shown as `↳` buttons
 
 ## States
 
-Every one of these exists in the stub and is visited by the browser check.
+Use the local stub to exercise these states without calling the Ask service.
 
 | State | What shows |
 | --- | --- |
@@ -203,7 +204,8 @@ Questions over 500 characters can't be sent; a dim counter appears in the fine l
 
 ## Checks
 
-- `scripts/check_site.py` gains Ask views run against `?ask=1&askStub=1`: each state in the table above, at desktop, tablet and phone widths, in both themes, with no console errors.
-- The existing site check and `scripts/validate_site_data.py` still pass.
-- Signed out, the site's network requests and layout are unchanged apart from the footer link.
-- One manual run against the real local service once the backend reaches stage 0.
+- Run `scripts/check_site.py --site site` and `scripts/validate_site_data.py --data site/data` for the public site. Signed-out pages load the chat module only when the footer link is used.
+- Serve `site/` on localhost and open `?ask=1&askStub=1#match/premier-league/560631` for the sample evidence board. Check the docked, overlay and full-screen layouts in both themes.
+- Add `&askGuest=1` to preview email-code sign-in. Any sample email works except those starting with `uninvited`. Use `12345678` to sign in or `00000000` to show an expired code.
+- Add `&askCase=refreshed` to show a refresh divider on the second answer. Set `askCase` to `wake`, `wake_timeout`, `few`, or an API error such as `ungrounded` to exercise those states. The stub clears retryable failures after the first attempt.
+- For a real local run, serve the site on `http://localhost:8000` or `http://localhost:8765`. Start the Ask service on port 8787 and open `?ask=1` without the stub. Enter the development token and ask a question from a match page.

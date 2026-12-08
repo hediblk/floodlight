@@ -247,7 +247,7 @@ Both parts reach each stage together. The UI can work ahead against a stub that 
 
 Things only the owner can do, needed by stage 2:
 
-1. Create a Supabase project. In Auth: turn off sign-ups, keep email sign-in on, and edit the sign-in email template so it sends the six-digit code (`{{ .Token }}`). Create your own user.
+1. Create a Supabase project. In Auth: turn off sign-ups, keep email sign-in on, and edit the sign-in email template so it sends the configured email code (`{{ .Token }}`). Create your own user.
 2. Create an OpenAI project used only by this service, with prepaid auto-recharge off and a $10 monthly project spend limit. Enable hard enforcement and allow for the provider's enforcement delay.
 3. Create the Render web service from this repository, root `packages/ask`, and set the environment variables listed in `packages/ask/.env.example`.
 4. Put the Render URL, Supabase URL and Supabase publishable key in `site/assets/ask-config.js`.

@@ -40,6 +40,19 @@ setTheme(document.documentElement.dataset.theme);
 
 $("tabs").querySelector('[data-view="backtest"]').hidden = !BACKTEST_ENABLED;
 
+const askPreview = ["localhost", "127.0.0.1"].includes(location.hostname)
+  && new URLSearchParams(location.search).get("ask") === "1";
+const loadAsk = () => import("./ask.js");
+$("ask-account").addEventListener("click", (event) => {
+  event.preventDefault();
+  loadAsk().then(({ openAccount }) => openAccount());
+});
+try {
+  if (askPreview || localStorage.getItem("floodlight.ask.session")) loadAsk();
+} catch {
+  if (askPreview) loadAsk();
+}
+
 function route() {
   const [head = "", arg = "", sub = "", extra = ""] = location.hash.slice(1).split("/");
   if (head === "backtest" && !BACKTEST_ENABLED) {

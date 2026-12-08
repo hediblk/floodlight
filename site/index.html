@@ -42,6 +42,7 @@
         <span class="lamp" id="lamp" aria-hidden="true"></span>
         <span id="status-text" title="Forecasts refresh daily at 01:17 UTC">Loading</span>
       </div>
+      <button type="button" class="ask-launch" id="ask-launch" aria-expanded="false" aria-controls="ask-panel" hidden>Ask</button>
       <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to light mode" title="Switch to light mode">
         <svg class="theme-icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
         <svg class="theme-icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
@@ -123,6 +124,7 @@
       </fieldset>
       <fieldset class="frame">
         <legend id="c-rank-legend">Power ranking</legend>
+        <button type="button" class="ask-tag" data-ask-entry="ranking">Ask</button>
         <div class="chips" id="c-chips" role="group" aria-label="League"></div>
         <p class="rank-key" id="c-rank-key"></p>
         <div class="scroll"><table class="board rank" id="c-rank"></table></div>
@@ -326,6 +328,7 @@
       <a href="#model">The model</a>
       <a href="https://github.com/hediblk/floodlight">Source on GitHub</a>
       <a href="https://github.com/hediblk/floodlight/blob/main/ROADMAP.md">Roadmap</a>
+      <a href="#ask-sign-in" id="ask-account">Sign in</a>
     </nav>
     <nav class="foot-col" aria-label="Data">
       <h2>Data</h2>

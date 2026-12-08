@@ -1,9 +1,9 @@
 // Match page: everything known about one fixture before kickoff, and after full time the forecast against the result.
 import {
   COMPS, compBySlug, $, esc, getJSON, setStatus, ordinal, dec, dayKey, pick, sidePair, clubName, clubCrest, loadForm, played,
-  verdict, pct, pct1, num, xgBy,
+  verdict, pct, pct1, num, xgBy, askData, askTag,
 } from "./core.js";
-import { forecastBlocks, stakesTable, stageLabel, probCells, PENDING, stakeKinds, stakeLines } from "./matches.js";
+import { forecastBlocks, stakesTable, stageLabel, probCells, PENDING, stakeKinds, stakeLines, matchSubject } from "./matches.js";
 import { rankTag } from "./clubs.js";
 import { cardChips, offerCard, matchCard } from "./cards.js";
 import { clubColors } from "./colors.js";
@@ -119,8 +119,9 @@ function hero(m, comp, slugs) {
       ${tag ? `<p class="mp-verdict"><span class="m-verdict ${tag.hit ? "hit" : "miss"}">${tag.word}</span>${tag.clause ? `<span>${esc(tag.clause)}</span>` : ""}</p>` : ""}`;
   }
   return `<p class="crumbs"><a href="#matches/${dayKey(day)}">← Matches, ${esc(day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}</a></p>
-    <fieldset class="frame hero mp-hero">
+    <fieldset class="frame hero mp-hero" ${askData(matchSubject(m, comp.slug))}>
       <legend>${esc(stageLabel(comp, [{ m }]))}</legend>
+      ${askTag}
       <div class="hero-in">
         <div class="who">
           <h1>${side(m.home_id, m.home)}<span class="mp-v">v</span>${side(m.away_id, m.away)}</h1>
