@@ -50,7 +50,7 @@ Suggest two or three short follow-ups, each naming the tool that would answer
 it. Do not repeat questions.
 """
 
-SHARED_TOOLS = {"method", *(tool.name for tool in TABLE_TOOLS)}
+SHARED_TOOLS = {"method", "get_match", *(tool.name for tool in TABLE_TOOLS)}
 TOOLS_BY_KIND = {
     None: SHARED_TOOLS,
     "match": {*SHARED_TOOLS, *(tool.name for tool in MATCH_TOOLS)},
@@ -118,9 +118,9 @@ def make_agent(model):
     )
 
 
-def subject_name(attachment):
+def trace_name(attachment, question):
     if not attachment:
-        return "general question"
+        return question if len(question) <= 60 else question[:59] + "…"
     return attachment.get("match") or attachment.get("club") or attachment.get("tie") or attachment["kind"]
 
 
@@ -149,6 +149,6 @@ async def answer(agent, request, attachment, turn, registry, remaining):
         finally:
             if traced:
                 from .tracing import record
-                record(current.trace_id, f"Ask · {subject_name(attachment)}",
+                record(current.trace_id, f"Ask · {trace_name(attachment, request.question)}",
                        {"question": request.question, "attached": attachment}, outcome)
     return response, session.items
