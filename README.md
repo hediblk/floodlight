@@ -265,7 +265,7 @@ python3 -m http.server -d site 8000
 
 ## Data quirks
 
-- **Unavailable xG:** Understat has been offline since 2 November 2026, so its xG comes only from the committed [archive](data/xg/README.md) (through 12 October 2026) and nothing calls Understat for it; ESPN team xG fills finished league games from 2026/27 that still lack xG, marked `xg_source: "espn"`. `refresh_site.sh` warns when finished games more than two days before the latest result still have no xG. Site exports also retain previously published xG for unchanged finished fixtures when fresh xG is missing; new games stay without xG until the source recovers.
+- **Unavailable xG:** Understat has been offline since 2 November 2026, so its xG comes only from the committed [archive](data/xg/README.md) (through 12 October 2026) and nothing calls Understat for it; ESPN team xG fills finished league games from 2026/27 that still lack xG, marked `xg_source: "espn"`. ESPN reports 0.0 for both sides when it has no xG for a match; that pair counts as missing, is not cached and is fetched again on later refreshes. `refresh_site.sh` warns when finished games more than two days before the latest result still have no xG. Site exports also retain previously published xG (except a 0/0 pair) for unchanged finished fixtures when fresh xG is missing; new games stay without xG until the source recovers.
 - **Cancelled** fixtures are simulated as if they will be replayed; `--strict-fixtures` makes them an error.
 - **Awarded** results count as played. Official decisions without a score go in `fixture_overrides.csv`.
 - **Lagging** results, where the table already counts a match still listed as unplayed, take their score from ESPN.

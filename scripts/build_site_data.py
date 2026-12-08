@@ -233,7 +233,8 @@ def export_matches(src, slug, prefix, receipts=None, previous=None):
             row.update(xg=espn_xg["matches"][str(match["id"])]["xg"], xg_source="espn")
         saved = (previous or {}).get(match["id"], {})
         identity = ("kickoff", "status", "home_id", "away_id", "home", "away", "score")
-        if (row["status"] == "FINISHED" and "xg" not in row and valid_pair(saved.get("xg"))
+        # ESPN's 0.0/0.0 means unpublished xG, so it is never carried forward.
+        if (row["status"] == "FINISHED" and "xg" not in row and valid_pair(saved.get("xg")) and any(saved["xg"])
                 and all(row.get(key) == saved.get(key) for key in identity)):
             row.update({key: saved[key] for key in ("xg", "xg_source") if key in saved})
             retained_xg += 1

@@ -70,8 +70,11 @@ def fetch_understat_matches(*, competition, season, archive=UNDERSTAT_ARCHIVE):
 
 def _espn_json(url, path, keep, *, timeout, use_cache):
     # Only final payloads are cached: completed scoreboards and team statistics that carry xG.
+    # A cached payload that no longer passes `keep` is fetched again.
     if use_cache and path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if keep(payload):
+            return payload
     payload = json.loads(cached_get(url, timeout=timeout, cache_dir=None))
     if use_cache and keep(payload):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,8 +108,11 @@ def fetch_espn_xg(*, competition, dates, timeout=30, cache_dir=".cache/espn/xg",
             sides = {row["homeAway"]: row for row in competition_data["competitors"]}
             xg = [_espn_team_xg(_espn_json(
                 f"{ESPN_CORE}/{league}/events/{event['id']}/competitions/{competition_data['id']}/competitors/{sides[side]['id']}/statistics",
-                cache / "teams" / f"{event['id']}-{sides[side]['id']}.json", lambda p: _espn_team_xg(p) is not None,
+                cache / "teams" / f"{event['id']}-{sides[side]['id']}.json", lambda p: bool(_espn_team_xg(p)),
                 timeout=timeout, use_cache=use_cache)) for side in ("home", "away")]
+            # ESPN reports 0.0 for both sides when it has no xG for a match; zero payloads stay uncached and refetch.
+            if xg == [0.0, 0.0]:
+                xg = [None, None]
             rows.append({"espn_id": str(event["id"]), "utcDate": competition_data["date"],
                          "homeTeam": sides["home"]["team"]["displayName"], "awayTeam": sides["away"]["team"]["displayName"],
                          "homeGoals": sides["home"]["score"], "awayGoals": sides["away"]["score"],
