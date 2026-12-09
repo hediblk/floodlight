@@ -611,21 +611,21 @@
   "usage": {
     "champions-league": {
       "source": "uefa",
-      "games": 5,
-      "covered": 5,
+      "games": 6,
+      "covered": 6,
       "fully_mapped": 2,
       "players": {
         "3470": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 485.5,
-          "share": 1.078889,
-          "known_games": 5,
+          "minutes": 581.9,
+          "share": 1.077593,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             97746
           ],
-          "avg_x": 0.1304,
+          "avg_x": 0.1336,
           "avg_y": 0.5057
         },
         "8959": {
@@ -634,7 +634,7 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
@@ -645,7 +645,7 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
@@ -656,30 +656,30 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
         },
         "8873": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 485.5,
-          "share": 1.078889,
-          "known_games": 5,
+          "minutes": 581.9,
+          "share": 1.077593,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250053044
           ],
-          "avg_x": 0.3666,
-          "avg_y": 0.433
+          "avg_x": 0.3693,
+          "avg_y": 0.4277
         },
         "154080": {
           "starts": 0,
-          "sub": 5,
-          "minutes": 102.5,
-          "share": 0.227778,
-          "known_games": 5,
+          "sub": 6,
+          "minutes": 116.0,
+          "share": 0.214815,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250128898
@@ -691,9 +691,9 @@
           "starts": 4,
           "sub": 0,
           "minutes": 352.5,
-          "share": 0.783333,
+          "share": 0.652778,
           "known_games": 4,
-          "unknown_games": 1,
+          "unknown_games": 2,
           "provider_ids": [
             250153677
           ],
@@ -704,9 +704,9 @@
           "starts": 0,
           "sub": 1,
           "minutes": 4.8,
-          "share": 0.010667,
+          "share": 0.008889,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [
             250169764
           ],
@@ -719,36 +719,36 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
         },
         "188877": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 389.8,
-          "share": 0.866222,
-          "known_games": 5,
+          "minutes": 472.7,
+          "share": 0.87537,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250138985
           ],
-          "avg_x": 0.4028,
-          "avg_y": 0.7345
+          "avg_x": 0.409,
+          "avg_y": 0.7349
         },
         "213534": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 480.7,
-          "share": 1.068222,
-          "known_games": 5,
+          "minutes": 577.1,
+          "share": 1.068704,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250163786
           ],
-          "avg_x": 0.415,
-          "avg_y": 0.2892
+          "avg_x": 0.4226,
+          "avg_y": 0.2917
         },
         "217715": {
           "starts": 0,
@@ -756,7 +756,7 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
@@ -767,30 +767,30 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
         },
         "8888": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 468.1,
-          "share": 1.040222,
-          "known_games": 5,
+          "minutes": 564.5,
+          "share": 1.04537,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250064188
           ],
-          "avg_x": 0.4889,
-          "avg_y": 0.4565
+          "avg_x": 0.4913,
+          "avg_y": 0.4566
         },
         "38417": {
           "starts": 4,
-          "sub": 1,
-          "minutes": 329.8,
-          "share": 0.732889,
-          "known_games": 5,
+          "sub": 2,
+          "minutes": 343.3,
+          "share": 0.635741,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250115134
@@ -804,49 +804,49 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
         },
         "171406": {
-          "starts": 2,
+          "starts": 3,
           "sub": 3,
-          "minutes": 264.8,
-          "share": 0.588444,
-          "known_games": 5,
+          "minutes": 347.8,
+          "share": 0.644074,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250160006
           ],
-          "avg_x": 0.5095,
-          "avg_y": 0.4553
+          "avg_x": 0.5146,
+          "avg_y": 0.3813
         },
         "176597": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 466.2,
-          "share": 1.036,
-          "known_games": 5,
+          "minutes": 549.0,
+          "share": 1.016667,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250165376
           ],
-          "avg_x": 0.4306,
-          "avg_y": 0.4999
+          "avg_x": 0.4341,
+          "avg_y": 0.5089
         },
         "247249": {
-          "starts": 0,
+          "starts": 1,
           "sub": 2,
-          "minutes": 27.7,
-          "share": 0.061556,
-          "known_games": 3,
+          "minutes": 118.3,
+          "share": 0.219074,
+          "known_games": 4,
           "unknown_games": 2,
           "provider_ids": [
             250172155
           ],
-          "avg_x": null,
-          "avg_y": null
+          "avg_x": 0.523,
+          "avg_y": 0.5765
         },
         "290794": {
           "starts": 0,
@@ -854,7 +854,7 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
@@ -863,9 +863,9 @@
           "starts": 0,
           "sub": 5,
           "minutes": 66.4,
-          "share": 0.147556,
+          "share": 0.122963,
           "known_games": 5,
-          "unknown_games": 0,
+          "unknown_games": 1,
           "provider_ids": [
             250138982
           ],
@@ -873,24 +873,24 @@
           "avg_y": null
         },
         "177321": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 447.1,
-          "share": 0.993556,
-          "known_games": 5,
+          "minutes": 543.5,
+          "share": 1.006481,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250181849
           ],
-          "avg_x": 0.5843,
-          "avg_y": 0.5017
+          "avg_x": 0.5882,
+          "avg_y": 0.4956
         },
         "206779": {
           "starts": 0,
-          "sub": 5,
-          "minutes": 74.9,
-          "share": 0.166444,
-          "known_games": 5,
+          "sub": 6,
+          "minutes": 88.3,
+          "share": 0.163519,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250192955
@@ -899,26 +899,28 @@
           "avg_y": null
         },
         "214423": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 468.3,
-          "share": 1.040667,
-          "known_games": 5,
+          "minutes": 564.7,
+          "share": 1.045741,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250138957
           ],
-          "avg_x": 0.5626,
-          "avg_y": 0.7861
+          "avg_x": 0.5617,
+          "avg_y": 0.7917
         },
         "272459": {
           "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
+          "sub": 1,
+          "minutes": 5.7,
+          "share": 0.010556,
+          "known_games": 3,
           "unknown_games": 3,
-          "provider_ids": [],
+          "provider_ids": [
+            250184377
+          ],
           "avg_x": null,
           "avg_y": null
         },
@@ -928,7 +930,7 @@
           "minutes": 0,
           "share": 0.0,
           "known_games": 2,
-          "unknown_games": 3,
+          "unknown_games": 4,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
@@ -937,9 +939,9 @@
           "starts": 4,
           "sub": 0,
           "minutes": 282.7,
-          "share": 0.628222,
+          "share": 0.523519,
           "known_games": 5,
-          "unknown_games": 0,
+          "unknown_games": 1,
           "provider_ids": [
             250200748
           ],
@@ -977,11 +979,11 @@
           },
           {
             "role": "CM",
-            "player": 171406
+            "player": 8888
           },
           {
             "role": "CM",
-            "player": 8888
+            "player": 171406
           },
           {
             "role": "LW",
@@ -1811,9 +1813,165 @@
             206779
           ],
           "ideal_started": 8
+        },
+        {
+          "fixture_id": 575418,
+          "kickoff": "2026-12-08T20:00:00+00:00",
+          "opponent_id": 113,
+          "status": "partial",
+          "reason": "unmapped_appearances",
+          "sheet_sha256": "49317d382c1dbe8c3d1a00e219d41b77ff16230f8c25cc7c4b07114bade54556",
+          "appearances": [
+            {
+              "source_id": 250053044,
+              "name": "Brandon Mechele",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.3827,
+              "avg_y": 0.4011,
+              "player": 8873
+            },
+            {
+              "source_id": 250064188,
+              "name": "Hans Vanaken",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.5032,
+              "avg_y": 0.4569,
+              "player": 8888
+            },
+            {
+              "source_id": 250115134,
+              "name": "Hugo Vetlesen",
+              "minutes": 13.5,
+              "starter": false,
+              "player": 38417
+            },
+            {
+              "source_id": 250128898,
+              "name": "Hugo Siquet",
+              "minutes": 13.5,
+              "starter": false,
+              "player": 154080
+            },
+            {
+              "source_id": 250138957,
+              "name": "Carlos Forbs",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.5574,
+              "avg_y": 0.8192,
+              "player": 214423
+            },
+            {
+              "source_id": 250138985,
+              "name": "Kyriani Sabbe",
+              "minutes": 82.9,
+              "starter": true,
+              "avg_x": 0.4403,
+              "avg_y": 0.7372,
+              "player": 188877
+            },
+            {
+              "source_id": 250160006,
+              "name": "Félix Lemaréchal",
+              "minutes": 83.0,
+              "starter": true,
+              "avg_x": 0.5248,
+              "avg_y": 0.2333,
+              "player": 171406
+            },
+            {
+              "source_id": 250163786,
+              "name": "Joaquin Seys",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.461,
+              "avg_y": 0.3043,
+              "player": 213534
+            },
+            {
+              "source_id": 250165376,
+              "name": "Freddie Potts",
+              "minutes": 82.8,
+              "starter": true,
+              "avg_x": 0.4516,
+              "avg_y": 0.5538,
+              "player": 176597
+            },
+            {
+              "source_id": 250172155,
+              "name": "Cheveyo Tsawa",
+              "minutes": 90.6,
+              "starter": true,
+              "avg_x": 0.523,
+              "avg_y": 0.5765,
+              "player": 247249
+            },
+            {
+              "source_id": 250181849,
+              "name": "Nicolò Tresoldi",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.6074,
+              "avg_y": 0.4651,
+              "player": 177321
+            },
+            {
+              "source_id": 250184377,
+              "name": "Andrej Vasović",
+              "minutes": 5.7,
+              "starter": false,
+              "player": 272459
+            },
+            {
+              "source_id": 250192955,
+              "name": "Mamadou Diakhon",
+              "minutes": 13.4,
+              "starter": false,
+              "player": 206779
+            },
+            {
+              "source_id": 250197263,
+              "name": "Han-beom Lee",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.3715,
+              "avg_y": 0.6159,
+              "player": null
+            },
+            {
+              "source_id": 97746,
+              "name": "Yann Sommer",
+              "minutes": 96.4,
+              "starter": true,
+              "avg_x": 0.1494,
+              "avg_y": 0.5057,
+              "player": 3470
+            }
+          ],
+          "starters": [
+            8873,
+            8888,
+            214423,
+            188877,
+            171406,
+            213534,
+            176597,
+            247249,
+            177321,
+            3470
+          ],
+          "subs": [
+            38417,
+            154080,
+            272459,
+            206779
+          ],
+          "ideal_started": null
         }
       ]
     }
   },
-  "usage_generated_at": "2026-12-02T22:47:41.902240+00:00"
+  "usage_generated_at": "2026-12-09T12:49:40.917810+00:00"
 }
