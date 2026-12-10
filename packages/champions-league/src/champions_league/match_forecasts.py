@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from standing_prediction.defaults import DEFAULT_WEIGHTS
+from standing_prediction.defaults import DEFAULT_WEIGHTS, goal_map
 from standing_prediction.ensemble import blend_probabilities
 from standing_prediction.match_forecasts import describe_match, forecast_played, match_records
 
@@ -18,7 +18,7 @@ FIXTURE_COLUMNS = ["id", "utcDate", "stage", "matchday", "status", "homeTeam", "
 
 def fixture_forecasts(model, fixtures, forecast_at, max_goals=10):
     """The tournament simulation's 90-minute scoreline law for each fixture, without odds."""
-    forecasts = []
+    forecasts, (_, goal_calibration) = [], goal_map(model.shape)
     for row in fixtures.to_dict("records"):
         neutral = _neutral(row)
         _, matrix = model.score_matrix(row["homeTeam"], row["awayTeam"], max_goals=max_goals, neutral=neutral)
@@ -29,7 +29,7 @@ def fixture_forecasts(model, fixtures, forecast_at, max_goals=10):
         p = blend_probabilities(p_model, p_elo=p_elo,
                                 weights=DEFAULT_WEIGHTS)
         forecasts.append({"forecast_at": pd.Timestamp(forecast_at).isoformat(), "elo": list(p_elo),
-                          **describe_match(matrix, p, score=_score(row))})
+                          **describe_match(matrix, p, score=_score(row), goal_calibration=goal_calibration)})
     return forecasts
 
 

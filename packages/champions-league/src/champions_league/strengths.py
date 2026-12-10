@@ -8,7 +8,7 @@ import pandas as pd
 from scipy.optimize import minimize
 from scipy.special import gammaln
 
-from standing_prediction.defaults import DEFAULT_FIT, DEFAULT_XG_SCALE, DEFAULT_XG_WEIGHT
+from standing_prediction.defaults import DEFAULT_FIT, DEFAULT_XG_SCALE, DEFAULT_XG_WEIGHT, POISSON
 from standing_prediction.dixon_coles import DixonColesModel
 from standing_prediction.elo import EloModel
 from standing_prediction.xg import fit_xg_strengths
@@ -82,6 +82,10 @@ class JointStrengths:
     neutral: DixonColesModel
     elo: EloModel
     metadata: dict
+
+    @property
+    def shape(self):
+        return self.european.shape
 
     def expected_goals(self, home, away, neutral=False):
         return (self.neutral if neutral else self.european).expected_goals(home, away)
@@ -398,6 +402,8 @@ def fit_strengths(
         attack=attack + offsets[team_group] + club_effects, defense=defense - offsets[team_group] - club_effects,
         rho=float(rho), xi=float(xi),
         fitted_at=datetime.now(timezone.utc),
+        # The domestic goal shape scored worse on Champions League matches; see docs/goal-shape.md.
+        **POISSON,
     )
     field_rates = [rate for home in teams for away in teams if home != away
                    for rate in DixonColesModel.expected_goals(common, home, away)]

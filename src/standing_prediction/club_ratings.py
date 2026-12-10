@@ -9,17 +9,18 @@ from standing_prediction.defaults import GOAL_SHAPE
 from standing_prediction.dixon_coles import openness, score_matrix_from_rates
 
 
-def points_share(attack, defense, opponent_attack, opponent_defense, *, intercept, rho, home_advantage=0.0, max_goals=10):
+def points_share(attack, defense, opponent_attack, opponent_defense, *, intercept, rho, home_advantage=0.0, max_goals=10,
+                 shape=GOAL_SHAPE):
     """Expected share of the points (0-100) a club takes off one opponent.
 
     Strengths are Dixon–Coles log-rate parameters (a lower defence concedes less). A positive
     `home_advantage` hosts the club, a negative one hosts the opponent.
     """
     host, visit = max(home_advantage, 0.0), max(-home_advantage, 0.0)
-    pull = (1 - GOAL_SHAPE["shrink"]) * openness(attack, defense, opponent_attack, opponent_defense)
+    pull = (1 - shape["shrink"]) * openness(attack, defense, opponent_attack, opponent_defense)
     rates = np.exp(np.clip([intercept + host + attack + opponent_defense - pull,
                             intercept + visit + opponent_attack + defense - pull], -15.0, 15.0))
-    _, matrix = score_matrix_from_rates(*rates, rho, max_goals=max_goals)
+    _, matrix = score_matrix_from_rates(*rates, rho, max_goals=max_goals, trials=shape["trials"])
     home, away = np.indices(matrix.shape)
     return float(100 * (3 * matrix[home > away].sum() + matrix[home == away].sum()) / 3)
 
@@ -39,11 +40,12 @@ def club_ratings(dc, teams, reference=None):
     mean_attack, mean_defense = float(dc.attack[pool].mean()), float(dc.defense[pool].mean())
 
     def share(a, d, venue=0.0):
-        return points_share(a, d, mean_attack, mean_defense, intercept=dc.intercept, rho=dc.rho, home_advantage=venue)
+        return points_share(a, d, mean_attack, mean_defense, intercept=dc.intercept, rho=dc.rho, home_advantage=venue,
+                            shape=dc.shape)
 
     rows = []
     for team, a, d in zip(teams, attack, defense):
-        pull = (1 - GOAL_SHAPE["shrink"]) * openness(a, d, mean_attack, mean_defense)
+        pull = (1 - dc.shrink) * openness(a, d, mean_attack, mean_defense)
         rows.append({
             "team": team,
             "rating": share(a, d),
