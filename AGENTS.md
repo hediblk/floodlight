@@ -117,5 +117,5 @@ Model/shared changes run the offline pytest suite; site/shared changes validate 
 - Keep relevant documentation current with each change. When changing an accepted architectural decision, record the replacement and its reasoning in a superseding ADR.
 - Run the relevant existing checks and explain material limitations. Do not claim a historical replay is an independent holdout if its seasons influenced parameter selection.
 - Check `git diff --check`, inspect the final diff, and remove any generated `__pycache__` folders.
-- When committing, use the user's requested message if supplied; otherwise use a short conventional message. Use the `codex/` prefix if a new branch is needed.
+- When committing, use the user's requested message if supplied; otherwise use a short conventional message. Name new branches plainly, without any prefix (no `codex/` or similar).
 - Report what changed, how it was checked and anything still unresolved. Do not publish or push merely because a local commit was requested.
