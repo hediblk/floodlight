@@ -38,6 +38,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
   <div class="top-in">
     <a class="logo" href="#" aria-label="Floodlight, home"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></svg>Floodlight</a>
     <nav class="tabs" id="tabs" aria-label="Sections">
+      <a href="#home" data-view="home">Home</a>
       <a href="#la-liga" data-view="tables">Tables</a>
       <a href="#matches" data-view="matches">Matches</a>
       <a href="#clubs" data-view="clubs">Clubs</a>
@@ -61,7 +62,9 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 </header>
 
 <main class="page">
-  <div id="view-tables">
+  <div id="view-home" hidden></div>
+
+  <div id="view-tables" hidden>
     <fieldset class="frame hero" id="hero">
       <legend id="hero-legend">Title</legend>
       <div class="hero-in" id="hero-in"></div>

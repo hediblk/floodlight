@@ -74,7 +74,8 @@ def routes(data):
     index = json.loads((data / "index.json").read_text())
     clubs = json.loads((data / "clubs.json").read_text())["clubs"]
     origin = max(entry["generated_at"] for entry in index)
-    found = []
+    # Home: the six races, the power ranking and the strength map always have data.
+    found = [("#home", ["#view-home .h-races-list li", "#view-home .h-power tbody tr", "#view-home .h-plot .h-pt"], [], None)]
     for slug in COMPETITIONS:
         selectors = TABLE + (["#rounds .mrow", "#bracket .tie", "#ko-table tbody tr"] if slug == "champions-league" else [])
         if has_finished(data, slug):

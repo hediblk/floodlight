@@ -148,7 +148,7 @@ def file_family(path):
     if len(parts) == 2 and parts == ("backtest", "index.json"):
         return "backtest_index"
     if len(parts) == 1:
-        if path.stem in ("index", "clubs", "crests", "scorecard", "profiles", "matchups"):
+        if path.stem in ("index", "clubs", "crests", "scorecard", "profiles", "matchups", "highlights"):
             return path.stem
         if path.stem in COMPETITIONS:
             return "ucl" if path.stem == "champions-league" else "league"

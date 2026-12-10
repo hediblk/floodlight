@@ -972,6 +972,90 @@
       },
       "required": ["generated_at", "season", "window", "form", "leagues", "clubs"]
     },
+    "highlightRunner": {
+      "type": "object",
+      "properties": {
+        "player": {"$ref": "#/$defs/string"},
+        "club_id": {"type": "integer", "minimum": 1},
+        "fixture": {"type": "integer", "minimum": 1},
+        "minutes": {"type": "number", "exclusiveMinimum": 0},
+        "distance": {"type": "number", "minimum": 0},
+        "top_speed": {"type": "number", "minimum": 0}
+      },
+      "required": ["player", "club_id", "fixture", "minutes", "distance", "top_speed"],
+      "additionalProperties": false
+    },
+    "highlights": {
+      "type": "object",
+      "properties": {
+        "generated_at": {"$ref": "#/$defs/timestamp"},
+        "season": {"$ref": "#/$defs/season"},
+        "late_from": {"type": "integer", "minimum": 1},
+        "scorers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "player": {"$ref": "#/$defs/string"},
+              "club_id": {"type": "integer", "minimum": 1},
+              "club": {"type": "string"},
+              "league": {"type": "integer", "minimum": 0},
+              "ucl": {"type": "integer", "minimum": 0},
+              "pens": {"type": "integer", "minimum": 0}
+            },
+            "required": ["player", "club_id", "club", "league", "ucl", "pens"],
+            "additionalProperties": false
+          }
+        },
+        "late_points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "club_id": {"type": "integer", "minimum": 1},
+              "club": {"type": "string"},
+              "points": {"type": "integer"}
+            },
+            "required": ["club_id", "club", "points"],
+            "additionalProperties": false
+          }
+        },
+        "late_games": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "competition": {"$ref": "#/$defs/competitionSlug"},
+              "id": {"type": "integer", "minimum": 1},
+              "kickoff": {"$ref": "#/$defs/timestamp"},
+              "clock": {"$ref": "#/$defs/string"},
+              "player": {"anyOf": [{"$ref": "#/$defs/string"}, {"type": "null"}]},
+              "own_goal": {"type": "boolean"},
+              "at_85": {"$ref": "#/$defs/goalPair"},
+              "score": {"$ref": "#/$defs/goalPair"}
+            },
+            "required": ["competition", "id", "kickoff", "clock", "player", "own_goal", "at_85", "score"],
+            "additionalProperties": false
+          }
+        },
+        "runners": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "properties": {
+                "md": {"type": "integer", "minimum": 1},
+                "speed": {"type": "array", "items": {"$ref": "#/$defs/highlightRunner"}},
+                "distance": {"type": "array", "items": {"$ref": "#/$defs/highlightRunner"}}
+              },
+              "required": ["md", "speed", "distance"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["generated_at", "season", "late_from", "scorers", "late_points", "late_games", "runners"]
+    },
     "historyTeam": {
       "type": "object",
       "properties": {

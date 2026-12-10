@@ -63,6 +63,7 @@ python scripts/fetch_ucl_xg.py --src "$OUT" || warn "ESPN Champions League xG fa
 python scripts/build_site_data.py --src "$OUT" --dest "$candidate/data" || exit 1
 python scripts/fetch_match_events.py --src "$OUT" --data "$candidate/data" || warn "Match event ingestion failed; forecasts are still published."
 python scripts/build_club_profiles.py --data "$candidate/data" || warn "Club profiles failed; keeping the previous profiles."
+python scripts/build_highlights.py --data "$candidate/data" || warn "Home highlights failed; keeping the previous file."
 # A disabled Backtest skips replay; an optional failure retains the previous file and timestamp.
 if [[ "${ENABLE_BACKTEST:-0}" == 1 ]]; then
   python scripts/build_backtest_data.py --current-only --site-data "$candidate/data" \
