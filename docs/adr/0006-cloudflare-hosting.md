@@ -14,7 +14,7 @@ The site moves from `hediblk.github.io/floodlight` to `floodlightstats.com`. The
 - Cloudflare Registrar holds the domain. Cloudflare DNS serves it, and an assets-only Worker named in [wrangler.jsonc](../../wrangler.jsonc) serves `site/`. Static asset requests are free and unlimited.
 - After the initial deploy, the [site workflow](../../.github/workflows/site.yml) handles production updates. It runs `wrangler deploy` after validation, asset stamping and the browser check. Cloudflare's Git integration is disabled.
 - Deploys happen on three triggers: the daily refresh, a manual run, and a push to `main` that changes `site/**`, `wrangler.jsonc` or the workflow itself. Pull requests and other merges never deploy. Other workflows, such as the planned Instagram and X posting, live in this repository with their own triggers. They redeploy the site only when they commit under `site/`.
-- [pages-redirect.yml](../../.github/workflows/pages-redirect.yml) runs once after cutover. It publishes [redirect/index.html](../../redirect/index.html) to GitHub Pages as both the index and the 404 page. Old links, including hash routes and data paths, then forward to the same path on the new domain.
+- A one-off workflow published a redirect page to GitHub Pages after cutover, as both the index and the 404 page. Old links, including hash routes and data paths, forward to the same path on the new domain. The deployed page stays live; the workflow and page were then removed and can be restored from commit 7830f6e. Keep GitHub Pages turned on, or old links break.
 - Site analytics use the EU PostHog project that already holds Ask traces. The snippet in `site/index.html` reports only on `floodlightstats.com` and keeps state in memory without cookies. Every page load counts as a new visitor.
 
 ## Consequences
@@ -28,4 +28,4 @@ The site moves from `hediblk.github.io/floodlight` to `floodlightstats.com`. The
 
 The first deploy used a validated, stamped copy of `site/`. The apex served the homepage, the published JSON and a match deep link before the merge. GitHub Actions takes over deployments on merge.
 
-The cutover procedure verifies the first GitHub Actions deploy and its data, updates Ask's hosting settings, then runs **Redirect old Pages URL** once and checks the old homepage and match links.
+The cutover procedure verifies the first GitHub Actions deploy and its data, updates Ask's hosting settings, then ran the one-off redirect workflow and checked the old homepage and match links.
