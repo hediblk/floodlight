@@ -28,15 +28,9 @@ LOG = logging.getLogger(__name__)
 
 def snapshot_split(matches, cutoff_matchday):
     """Teams, forecast origin, and played/future matches for a historical cutoff round, or None."""
-    matches = matches.copy()
-    matches["utcDate"] = pd.to_datetime(matches["utcDate"], utc=True)
-    if matches["utcDate"].isna().any() or matches[["homeGoals", "awayGoals"]].isna().any().any():
-        raise ValueError("Historical snapshots require dated, completed matches.")
-    matches = matches.sort_values("utcDate").reset_index(drop=True)
+    matches = matches.assign(utcDate=pd.to_datetime(matches["utcDate"], utc=True)).sort_values("utcDate").reset_index(drop=True)
     teams = sorted(set(matches["homeTeam"]) | set(matches["awayTeam"]))
     target_count = cutoff_matchday * (len(teams) // 2)
-    if target_count < 1:
-        raise ValueError("Cutoff rounds must be positive.")
     if target_count >= len(matches):
         return None
     # The end of this UTC day is a real forecast origin, including rescheduled games by date.
@@ -120,8 +114,6 @@ def run_backtest(*, competition="PD", seasons, cutoffs=(5, 10, 20, 30), n_sim=20
                  seed=7, prior_seasons=2, xi=DEFAULT_FIT["xi"], lambda_reg=DEFAULT_FIT["lambda_reg"],
                  weights=None, odds_snapshot=None, use_odds=False, out_dir=Path("out/backtests"), cache=True,
                  xg_weight=DEFAULT_XG_WEIGHT, xg_scale=DEFAULT_XG_SCALE):
-    if n_sim < 1 or prior_seasons < 0:
-        raise ValueError("n_sim must be positive; prior_seasons cannot be negative.")
     client = FootballDataClient(use_cache=cache) if os.getenv("FOOTBALL_DATA_API_KEY") else None
     odds = pd.read_csv(odds_snapshot) if use_odds and odds_snapshot else None
     if use_odds and odds is None:

@@ -23,7 +23,6 @@ from standing_prediction.ensemble import blend_probabilities
 from standing_prediction.odds import (
     COMPETITION_TO_FOOTBALL_DATA_UK_LEAGUE,
     fetch_football_data_uk_matches,
-    fetch_football_data_uk_probs,
     fetch_the_odds_api_h2h_probs,
     match_odds,
 )
@@ -68,7 +67,7 @@ def main(argv=None):
     parser.add_argument("--lambda-reg", type=float, default=DEFAULT_FIT["lambda_reg"])
     parser.add_argument("--prior-seasons", type=int, default=DEFAULT_FIT["prior_seasons"])
     parser.add_argument("--use-odds", action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument("--odds-provider", choices=["the_odds_api", "football_data_uk", "none"], default="the_odds_api")
+    parser.add_argument("--odds-provider", choices=["the_odds_api", "none"], default="the_odds_api")
     parser.add_argument("--odds-days", type=int, default=180)
     parser.add_argument("--odds-snapshot", type=Path, help="CSV with timestamped odds saved by an earlier run")
     parser.add_argument("--out-dir", type=Path, default=Path("out"))
@@ -178,10 +177,6 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
                    xg_weight=DEFAULT_XG_WEIGHT, xg_scale=DEFAULT_XG_SCALE,
                    fixture_overrides=DEFAULT_FIXTURE_OVERRIDES, strict_fixtures=False, match_forecasts=True, as_of=None):
     """Forecast the final table; with `as_of`, as it would have been forecast then from today's data."""
-    if n_sim < 1 or max_goals < 1 or prior_seasons < 0:
-        raise ValueError("n_sim/max_goals must be positive; prior_seasons cannot be negative.")
-    if not 0 <= xg_weight <= 1 or not np.isfinite(xg_scale) or xg_scale <= 0:
-        raise ValueError("xg_weight must be in [0, 1] and xg_scale positive.")
     now = pd.Timestamp.now(tz="UTC")
     origin = now if as_of is None else pd.to_datetime(as_of, utc=True)
     if origin > now:
@@ -229,7 +224,7 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
             if odds_snapshot is not None:
                 odds = pd.read_csv(odds_snapshot)
             elif odds_provider != "none":
-                odds = _load_odds(competition=competition, season=season, provider=odds_provider, days=odds_days)
+                odds = _load_odds(competition=competition, days=odds_days)
         cutoff = pd.Timestamp.now(tz="UTC") if as_of is None else origin
         dc, elo = fit_prediction_models(finished, teams=teams, history=history, reference_date=cutoff, xi=xi,
                                         lambda_reg=lambda_reg, xg_weight=xg_weight, xg_scale=xg_scale)
@@ -379,8 +374,6 @@ def write_forecast(result, out_dir):
 
 
 def build_fixture_specs(remaining, *, dc, elo, odds, max_goals, weights, calibrator=None, as_of=None):
-    if max_goals < 1:
-        raise ValueError("max_goals must be at least 1.")
     scorelines = _scoreline_grid(max_goals)
     masks = [scorelines[:, 0] > scorelines[:, 1], scorelines[:, 0] == scorelines[:, 1], scorelines[:, 0] < scorelines[:, 1]]
     lookup = match_odds(remaining, odds, as_of=as_of) if odds is not None else {}
@@ -454,10 +447,7 @@ def predict_outcome_probs(p_dc, p_elo, p_odds=None, *, weights=None, calibrator=
 
 def _conditional_probs(p_flat, mask):
     probs = p_flat * mask
-    total = probs.sum()
-    if not np.isfinite(total) or total <= 0:
-        raise ValueError("The score model assigned no finite mass to an outcome.")
-    return probs / total
+    return probs / probs.sum()
 
 
 def _scoreline_grid(max_goals):
@@ -467,12 +457,7 @@ def _scoreline_grid(max_goals):
 
 def _parse_weights(spec):
     weights = dict(part.strip().split("=", 1) for part in spec.split(",") if part.strip())
-    if set(weights) - set(DEFAULT_WEIGHTS):
-        raise ValueError("Weights must use main, odds, and/or elo.")
-    weights = {key: float(value) for key, value in weights.items()}
-    if not weights or any(not np.isfinite(value) or value < 0 for value in weights.values()) or sum(weights.values()) <= 0:
-        raise ValueError("Weights must be finite, nonnegative, and have a positive total.")
-    return {key: weights.get(key, 0.0) for key in DEFAULT_WEIGHTS}
+    return {key: float(weights.get(key, 0.0)) for key in DEFAULT_WEIGHTS}
 
 
 def _espn_results(competition, matches, cache):
@@ -494,41 +479,32 @@ def _espn_results(competition, matches, cache):
     return espn
 
 
-def _load_odds(*, competition, season, provider, days):
+def _load_odds(*, competition, days):
     try:
-        if provider == "the_odds_api":
-            return fetch_the_odds_api_h2h_probs(sport_key=COMPETITION_TO_THE_ODDS_API_SPORT[competition], days=days)
-        if provider == "football_data_uk":
-            LOG.warning("Historical CSV odds have no observation timestamps and cannot enter a dated forecast.")
-            return fetch_football_data_uk_probs(league_code=COMPETITION_TO_FOOTBALL_DATA_UK_LEAGUE[competition], season_start_year=season)
+        return fetch_the_odds_api_h2h_probs(sport_key=COMPETITION_TO_THE_ODDS_API_SPORT[competition], days=days)
     except (ValueError, OSError, RuntimeError) as exc:
         LOG.warning("Odds unavailable (%s); using team models. Check provider configuration and quota.", type(exc).__name__)
-    return None
+        return None
 
 
-def _write_html(probs, *, standings, path, summary=None, metadata=None):
+def _write_html(probs, *, standings, path, summary, metadata):
     probs = probs.reindex(standings["team"])
-    summary = summary if summary is not None else pd.DataFrame(index=probs.index)
-    meta = metadata or {}
+    meta = metadata
     names = {"PD": "La Liga", "PL": "Premier League", "BL1": "Bundesliga", "SA": "Serie A", "FL1": "Ligue 1"}
-    season = meta.get("season")
-    season_label = f"{season}/{str(season + 1)[-2:]}" if season is not None else ""
-    title = f"{names.get(meta.get('competition'), 'League')} {season_label} — final-position forecast"
+    season = meta["season"]
+    title = f"{names[meta['competition']]} {season}/{str(season + 1)[-2:]} — final-position forecast"
 
     def date_label(value):
         return pd.to_datetime(value, utc=True).strftime("%Y-%m-%d %H:%M UTC") if value else "no completed matches"
 
-    details = f"Generated {date_label(meta.get('generated_at'))} · Results through {date_label(meta.get('data_cutoff'))} · {meta.get('n_sim', 0):,} simulations" if meta else ""
-    coverage = f"Odds: {meta.get('odds_matched', 0)}/{meta.get('remaining_fixtures', 0)} remaining fixtures. Top four and bottom three describe table positions; qualification/playoff rules can differ."
+    details = f"Generated {date_label(meta['generated_at'])} · Results through {date_label(meta['data_cutoff'])} · {meta['n_sim']:,} simulations"
+    coverage = f"Odds: {meta['odds_matched']}/{meta['remaining_fixtures']} remaining fixtures. Top four and bottom three describe table positions; qualification/playoff rules can differ."
     shown = pd.DataFrame(index=summary.index)
     for column, label in [("title_pct", "Title"), ("top_four_pct", "Top four"), ("bottom_three_pct", "Bottom three")]:
-        if column in summary:
-            shown[label] = summary[column].map(lambda value: f"{value:.1f}%")
+        shown[label] = summary[column].map(lambda value: f"{value:.1f}%")
     for column, label in [("expected_position", "Avg. position"), ("expected_points", "Avg. points")]:
-        if column in summary:
-            shown[label] = summary[column]
-    if "points_p10" in summary:
-        shown["Points: 80% range"] = [f"{low:.0f}–{high:.0f}" for low, high in zip(summary["points_p10"], summary["points_p90"])]
+        shown[label] = summary[column]
+    shown["Points: 80% range"] = [f"{low:.0f}–{high:.0f}" for low, high in zip(summary["points_p10"], summary["points_p90"])]
     summary_html = shown.to_html(float_format=lambda value: f"{value:.2f}")
     heatmap = style_probabilities(probs).to_html()
     levels = pd.DataFrame([[0, 0.1, 0.5, 1, 2, 5, 10, 20, 50, 100]])
@@ -539,7 +515,7 @@ def _write_html(probs, *, standings, path, summary=None, metadata=None):
 <p>Probability color scale: continuous, with more detail at low probabilities. Exact zeros are white.</p><div class="scroll">{legend}</div>
 <p>{escape(details)}</p><p>{escape(coverage)}</p><div class="scroll">{summary_html}</div>
 <p>Point intervals cover the 10th–90th simulated percentiles. The summary CSV includes Monte Carlo standard errors in percentage points; they measure simulation sampling error, not model error.</p>
-<p>{escape(meta.get('uncertainty', ''))}</p><p>{escape(meta.get('tiebreak_fallback', ''))}</p></body></html>'''
+<p>{escape(meta['uncertainty'])}</p><p>{escape(meta['tiebreak_fallback'])}</p></body></html>'''
     Path(path).write_text(html, encoding="utf-8")
 
 

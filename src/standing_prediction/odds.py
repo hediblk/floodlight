@@ -217,28 +217,6 @@ def _uk_dates(df):
     return dates.dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT").dt.tz_convert("UTC")
 
 
-def fetch_football_data_uk_probs(
-    *, league_code, season_start_year, bookmaker_prefix="B365", timeout=30,
-    cache_dir=".cache/football-data-uk", use_cache=True,
-):
-    df = _football_data_csv(league_code, season_start_year, timeout, cache_dir, use_cache)
-    odds_columns = [f"{bookmaker_prefix}{outcome}" for outcome in ("H", "D", "A")]
-    required = {"Date", "HomeTeam", "AwayTeam", *odds_columns}
-    if not required.issubset(df.columns):
-        raise ValueError(f"football-data.co.uk CSV missing columns: {sorted(required - set(df.columns))}")
-    decimal = df[odds_columns].apply(pd.to_numeric, errors="coerce")
-    valid = np.isfinite(decimal).all(axis=1) & decimal.gt(1).all(axis=1)
-    out = df.loc[valid, ["HomeTeam", "AwayTeam"]].rename(columns={"HomeTeam": "home_team", "AwayTeam": "away_team"}).copy()
-    out["date"] = _uk_dates(df).loc[valid]
-    out["observed_at"] = pd.NaT  # Historical CSVs do not timestamp when odds were available.
-    out["home_norm"] = out["home_team"].apply(normalize_team)
-    out["away_norm"] = out["away_team"].apply(normalize_team)
-    probs = 1.0 / decimal.loc[valid].to_numpy(dtype=float)
-    probs /= probs.sum(axis=1, keepdims=True)
-    out[PROB_COLUMNS] = probs
-    return out[["date", "observed_at", "home_team", "away_team", "home_norm", "away_norm", *PROB_COLUMNS]]
-
-
 def fetch_football_data_uk_matches(
     *, league_code, season_start_year, timeout=30,
     cache_dir=".cache/football-data-uk", use_cache=True,
@@ -264,42 +242,29 @@ def _football_data_matches(df):
     return out[["utcDate", "matchday", "status", "homeTeam", "awayTeam", "homeGoals", "awayGoals"]]
 
 
-def match_odds(fixtures, odds, as_of=None):
+def match_odds(fixtures, odds, as_of):
+    """Each fixture's latest de-margined quote observed by `as_of` and before kickoff, keyed by (home, away)."""
     if odds is None or odds.empty or fixtures.empty:
         return {}
     candidates = odds.copy()
-    date_column = "commence_time" if "commence_time" in candidates else "date"
-    if date_column not in candidates:
-        return {}
-    candidates["kickoff"] = pd.to_datetime(candidates[date_column], errors="coerce", utc=True)
-    if "observed_at" in candidates:
-        candidates["observed_at"] = pd.to_datetime(candidates["observed_at"], errors="coerce", utc=True)
-    if as_of is not None:
-        if "observed_at" not in candidates:
-            return {}
-        cutoff = pd.to_datetime(as_of, utc=True)
-        candidates = candidates[
-            candidates["observed_at"].notna() & candidates["observed_at"].le(cutoff)
-            & candidates["observed_at"].lt(candidates["kickoff"])
-        ].copy()
+    candidates["kickoff"] = pd.to_datetime(candidates["commence_time"], errors="coerce", utc=True)
+    candidates["observed_at"] = pd.to_datetime(candidates["observed_at"], errors="coerce", utc=True)
+    candidates = candidates[candidates["observed_at"].le(pd.to_datetime(as_of, utc=True))
+                            & candidates["observed_at"].lt(candidates["kickoff"])].copy()
     if candidates.empty:
         return {}
     for side in ("home", "away"):
-        if f"{side}_norm" not in candidates:
-            candidates[f"{side}_norm"] = candidates[f"{side}_team"].apply(normalize_team)
+        candidates[f"{side}_norm"] = candidates[f"{side}_team"].apply(normalize_team)
     candidates["match_date"] = candidates["kickoff"].dt.tz_convert("Europe/London").dt.date
     probabilities = candidates[PROB_COLUMNS].apply(pd.to_numeric, errors="coerce")
-    valid = np.isfinite(probabilities).all(axis=1) & probabilities.ge(0).all(axis=1) & probabilities.sum(axis=1).gt(0)
+    valid = np.isfinite(probabilities).all(axis=1) & probabilities.sum(axis=1).gt(0)
     candidates = candidates.loc[valid].copy()
     candidates[PROB_COLUMNS] = probabilities.loc[valid].div(probabilities.loc[valid].sum(axis=1), axis=0)
-    if "observed_at" in candidates:
-        candidates = candidates.sort_values("observed_at")
-    lookup = candidates.drop_duplicates(["home_norm", "away_norm", "match_date"], keep="last").set_index(["home_norm", "away_norm", "match_date"])
+    lookup = (candidates.sort_values("observed_at").drop_duplicates(["home_norm", "away_norm", "match_date"], keep="last")
+              .set_index(["home_norm", "away_norm", "match_date"]))
     matched = {}
     for row in fixtures.itertuples(index=False):
-        kickoff = pd.to_datetime(row.utcDate, errors="coerce", utc=True)
-        if pd.isna(kickoff):
-            continue
+        kickoff = pd.to_datetime(row.utcDate, utc=True)
         key = (normalize_team(row.homeTeam), normalize_team(row.awayTeam), kickoff.tz_convert("Europe/London").date())
         if key in lookup.index:
             matched[(row.homeTeam, row.awayTeam)] = tuple(float(p) for p in lookup.loc[key, PROB_COLUMNS])
