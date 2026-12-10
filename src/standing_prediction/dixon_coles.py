@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -23,9 +23,17 @@ class DixonColesModel:
     rho: float
     xi: float
     fitted_at: datetime
+    # The grid's goal shape (docs/goal-shape.md): `shrink` pulls the match's openness (both clubs' attack plus
+    # defence) toward an average pairing, and goals are binomial with `trials` trials (None: Poisson).
+    shrink: float = GOAL_SHAPE["shrink"]
+    trials: Optional[int] = GOAL_SHAPE["trials"]
 
-    # `shrink` pulls the match's openness (both clubs' attack plus defence) toward an average pairing.
-    def expected_goals(self, home, away, *, shrink=GOAL_SHAPE["shrink"]):
+    @property
+    def shape(self):
+        return {"shrink": self.shrink, "trials": self.trials}
+
+    def expected_goals(self, home, away, *, shrink=None):
+        shrink = self.shrink if shrink is None else shrink
         home_idx = self.team_index.get(home)
         away_idx = self.team_index.get(away)
         home_attack = float(self.attack[home_idx]) if home_idx is not None else 0.0
@@ -44,7 +52,7 @@ class DixonColesModel:
 
     def score_matrix(self, home, away, *, max_goals=10):
         lambda_, mu_ = self.expected_goals(home, away)
-        return score_matrix_from_rates(lambda_, mu_, self.rho, max_goals=max_goals)
+        return score_matrix_from_rates(lambda_, mu_, self.rho, max_goals=max_goals, trials=self.trials)
 
     def match_outcome_probs(self, home, away, *, max_goals=10):
         _, matrix = self.score_matrix(home, away, max_goals=max_goals)

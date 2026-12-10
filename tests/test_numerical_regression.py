@@ -64,7 +64,7 @@ def cli_options(module, command):
             for key, value in captured.items() if key in keys}
 
 
-def effective_configuration():
+def effective_configuration(name):
     settings = {"calibration_version": defaults.CALIBRATION_VERSION,
                 "calibration_sha256": hashlib.sha256(Path(defaults.__file__).with_name("calibrated_weights.json").read_bytes()).hexdigest(),
                 "goal_calibration_sha256": hashlib.sha256(Path(defaults.__file__).with_name("goal_market_calibration.json").read_bytes()).hexdigest(),
@@ -88,6 +88,12 @@ def effective_configuration():
     assert settings["daily_domestic"]["use_odds"] is False
     assert settings["daily_ucl"]["odds_snapshot"] is None
     assert settings["daily_ucl"]["odds_archive"] == "data/odds"
+    if name == "ucl":
+        # The Champions League keeps the Poisson grid and the map fitted on it.
+        del settings["goal_shape_sha256"]
+        settings.update(goal_shape=defaults.POISSON, goal_calibration=defaults.POISSON_GOAL_CALIBRATION_ARTIFACT["markets"],
+                        goal_calibration_sha256=hashlib.sha256(Path(defaults.__file__).with_name(
+                            "goal_market_calibration_poisson.json").read_bytes()).hexdigest())
     for function in (domestic.run_prediction, domestic.fit_prediction_models, ucl_cli.run_forecast, strengths.fit_strengths):
         settings[function.__module__ + "." + function.__name__] = {
             key: parameter.default for key, parameter in inspect.signature(function).parameters.items()
@@ -175,7 +181,7 @@ def run_case(name, out_dir, patch):
         distribution = scoreline_distribution(matrix, [row[key] for key in ("p_home", "p_draw", "p_away")])
         distributions[str(row["id"])] = distribution.tolist()
         rates[str(row["id"])] = list(model.expected_goals(row["homeTeam"], row["awayTeam"]))
-    payload = {"configuration": effective_configuration(), "fitting": fitting, "matches": match_values,
+    payload = {"configuration": effective_configuration(name), "fitting": fitting, "matches": match_values,
                "rates": rates, "distributions": distributions,
                "positions": result.probabilities.to_dict(orient="index"),
                "summary": result.summary.to_dict(orient="index")}

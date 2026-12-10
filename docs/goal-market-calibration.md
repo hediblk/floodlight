@@ -2,7 +2,7 @@
 
 Over 2.5 goals and both teams to score (BTTS) now pass through a saved logistic recalibration, and the displayed score grid is [raked to match them](#a-consistent-score-grid-8-december-2026). This follows the cheap check in [R4](research-backlog-2026-10-24.md#r4-goal-distribution-beyond-poisson): the published over 2.5 beat the league rate but trailed the market and was overconfident, and BTTS ran about two points low.
 
-**Update (10 December 2026).** The goal model now has its own [shape](goal-shape.md) (an openness shrink and binomial goal counts), and the map was [refitted on the new grid](#refit-on-the-new-goal-grid-10-december-2026). The tables below describe the original map on the Poisson grid.
+**Update (10 December 2026).** The goal model now has its own [shape](goal-shape.md) (an openness shrink and binomial goal counts), and the map was [refitted on the new grid](#refit-on-the-new-goal-grid-10-december-2026). The tables below describe the original map on the Poisson grid. The Champions League [keeps the Poisson grid](goal-shape.md#champions-league-kept-on-the-poisson-grid-10-december-2026), so that original map is kept, frozen, for it in [`goal_market_calibration_poisson.json`](../src/standing_prediction/goal_market_calibration_poisson.json), a byte-for-byte copy of `goals-d0975ac064e9` from commit `267789b`.
 
 ## The map
 
@@ -97,7 +97,9 @@ The map was fitted on the Poisson grid, so applying it to the [new goal shape](g
 | Over 2.5 | +0.041 | 0.933 |
 | BTTS | +0.064 | 0.857 |
 
-The new grid is already close to calibrated (raw logistic slopes 0.93 and 0.84, against 0.76 and 0.66 for the Poisson grid), so the map moves little. On the expanding window it changes over 2.5 log loss by +0.0004 (SE 0.0003) and BTTS by −0.0002 (SE 0.0002), short of the 0.0005 and 2 SE that adopted the original map. Raking the new grid to it leaves exact-score log loss unchanged (−0.00005, SE 0.0004). Retiring the map and the raking is a candidate follow-up.
+The new grid is already close to calibrated (raw logistic slopes 0.93 and 0.84, against 0.76 and 0.66 for the Poisson grid), so the map moves little. On the expanding window it changes over 2.5 log loss by +0.0004 (SE 0.0003) and BTTS by −0.0002 (SE 0.0002), short of the 0.0005 and 2 SE that adopted the original map. Raking the new grid to it leaves exact-score log loss unchanged (−0.00005, SE 0.0004). Retiring it was evaluated on 10 December 2026: keeping both halves, keeping only BTTS and retiring both were within noise of each other on the expanding window, BTTS only was the worst on exact score, and on 452 finished 2026/27 matches the shipped map helped (exact score −0.0030, SE 0.0015), so both halves stay.
+
+Each map records the grid it was fitted on (`goal_shape_version`, absent for Poisson), and the defaults refuse a map whose grid does not match. `goal_map` returns the map for a model's grid: domestic forecasts use `goals-b260399db266`, and the Champions League, its What if engine and its reference cases use `goals-d0975ac064e9`.
 
 ## Reproduce
 

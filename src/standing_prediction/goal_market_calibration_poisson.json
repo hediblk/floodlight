@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-08T18:54:36.347895+00:00",
+  "version": "goals-d0975ac064e9",
+  "method": "p' = 1 / (1 + exp(-(intercept + slope * logit(p)))), applied to the score grid's over 2.5 and both-teams-score probabilities after its outcomes are matched to the blended forecast.",
+  "markets": {
+    "over_2_5": {
+      "intercept": 0.062327213800732105,
+      "slope": 0.7612191301726767
+    },
+    "btts": {
+      "intercept": 0.10264178621139045,
+      "slope": 0.6791485985287197
+    }
+  },
+  "dataset": {
+    "leagues": [
+      "E0",
+      "SP1",
+      "D1",
+      "I1",
+      "F1"
+    ],
+    "seasons": [
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+    ],
+    "matches": 19763,
+    "origins": "Calibration replay origins: Tuesday and Friday 00:00 UTC before each match.",
+    "weight_calibration_version": "global-4c0170be18f1",
+    "replays_sha256": "e0b8c9a45be3ad7bbcf6c8627d60f8c938d80e8b2d82d0512ae4d6374bbcde5a"
+  },
+  "evaluation": {
+    "test_seasons": [
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+    ],
+    "matches": 16111,
+    "over_2_5": {
+      "observed": 0.5293277884675067,
+      "raw_mean": 0.5228543755471834,
+      "recalibrated_mean": 0.538685232314476,
+      "raw_log_loss": 0.6773031933780801,
+      "recalibrated_log_loss": 0.6761105886351055,
+      "change": -0.0011926047429744791,
+      "change_se_league_season": 0.00036813227198805395,
+      "league_seasons_improved": "29/45",
+      "seasons_improved": "8/9",
+      "raw_slope": 0.762033754791703,
+      "recalibrated_slope": 0.9651756862728917
+    },
+    "btts": {
+      "observed": 0.537831295388244,
+      "raw_mean": 0.5190903988751091,
+      "recalibrated_mean": 0.5368819215233211,
+      "raw_log_loss": 0.6868529878700025,
+      "recalibrated_log_loss": 0.6848243078470062,
+      "change": -0.002028680022996382,
+      "change_se_league_season": 0.00047848671199337097,
+      "league_seasons_improved": "33/45",
+      "seasons_improved": "8/9",
+      "raw_slope": 0.6582636125067257,
+      "recalibrated_slope": 0.9068395035032615
+    }
+  },
+  "limitations": [
+    "Fitted on the five domestic leagues; the Champions League and What if use the same coefficients.",
+    "Seasons 2015/16-2025/26 also set the xG weight and scale, which shape the raw score grid.",
+    "Score grids, likeliest scores and season simulations keep the raw goal model."
+  ]
+}

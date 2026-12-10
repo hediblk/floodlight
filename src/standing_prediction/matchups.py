@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from standing_prediction.defaults import GOAL_CALIBRATION_ARTIFACT, GOAL_SHAPE
+from standing_prediction.defaults import goal_map
 from standing_prediction.dixon_coles import outcome_probs_from_matrix
 from standing_prediction.ensemble import blend_probabilities
 from standing_prediction.match_forecasts import describe_match, forecast_grid, scoreline_distribution
@@ -18,7 +18,7 @@ def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=
         "generated_at": generated_at, "as_of": as_of, "max_goals": max_goals,
         "rate_bounds": list(rate_bounds) if rate_bounds is not None else None,
         "intercept": float(dc.intercept), "home_advantage": float(dc.home_advantage), "rho": float(dc.rho),
-        "goal_shape": dict(GOAL_SHAPE), "goal_calibration": GOAL_CALIBRATION_ARTIFACT.get("markets", {}),
+        "goal_shape": dc.shape, "goal_calibration": goal_map(dc.shape)[0].get("markets", {}),
         "elo": {"home_advantage": float(elo.home_advantage), "draw_base": float(elo.draw_base),
                 "draw_scale": float(elo.draw_scale)},
         "weights": {"main": main / (main + elo_weight), "elo": elo_weight / (main + elo_weight)},
@@ -34,7 +34,9 @@ def single_reference(model, elo, weights, home, away, *, neutral=False, max_goal
     kwargs = {"neutral": neutral} if neutral else {}
     _, matrix = model.score_matrix(home, away, max_goals=max_goals, **kwargs)
     p = blend_probabilities(outcome_probs_from_matrix(matrix), p_elo=elo(home, away), weights=weights)
-    dist, grid, shown = scoreline_distribution(matrix, p), forecast_grid(matrix, p), describe_match(matrix, p)
+    goal_calibration = goal_map(model.shape)[1]
+    dist, grid = scoreline_distribution(matrix, p), forecast_grid(matrix, p, goal_calibration)
+    shown = describe_match(matrix, p, goal_calibration=goal_calibration)
     return {"kind": "single", "home": home, "away": away, "neutral": neutral, "p": list(p),
             "rates": list(model.expected_goals(home, away, **kwargs)), "score_1_1": float(dist[1, 1]),
             "over_2_5": shown["over_2_5"], "btts": shown["btts"], "raked_1_1": float(grid[1, 1]),

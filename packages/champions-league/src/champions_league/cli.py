@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
 
-from standing_prediction.defaults import CALIBRATION_VERSION, GOAL_SHAPE_ARTIFACT, DEFAULT_FIT, DEFAULT_WEIGHTS, DEFAULT_XG_SCALE, DEFAULT_XG_WEIGHT
+from standing_prediction.defaults import CALIBRATION_VERSION, DEFAULT_FIT, DEFAULT_WEIGHTS, DEFAULT_XG_SCALE, DEFAULT_XG_WEIGHT, goal_map
 from standing_prediction.utils import normalize_team
 
 from champions_league.strengths import DEFAULT_OFFSET_RIDGE
@@ -58,7 +58,8 @@ def run_forecast(*, season=None, as_of=None, n_sim=10000, seed=7, out_dir="out",
         "data_start": pd.to_datetime(inputs.history["utcDate"], utc=True).min().isoformat() if not inputs.history.empty else None,
         "data_cutoff": pd.to_datetime(inputs.history["utcDate"], utc=True).max().isoformat() if not inputs.history.empty else None,
         "generated_at": pd.Timestamp.now(tz="UTC").isoformat(), "n_sim": n_sim, "seed": seed,
-        "weight_calibration_version": CALIBRATION_VERSION, "goal_shape_version": GOAL_SHAPE_ARTIFACT.get("version"),
+        "weight_calibration_version": CALIBRATION_VERSION, "goal_shape": model.shape,
+        "goal_calibration_version": goal_map(model.shape)[0].get("version"),
         "weights": DEFAULT_WEIGHTS,
         "xg_weight": DEFAULT_XG_WEIGHT, "xg_scale": DEFAULT_XG_SCALE, "fit_settings": DEFAULT_FIT,
         "data": inputs.metadata, "strengths": model.metadata,
