@@ -33,4 +33,4 @@ where = ["src"]
 include = ["standing_prediction*"]
 
 [tool.setuptools.package-data]
-standing_prediction = ["calibrated_weights.json", "goal_market_calibration.json"]
+standing_prediction = ["calibrated_weights.json", "goal_market_calibration.json", "goal_shape.json"]

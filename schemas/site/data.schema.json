@@ -1545,6 +1545,16 @@
         "intercept": {"type": "number"},
         "home_advantage": {"type": "number"},
         "rho": {"type": "number"},
+        "goal_shape": {
+          "type": "object",
+          "properties": {
+            "shrink": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "trials": {"anyOf": [{"type": "null"}, {"type": "integer", "minimum": 11}]}
+          },
+          "required": ["shrink", "trials"],
+          "additionalProperties": false
+        },
+        "goal_calibration": {"$ref": "#/$defs/goalCalibration"},
         "elo": {
           "type": "object",
           "properties": {
@@ -1589,20 +1599,21 @@
       ],
       "additionalProperties": false
     },
+    "goalCalibration": {
+      "type": "object",
+      "propertyNames": {"enum": ["over_2_5", "btts"]},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {"intercept": {"type": "number"}, "slope": {"type": "number", "exclusiveMinimum": 0}},
+        "required": ["intercept", "slope"],
+        "additionalProperties": false
+      }
+    },
     "matchups": {
       "type": "object",
       "properties": {
         "generated_at": {"$ref": "#/$defs/timestamp"},
-        "goal_calibration": {
-          "type": "object",
-          "propertyNames": {"enum": ["over_2_5", "btts"]},
-          "additionalProperties": {
-            "type": "object",
-            "properties": {"intercept": {"type": "number"}, "slope": {"type": "number", "exclusiveMinimum": 0}},
-            "required": ["intercept", "slope"],
-            "additionalProperties": false
-          }
-        },
+        "goal_calibration": {"$ref": "#/$defs/goalCalibration"},
         "engines": {
           "type": "object",
           "propertyNames": {"enum": ["europe", "premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1"]},

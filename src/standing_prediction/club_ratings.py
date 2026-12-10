@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from standing_prediction.dixon_coles import score_matrix_from_rates
+from standing_prediction.defaults import GOAL_SHAPE
+from standing_prediction.dixon_coles import openness, score_matrix_from_rates
 
 
 def points_share(attack, defense, opponent_attack, opponent_defense, *, intercept, rho, home_advantage=0.0, max_goals=10):
@@ -15,8 +16,9 @@ def points_share(attack, defense, opponent_attack, opponent_defense, *, intercep
     `home_advantage` hosts the club, a negative one hosts the opponent.
     """
     host, visit = max(home_advantage, 0.0), max(-home_advantage, 0.0)
-    rates = np.exp(np.clip([intercept + host + attack + opponent_defense,
-                            intercept + visit + opponent_attack + defense], -15.0, 15.0))
+    pull = (1 - GOAL_SHAPE["shrink"]) * openness(attack, defense, opponent_attack, opponent_defense)
+    rates = np.exp(np.clip([intercept + host + attack + opponent_defense - pull,
+                            intercept + visit + opponent_attack + defense - pull], -15.0, 15.0))
     _, matrix = score_matrix_from_rates(*rates, rho, max_goals=max_goals)
     home, away = np.indices(matrix.shape)
     return float(100 * (3 * matrix[home > away].sum() + matrix[home == away].sum()) / 3)
@@ -41,6 +43,7 @@ def club_ratings(dc, teams, reference=None):
 
     rows = []
     for team, a, d in zip(teams, attack, defense):
+        pull = (1 - GOAL_SHAPE["shrink"]) * openness(a, d, mean_attack, mean_defense)
         rows.append({
             "team": team,
             "rating": share(a, d),
@@ -48,8 +51,8 @@ def club_ratings(dc, teams, reference=None):
             "defense_rating": share(mean_attack + (mean_defense - d), d),
             "home_rating": share(a, d, dc.home_advantage),
             "away_rating": share(a, d, -dc.home_advantage),
-            "goals_for": float(np.exp(dc.intercept + a + mean_defense)),
-            "goals_against": float(np.exp(dc.intercept + mean_attack + d)),
+            "goals_for": float(np.exp(dc.intercept + a + mean_defense - pull)),
+            "goals_against": float(np.exp(dc.intercept + mean_attack + d - pull)),
             "attack": float(a), "defense": float(d),
         })
     return pd.DataFrame(rows).sort_values("rating", ascending=False, kind="stable").reset_index(drop=True)

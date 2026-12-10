@@ -16,7 +16,7 @@ from standing_prediction.calibration import train_outcome_calibrator
 from standing_prediction.club_ratings import club_ratings
 from standing_prediction.data import (RESULT_DELAY, FootballDataClient, fetch_matches, fetch_standings, fill_lagging_results,
                                       load_fixture_overrides, resolve_fixture_statuses, rewind_season, validate_schedule)
-from standing_prediction.defaults import CALIBRATION_VERSION, DEFAULT_FIT, DEFAULT_WEIGHTS, DEFAULT_XG_SCALE, DEFAULT_XG_WEIGHT
+from standing_prediction.defaults import CALIBRATION_VERSION, GOAL_SHAPE_ARTIFACT, DEFAULT_FIT, DEFAULT_WEIGHTS, DEFAULT_XG_SCALE, DEFAULT_XG_WEIGHT
 from standing_prediction.dixon_coles import fit_dixon_coles, outcome_probs_from_matrix
 from standing_prediction.elo import fit_elo
 from standing_prediction.ensemble import blend_probabilities
@@ -258,7 +258,7 @@ def run_prediction(*, competition="PD", season=None, n_sim=10000, seed=7, max_go
         "prior_seasons": history.attrs.get("seasons", []), "n_sim": n_sim, "seed": seed,
         "max_goals": max_goals, "xi": xi, "lambda_reg": lambda_reg,
         "weights": weights or DEFAULT_WEIGHTS, "calibrated": calibrator is not None,
-        "weight_calibration_version": CALIBRATION_VERSION,
+        "weight_calibration_version": CALIBRATION_VERSION, "goal_shape_version": GOAL_SHAPE_ARTIFACT.get("version"),
         "global_defaults_overridden": bool((weights is not None and weights != DEFAULT_WEIGHTS)
                                            or xg_weight != DEFAULT_XG_WEIGHT or xg_scale != DEFAULT_XG_SCALE
                                            or xi != DEFAULT_FIT["xi"] or lambda_reg != DEFAULT_FIT["lambda_reg"]

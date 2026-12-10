@@ -167,7 +167,9 @@ Weights are renormalized over the models available for a fixture, so without odd
 
 They come from one global fit across the top five leagues, 2015/16–2025/26, stored in `src/standing_prediction/calibrated_weights.json` (version `global-4c0170be18f1`). Forecasts never refit them. To rebuild them, see the [forecast-calibration package](packages/forecast-calibration/README.md).
 
-Over 2.5 goals and both teams to score pass through a separate saved logistic recalibration, `src/standing_prediction/goal_market_calibration.json` (version `goals-d0975ac064e9`), because the raw score grid was overconfident on totals and low on both teams scoring. It improves their out-of-sample log loss by 0.0012 and 0.0020. The displayed score grid is then raked, with the smallest change that keeps the 1X2, to match both markets, so the likeliest scores, predicted score, expected goals and What if grid come from one grid (exact-score log loss −0.0019). The season simulations keep the raw grid. See the [goal-market calibration](docs/goal-market-calibration.md).
+The goal model's score grid has a saved shape, `src/standing_prediction/goal_shape.json` (version `shape-74e119903fc0`): each match's goal level is pulled toward an average pairing and each side's goals are binomial rather than Poisson, which fixes the Poisson grid's heavy tails (exact-score log loss −0.0025 out of sample against the previous published grid). Every forecast, simulation, tie and the What if engine use it. See the [goal-model shape](docs/goal-shape.md).
+
+Over 2.5 goals and both teams to score then pass through a separate saved logistic recalibration, `src/standing_prediction/goal_market_calibration.json` (version `goals-b260399db266`, refitted on the new grid), and the displayed score grid is raked, with the smallest change that keeps the 1X2, to match both markets, so the likeliest scores, predicted score, expected goals and What if grid come from one grid. The season simulations keep the unraked grid. See the [goal-market calibration](docs/goal-market-calibration.md).
 
 ## Outputs
 

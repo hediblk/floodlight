@@ -69,6 +69,8 @@ def effective_configuration():
                 "calibration_sha256": hashlib.sha256(Path(defaults.__file__).with_name("calibrated_weights.json").read_bytes()).hexdigest(),
                 "goal_calibration_sha256": hashlib.sha256(Path(defaults.__file__).with_name("goal_market_calibration.json").read_bytes()).hexdigest(),
                 "goal_calibration": defaults.GOAL_CALIBRATION_ARTIFACT["markets"],
+                "goal_shape_sha256": hashlib.sha256(Path(defaults.__file__).with_name("goal_shape.json").read_bytes()).hexdigest(),
+                "goal_shape": defaults.GOAL_SHAPE,
                 "fit": defaults.DEFAULT_FIT, "weights": defaults.DEFAULT_WEIGHTS,
                 "no_odds_weights": {key: defaults.DEFAULT_WEIGHTS[key] / (1 - defaults.DEFAULT_WEIGHTS["odds"])
                                     for key in ("main", "elo")},

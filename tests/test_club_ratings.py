@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from standing_prediction.club_ratings import club_ratings
+from standing_prediction.defaults import GOAL_SHAPE
 from standing_prediction.dixon_coles import DixonColesModel
 
 TEAMS = ("Top", "Mid", "Low", "Bottom")
@@ -29,4 +30,5 @@ def test_a_weaker_reference_raises_every_rating_and_keeps_the_order():
     wide = club_ratings(dc, TEAMS[:2], reference=TEAMS).set_index("team")
     assert (wide["rating"] > own["rating"]).all()
     assert list(wide.index) == list(own.index) == ["Top", "Mid"]
-    assert wide.loc["Top", "goals_for"] == pytest.approx(np.exp(0.2 + 0.5 + 0.0))  # mean defense of all four is 0
+    # The mean defense of all four is 0; Top's openness against the average club is (0.5 - 0.4) / 2.
+    assert wide.loc["Top", "goals_for"] == pytest.approx(np.exp(0.2 + 0.5 - (1 - GOAL_SHAPE["shrink"]) * 0.05))

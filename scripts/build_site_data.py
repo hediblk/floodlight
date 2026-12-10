@@ -731,7 +731,9 @@ def export_matchups(src, leagues, ucl, previous=None):
         path = src / f"{prefix}_matchup_params.json"
         if not path.exists():
             if name in kept:
-                engines[name] = kept[name]
+                # A block from before per-engine maps was raked with the file-level map it shipped with.
+                legacy = {"goal_calibration": previous["goal_calibration"]} if "goal_calibration" in previous else {}
+                engines[name] = {**legacy, **kept[name]}
                 print(f"Matchup parameters for {name} unavailable; kept the previous block")
             continue
         raw = json.loads(path.read_text())
@@ -741,6 +743,7 @@ def export_matchups(src, leagues, ucl, previous=None):
         engines[name] = {
             **{key: raw[key] for key in ("generated_at", "as_of", "max_goals", "rate_bounds", "intercept",
                                          "home_advantage", "rho", "elo", "weights")},
+            **{key: raw[key] for key in ("goal_shape", "goal_calibration") if key in raw},
             "clubs": {slugs[team]: values for team, values in raw["teams"].items() if team in slugs},
             "reference": reference,
         }

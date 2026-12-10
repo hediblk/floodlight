@@ -2,6 +2,8 @@
 
 Over 2.5 goals and both teams to score (BTTS) now pass through a saved logistic recalibration, and the displayed score grid is [raked to match them](#a-consistent-score-grid-8-december-2026). This follows the cheap check in [R4](research-backlog-2026-10-24.md#r4-goal-distribution-beyond-poisson): the published over 2.5 beat the league rate but trailed the market and was overconfident, and BTTS ran about two points low.
 
+**Update (10 December 2026).** The goal model now has its own [shape](goal-shape.md) (an openness shrink and binomial goal counts), and the map was [refitted on the new grid](#refit-on-the-new-goal-grid-10-december-2026). The tables below describe the original map on the Poisson grid.
+
 ## The map
 
 For each market, `p' = 1 / (1 + exp(-(a + b · logit p)))`, where `p` is the share of the score grid after its outcomes are matched to the blended 1X2 forecast (`describe_match`). The coefficients live in [`goal_market_calibration.json`](../src/standing_prediction/goal_market_calibration.json), version `goals-d0975ac064e9`:
@@ -84,7 +86,18 @@ Mean forecast share of each score on the test matches: raking moves mass from go
 
 ## What does not change
 
-1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Whether the simulations should draw from the raked grid is the next step. The miss report (removed; commit `4d9444c`) used the raw grid.
+1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Drawing the simulations from the raked grid was tested and not adopted. Since 10 December 2026 the unraked grid itself has the [new goal shape](goal-shape.md). The miss report (removed; commit `4d9444c`) used the raw grid.
+
+## Refit on the new goal grid (10 December 2026)
+
+The map was fitted on the Poisson grid, so applying it to the [new goal shape](goal-shape.md) would correct the totals twice. Over 2.5 without a map beat today's mapped value on the new grid, but BTTS did not (+0.0002, SE 0.0003), so by the rule fixed for the goal-shape study the map was refitted on the new grid and raking stays. `football-calibrate-goals` refitted it on the same 19,763 replays, now built with the new shape: version `goals-b260399db266`.
+
+| Market | Intercept `a` | Slope `b` |
+| --- | --- | --- |
+| Over 2.5 | +0.041 | 0.933 |
+| BTTS | +0.064 | 0.857 |
+
+The new grid is already close to calibrated (raw logistic slopes 0.93 and 0.84, against 0.76 and 0.66 for the Poisson grid), so the map moves little. On the expanding window it changes over 2.5 log loss by +0.0004 (SE 0.0003) and BTTS by −0.0002 (SE 0.0002), short of the 0.0005 and 2 SE that adopted the original map. Raking the new grid to it leaves exact-score log loss unchanged (−0.00005, SE 0.0004). Retiring the map and the raking is a candidate follow-up.
 
 ## Reproduce
 

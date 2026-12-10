@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from standing_prediction.defaults import GOAL_CALIBRATION_ARTIFACT, GOAL_SHAPE
 from standing_prediction.dixon_coles import outcome_probs_from_matrix
 from standing_prediction.ensemble import blend_probabilities
 from standing_prediction.match_forecasts import describe_match, forecast_grid, scoreline_distribution
@@ -17,6 +18,7 @@ def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=
         "generated_at": generated_at, "as_of": as_of, "max_goals": max_goals,
         "rate_bounds": list(rate_bounds) if rate_bounds is not None else None,
         "intercept": float(dc.intercept), "home_advantage": float(dc.home_advantage), "rho": float(dc.rho),
+        "goal_shape": dict(GOAL_SHAPE), "goal_calibration": GOAL_CALIBRATION_ARTIFACT.get("markets", {}),
         "elo": {"home_advantage": float(elo.home_advantage), "draw_base": float(elo.draw_base),
                 "draw_scale": float(elo.draw_scale)},
         "weights": {"main": main / (main + elo_weight), "elo": elo_weight / (main + elo_weight)},

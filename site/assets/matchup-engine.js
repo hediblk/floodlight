@@ -17,15 +17,20 @@ export function isTweaked(t) {
   return t.home !== 1 || t.pens !== 0.5 || Object.values(t.clubs).some((c) => c.attack || c.defense);
 }
 
-// Expected goals for home and away; `neutral` drops the home advantage. Club nudges scale a side's goals
-// scored (attack) and conceded (defence), before the joint model's rate bounds.
+// Engines exported before the goal-shape artifact are plain Poisson.
+const shape = (engine) => engine.goal_shape || { shrink: 1, trials: null };
+
+// Expected goals for home and away; `neutral` drops the home advantage. The goal shape pulls the match's
+// openness toward an average pairing. Club nudges scale a side's goals scored (attack) and conceded (defence),
+// before the joint model's rate bounds.
 export function rates(engine, home, away, { neutral = false, tweaks = NO_TWEAKS } = {}) {
   const h = engine.clubs[home] || { attack: 0, defense: 0 };
   const a = engine.clubs[away] || { attack: 0, defense: 0 };
   const advantage = neutral ? 0 : engine.home_advantage * tweaks.home;
   const clip = (x) => Math.min(15, Math.max(-15, x));
-  let lh = Math.exp(clip(engine.intercept + advantage + h.attack + a.defense));
-  let la = Math.exp(clip(engine.intercept + a.attack + h.defense));
+  const pull = (1 - shape(engine).shrink) * (h.attack + h.defense + a.attack + a.defense) / 2;
+  let lh = Math.exp(clip(engine.intercept + advantage + h.attack + a.defense - pull));
+  let la = Math.exp(clip(engine.intercept + a.attack + h.defense - pull));
   const th = tweaks.clubs[home] || {}, ta = tweaks.clubs[away] || {};
   lh *= (1 + (th.attack || 0)) * (1 - (ta.defense || 0));
   la *= (1 + (ta.attack || 0)) * (1 - (th.defense || 0));
@@ -37,18 +42,25 @@ export function rates(engine, home, away, { neutral = false, tweaks = NO_TWEAKS 
   return [lh, la];
 }
 
-function goalProbs(mean, n) {
+// Poisson goals, or binomial with `trials` trials and the same mean, renormalized over 0..n.
+function goalProbs(mean, n, trials = null) {
   const m = Math.max(mean, 1e-9);
-  const p = [];
-  let total = 0;
-  for (let k = 0; k <= n; k++) { p.push(Math.exp(k * Math.log(m) - m - logFact(k))); total += p[k]; }
+  const q = trials ? Math.min(m / trials, 1 - 1e-12) : 0;
+  const log = [];
+  for (let k = 0; k <= n; k++) {
+    log.push(trials && k > trials ? -Infinity : trials ? logFact(trials) - logFact(k) - logFact(trials - k) + k * Math.log(q) + (trials - k) * Math.log1p(-q)
+      : k * Math.log(m) - m - logFact(k));
+  }
+  const top = Math.max(...log), p = log.map((x) => Math.exp(x - top));
+  const total = p.reduce((s, x) => s + x, 0);
   return p.map((x) => x / total);
 }
 
-// Home-by-away goal probabilities with the Dixon–Coles low-score correction.
-export function scoreMatrix(lh, la, rho, n = 10) {
-  const hp = goalProbs(lh, n), ap = goalProbs(la, n);
-  const tau = [[Math.max(0, 1 - lh * la * rho), Math.max(0, 1 + lh * rho)], [Math.max(0, 1 + la * rho), Math.max(0, 1 - rho)]];
+// Home-by-away goal probabilities with the Dixon–Coles low-score correction, using each side's P(1)/P(0).
+export function scoreMatrix(lh, la, rho, n = 10, trials = null) {
+  const hp = goalProbs(lh, n, trials), ap = goalProbs(la, n, trials);
+  const a = hp[1] / hp[0], b = ap[1] / ap[0];
+  const tau = [[Math.max(0, 1 - a * b * rho), Math.max(0, 1 + a * rho)], [Math.max(0, 1 + b * rho), Math.max(0, 1 - rho)]];
   let m = hp.map((x, i) => ap.map((y, j) => x * y * (i < 2 && j < 2 ? tau[i][j] : 1)));
   let total = m.flat().reduce((s, x) => s + x, 0);
   if (total <= 0) {
@@ -98,7 +110,7 @@ export function rescale(m, p) {
 // One game: blended chances, goal rates and the blended score grid (unraked: the tie maths and Play it's ties use it).
 export function game(engine, home, away, opts = {}) {
   const r = rates(engine, home, away, opts);
-  const m = scoreMatrix(r[0], r[1], engine.rho, engine.max_goals);
+  const m = scoreMatrix(r[0], r[1], engine.rho, engine.max_goals, shape(engine).trials);
   const p = blend(outcomes(m), eloProbs(engine, home, away, opts), engine.weights);
   return { p, rates: r, grid: rescale(m, p) };
 }

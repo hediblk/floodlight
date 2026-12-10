@@ -27,3 +27,14 @@ GOAL_CALIBRATION = {market: (float(values["intercept"]), float(values["slope"]))
 if (set(GOAL_CALIBRATION) - {"over_2_5", "btts"}
         or any(not np.isfinite(a) or not np.isfinite(b) or b <= 0 for a, b in GOAL_CALIBRATION.values())):
     raise ValueError("Invalid goal-market calibration.")
+
+# Goal-model shape: openness shrink and binomial goal counts; see docs/goal-shape.md. Absent, the grid is Poisson.
+_shape_path = Path(__file__).with_name("goal_shape.json")
+GOAL_SHAPE_ARTIFACT = json.loads(_shape_path.read_text()) if _shape_path.exists() else {}
+GOAL_SHAPE = {"shrink": float(GOAL_SHAPE_ARTIFACT.get("shrink", 1.0)), "trials": GOAL_SHAPE_ARTIFACT.get("trials")}
+if not 0 < GOAL_SHAPE["shrink"] <= 1 or (GOAL_SHAPE["trials"] is not None and (
+        not isinstance(GOAL_SHAPE["trials"], int) or GOAL_SHAPE["trials"] <= 10)):
+    raise ValueError("Invalid goal-shape artifact.")
+# The goal-market map belongs to the grid it was fitted on.
+if GOAL_CALIBRATION_ARTIFACT and GOAL_CALIBRATION_ARTIFACT.get("dataset", {}).get("goal_shape_version") != GOAL_SHAPE_ARTIFACT.get("version"):
+    raise ValueError("The goal-market map was fitted on another goal shape; refit it with football-calibrate-goals.")
