@@ -50,6 +50,8 @@ Pick any two clubs, set the venue (either home, or neutral) and get the model's 
 
 Floodlight is live at [floodlightstats.com](https://floodlightstats.com/) on Cloudflare ([Task 1](docs/platform-plan-2026-12-10.md#task-1-domain-and-hosting)). The remaining [platform plan](docs/platform-plan-2026-12-10.md) moves refresh data to D1, starts refreshes from Cloudflare cron, and moves Ask to a Worker with Clerk sign-in. Tennis follows those changes.
 
+The [tennis plan (10 December 2026)](docs/tennis-plan-2026-12-10.md) recommends a public launch with the Australian Open draw on 14 January 2027, after a hidden rehearsal from the first tour week. It covers ATP and WTA singles at tour level, WTA 125 and qualifying, with surface-blended Elo and exact draw odds. ESPN supplies results, schedules and draws, and The Odds API supplies live prices. Sackmann's ATP and WTA repositories have been removed from GitHub, and tennis-data.co.uk is limited to private use, so both stay offline. Measured against Pinnacle, the first model trails the market by about 0.03–0.04 log loss. The plan splits the work into nine tasks and lists eight decisions for the user.
+
 ## Parked
 
 - **Repository rename:** deferred. GitHub redirects remotes but not the Pages address; preserve existing links or set up a custom domain before renaming.
