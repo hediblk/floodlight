@@ -76,7 +76,7 @@ Decided after a review on 10 December 2026, and recorded in [ADR 0007](adr/0007-
 
 ### Scheduling
 
-The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:00 UTC with a fine-grained token, stored as a Worker secret. The GitHub `schedule` stays at 01:17 UTC as a free fallback, and a duplicate run is harmless. Measure the delay between trigger and start for two weeks after the switch, and record it here. Give each sport its own workflow and concurrency group, so tennis never waits behind football.
+The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:00 UTC with a fine-grained token, stored as a Worker secret. The GitHub `schedule` stays at 01:17 UTC as a free fallback (paused from 11 December 2026 to try the Worker alone), and a duplicate run is harmless. Measure the delay between trigger and start for two weeks after the switch, and record it here. Give each sport its own workflow and concurrency group, so tennis never waits behind football.
 
 ### Measured at the switch
 
