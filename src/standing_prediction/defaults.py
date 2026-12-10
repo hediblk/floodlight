@@ -50,8 +50,8 @@ GOAL_CALIBRATION_ARTIFACT, GOAL_CALIBRATION = _goal_map("goal_market_calibration
 POISSON_GOAL_CALIBRATION_ARTIFACT, POISSON_GOAL_CALIBRATION = _goal_map("goal_market_calibration_poisson.json", None)
 
 
+# The goal-market map artifact and coefficients fitted on a grid with this shape.
 def goal_map(shape):
-    """The goal-market map artifact and coefficients fitted on a grid with this shape."""
     shape = {"shrink": float(shape["shrink"]), "trials": shape["trials"]}
     if shape == GOAL_SHAPE:
         return GOAL_CALIBRATION_ARTIFACT, GOAL_CALIBRATION
