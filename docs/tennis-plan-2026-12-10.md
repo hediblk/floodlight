@@ -4,19 +4,28 @@ This plan adds ATP and WTA singles forecasts to Floodlight: match chances, tourn
 
 Nothing here changes football forecasts, `calibrated_weights.json` or the football data contract. Every source and number below was checked on 10 December 2026. The measurement scripts were throwaway; Task 2 reproduces the numbers in the repository.
 
+**Decisions, 10 December.** The user settled the open questions the same day:
+
+- Floodlight stays non-commercial, so every source at hand may be used, including Sackmann's data through the mirror (U2).
+- tennis-data.co.uk is treated as authorised for use and publication (U3).
+- No bookmaker odds feed for now: no tennis polling of The Odds API (U5). Market comparisons use tennis-data.co.uk's prices.
+- The other recommendations stand: launch with the Australian Open draw, Challengers out of live coverage, a Football · Tennis switch, WTA 125 and qualifying on the site, and ESPN's bracket page for draws.
+
+The sections below include these decisions.
+
 ## Verdict
 
 **Feasible for the Australian Open, with a free stack, but the first model will be clearly worse than the market.**
 
-1. **Jeff Sackmann's `tennis_atp` and `tennis_wta` repositories are gone.** Both return 404 on GitHub, its API and the raw file URLs. Wayback captures show them live on 14 March 2026 and gone by 22 June 2026, and no reason has been published. Only `tennis_MatchChartingProject` remains. A third-party mirror ([Aneeshers/tennis-sackmann-archive](https://github.com/Aneeshers/tennis-sackmann-archive)) stops at 25 May 2026 and carries the same non-commercial licence. Sackmann's data can't be the base of a live product any more.
+1. **Jeff Sackmann's `tennis_atp` and `tennis_wta` repositories are gone.** Both return 404 on GitHub, its API and the raw file URLs. Wayback captures show them live on 14 March 2026 and gone by 22 June 2026, and no reason has been published. Only `tennis_MatchChartingProject` remains. A third-party mirror ([Aneeshers/tennis-sackmann-archive](https://github.com/Aneeshers/tennis-sackmann-archive)) stops at 25 May 2026 and carries the same non-commercial licence. It still gives Challenger and pre-2023 qualifying history for the ratings, but it can't feed live updates.
 2. **ESPN is enough to launch on.** Its unofficial JSON has ATP tour-level singles back to at least 2010 and WTA back to at least 2012, WTA 125 events, qualifying from 2023, scheduled UTC times, courts, set and tiebreak scores, and separate retired and walkover statuses. It has no Challengers, no surface, no serve statistics and no bracket positions. ESPN's web bracket page does carry draw positions (checked on the 2026 Australian Open: 32 of 32 second-round pairs reproduced).
 3. **Surface-blended Elo is the right first model, and the gap to the market is large.** On 51,000 tour-level matches from 2015 to 2025, a 50/50 blend of overall and surface Elo has a log loss of 0.618 (ATP) and 0.624 (WTA), against Pinnacle's 0.579 and 0.590. After a walk-forward calibration, the gap is about 0.037 (ATP) and 0.031 (WTA). Football's gap is 0.013. Elo adds nothing once Pinnacle's price is known.
-4. **Lower-level results matter more than model shape.** In a ten-season ATP replay, adding qualifying matches cut tour-level log loss by 0.006, and adding Challengers cut a further 0.009. Most of Elo's overconfidence came from players with few tour matches. No free, legally usable Challenger source exists today; paid ones start at $40 a month.
-5. **Evaluation odds exist, with conditions.** tennis-data.co.uk has closing-time prices for nearly every tour-level match since 2001 (ATP) and 2007 (WTA), but its terms limit use to private individuals. Pinnacle's prices are missing there since February 2026; the market average is a near-identical yardstick (0.001 log loss behind Pinnacle over 2015–2025). The Odds API, which the project already uses, covers 53 tennis tournaments (Slams, 1000s, 500s, Finals, some WTA 250s) and allows commercial display.
+4. **Lower-level results matter more than model shape.** In a ten-season ATP replay, adding qualifying matches cut tour-level log loss by 0.006, and adding Challengers cut a further 0.009. Most of Elo's overconfidence came from players with few tour matches. The mirror's Challengers end in May 2026, and no free live Challenger source exists; paid ones start at $40 a month.
+5. **The market yardstick is tennis-data.co.uk.** It has closing-time prices for nearly every tour-level match since 2001 (ATP) and 2007 (WTA), updated through the season (last on 22 November 2026). Pinnacle's prices are missing there since February 2026; the market average is a near-identical yardstick (0.001 log loss behind Pinnacle over 2015–2025). With no odds feed, the site's market comparison lags results by the file's update interval.
 
-**Recommendation.** Launch publicly with the Australian Open draw on **Thursday 14 January 2027**, ATP and WTA singles, main draws and qualifying, tour level plus WTA 125. Rehearse behind a deployment switch from the first tour week (4 January). Use ESPN for results, schedules and draws, The Odds API for live prices, and tennis-data.co.uk offline only for evaluation. Leave Challengers, doubles and team events out at launch.
+**Recommendation.** Launch publicly with the Australian Open draw on **Thursday 14 January 2027**, ATP and WTA singles, main draws and qualifying, tour level plus WTA 125. Rehearse behind a deployment switch from the first tour week (4 January). Use ESPN for live results, schedules and draws. Build rating history from ESPN, tennis-data.co.uk and the Sackmann mirror (Challengers and qualifying to May 2026). Use tennis-data.co.uk's prices for evaluation and the published market comparison. Leave live Challengers, doubles and team events out at launch.
 
-**What blocks monetisation.** Anything built on Sackmann's data (CC BY-NC-SA) or on tennis-data.co.uk (private use only). ESPN publishes no terms for its API; Floodlight already relies on it for football, and that risk is the same here. The official ATP and WTA sites forbid automated retrieval. The plan keeps the first two out of the published product.
+**Licences.** Floodlight is non-commercial, so CC BY-NC-SA and tennis-data.co.uk's private-use terms don't block it. Their conditions still apply: credit Sackmann and tennis-data.co.uk in the footer and on the Model page, and publish ratings derived from Sackmann's data under CC BY-NC-SA. ESPN publishes no terms for its API; Floodlight already relies on it for football. The official ATP and WTA sites forbid automated retrieval, so they stay unused. Going commercial later would mean rebuilding history without the mirror and renegotiating with tennis-data.co.uk.
 
 ## Sources
 
@@ -26,17 +35,17 @@ Nothing here changes football forecasts, `calibrated_weights.json` or the footba
 | ESPN core API (`sports.core.api.espn.com/v2/sports/tennis/leagues/{atp,wta}/...`) | Event and competition records, athletes | Same | Same | Free | As above | Player birth date, hand, height |
 | ESPN web bracket page (`espn.com/tennis/<event>/bracket/...`) | Draw positions (`bracketLocation`, `roundId`), seeds, scores | Checked on 2026 | Verify in the first tour week that it appears with the draw | Free | HTML page with embedded JSON; no published terms | **Draw positions**, one fetch per tournament per refresh |
 | Sackmann `tennis_atp`, `tennis_wta` | Tour, qualifying, Challengers, Futures, serve stats, rankings | Was 1968 onward | Gone since mid-2026 | Free | CC BY-NC-SA 4.0 | No |
-| Mirror `Aneeshers/tennis-sackmann-archive` | As above, to 25 May 2026 | Frozen | None | Free | CC BY-NC-SA 4.0 | Offline research only |
+| Mirror `Aneeshers/tennis-sackmann-archive` | As above, to 25 May 2026 | Frozen | None | Free | CC BY-NC-SA 4.0 | **History**: Challengers and pre-2023 qualifying for the ratings, with attribution |
 | Match Charting Project | 8,014 men's and 4,425 women's charted matches, shot by shot | Updated 9 December 2026 | Crowdsourced | Free | CC BY-NC-SA 4.0 | No |
-| [tennis-data.co.uk](https://www.tennis-data.co.uk/alldata.php) | Tour-level results with Bet365, Pinnacle (to January 2026), market average and maximum, Betfair exchange (from 2025); surface, series, best-of, retirements | ATP 2000 (odds from 2001), WTA 2007 | Updated to 22 November 2026; "most recent [odds] before play starts" | Free | "Intended for private individuals only, NOT commercial or data training products using automated bots/scrapers/AI"; the owner keeps copyright; download links carry a token path | **Offline evaluation only** until the owner gives publication permission |
-| [The Odds API](https://the-odds-api.com/) | 26 ATP and 27 WTA keys: Slams, 1000s, 500s, Finals, some WTA 250s; no ATP 250s, no Challengers, no outrights; `eu` includes Pinnacle | Paid plans only for history (from 2020) | Live, with observation time | 1 credit per tournament per poll; 500 free a month (117 used by 10 December); $30 a month for 20,000 | Display, storage and commercial use allowed; no reselling as a raw feed | **Live price archive** for the market comparison |
+| [tennis-data.co.uk](https://www.tennis-data.co.uk/alldata.php) | Tour-level results with Bet365, Pinnacle (to January 2026), market average and maximum, Betfair exchange (from 2025); surface, series, best-of, retirements | ATP 2000 (odds from 2001), WTA 2007 | Updated to 22 November 2026; "most recent [odds] before play starts" | Free | "Intended for private individuals only, NOT commercial or data training products using automated bots/scrapers/AI"; the owner keeps copyright; download links carry a token path; treated as authorised (U3) | **History and market yardstick**: results, surfaces and closing prices for evaluation and the published market comparison |
+| [The Odds API](https://the-odds-api.com/) | 26 ATP and 27 WTA keys: Slams, 1000s, 500s, Finals, some WTA 250s; no ATP 250s, no Challengers, no outrights; `eu` includes Pinnacle | Paid plans only for history (from 2020) | Live, with observation time | 1 credit per tournament per poll; 500 free a month (117 used by 10 December); $30 a month for 20,000 | Display, storage and commercial use allowed; no reselling as a raw feed | Not for now (U5); the option if timestamped live prices are wanted later |
 | ATP and WTA official sites | Everything, including Challengers | Full | Live | Free to view | ATP bans "systematic retrieval of data ... including ... scores, statistics" and gambling uses; WTA bans automated access and harvesting | No |
 | api-tennis.com | ATP, WTA, Challenger, ITF, qualifying draws, live odds | Not stated | Live | $40 a month after a 14-day trial | Licence for public display not stated | Candidate for Challengers (decision U4) |
 | Goalserve | ATP, WTA, Challenger, ITF | Not confirmed | Live | $150 a month or $1,200 a year | Not stated | No |
 | Sportradar, Enetpulse | Everything | Full | Live | Enterprise quotes | B2B contracts | No |
 | Sofascore, Flashscore, OddsPortal | Everything | Full | Live | Free to view | Scraping forbidden or restricted | No |
 
-**What non-commercial means here.** CC BY-NC-SA allows use "not primarily intended for or directed towards commercial advantage or monetary compensation". A free site with no ads, no paid tier, no affiliate betting links and no data sales is non-commercial. Ads, subscriptions, a paid Ask, sponsorship or affiliate links would make it commercial. ShareAlike also binds adaptations: ratings computed from the data and published would arguably be adapted material, so they would have to carry the same licence. With the repositories gone and the mirror frozen, the question matters only for offline research, which is what this plan limits it to.
+**What non-commercial means here.** CC BY-NC-SA allows use "not primarily intended for or directed towards commercial advantage or monetary compensation". A free site with no ads, no paid tier, no affiliate betting links and no data sales is non-commercial. Ads, subscriptions, a paid Ask, sponsorship or affiliate links would make it commercial. ShareAlike also binds adaptations: ratings computed from the data and published would arguably be adapted material, so they would have to carry the same licence. Floodlight is non-commercial (U2), so the mirror can feed the published ratings, with credit and the same licence on what derives from it.
 
 **Calendar.** United Cup runs 1–10 January (ESPN doesn't cover it). Brisbane, Hong Kong and Auckland start the week of 4 January, Adelaide and Hobart the week of 11 January. Australian Open qualifying starts 10 or 11 January (sources differ), the draw ceremony is Thursday 14 January, the main draw starts Sunday 17 January, and the finals are 30 and 31 January.
 
@@ -89,7 +98,7 @@ With Challengers, Elo is almost calibrated as it stands. ESPN gives qualifying f
 4. **Unknown slots.** An open qualifier or lucky-loser slot takes the chance-weighted mix of the players still alive in its qualifying section. Once filled, it takes that player. A bye is a walkover. A withdrawal after the draw takes the replacement from the feed.
 5. **Round robin.** The ATP and WTA Finals' groups are 4-player round robins with tie-breaks on sets and games. They need a small simulation (fixed seed) rather than the bracket recursion. This can follow launch, since the Finals are in November.
 
-**Not in the first model:** weighted Elo, point models (no serve statistics), Glicko, form or fatigue terms, and market blending. Weighted Elo is the cheapest follow-up because ESPN has every set score.
+**Not in the first model:** weighted Elo, point models (serve statistics stop with the mirror in May 2026), Glicko, form or fatigue terms, and market blending. Weighted Elo is the cheapest follow-up because ESPN has every set score.
 
 ## Evaluation
 
@@ -100,10 +109,10 @@ The protocol follows AGENTS.md: walk-forward, no leakage, log loss first, market
 - **Seasons.** Tune K, the starting rating, the blend and the temperature on 2012–2019. Test on 2020–2025. Keep 2026 sealed until the model is frozen, then report it once. 2020 has about half a season.
 - **Metrics.** Match log loss first, then Brier and a ten-bin calibration table, then accuracy. Split by tour, surface, level, round, best of 3 or 5, and established players (20 or more prior matches each) against newcomers. Completed matches are the headline; retirements are reported separately; walkovers are excluded.
 - **Baselines.** A coin flip (0.6931), a logistic on log ranking difference fitted on the tuning years, overall Elo, surface Elo, and the de-margined market: Pinnacle where present, the market average otherwise. Standard errors come from paired differences, clustered by tournament week.
-- **Prices.** tennis-data.co.uk odds are the latest before play, so they serve as closing prices, but they carry no timestamp. They are a yardstick only and never an input. Live comparisons use The Odds API archive, with each quote observed before both the forecast origin and the scheduled start.
+- **Prices.** tennis-data.co.uk odds are the latest before play, so they serve as closing prices, but they carry no timestamp. They are a yardstick only and never an input. With no odds feed (U5), live forecasts are scored against them once tennis-data.co.uk publishes the week's file; no published forecast is ever revised after its prices appear.
 - **Tournaments.** For each draw from 2023 to 2026, forecast at the draw (before round 1) and at the start of each day. Score the winner's log loss over the whole field, and Brier summed over reach-round events, against a seed-only baseline and overall Elo. Show calibration of title chances in bins. There is no market yardstick for winners, because neither The Odds API nor tennis-data.co.uk has outrights; say so, as the football roadmap does for titles.
 - **Joins.** tennis-data.co.uk names ("Djokovic N.") are joined to ESPN players ("Novak Djokovic") by surname, first initial, tournament and date window. Report unmatched rows and never drop them silently.
-- **Live receipts.** The last forecast published before ESPN first shows a match in progress is frozen as its receipt and never edited. The tennis scorecard reports published receipts and replays separately, as football does, and adds a market comparison once 300 matches have eligible archived quotes.
+- **Live receipts.** The last forecast published before ESPN first shows a match in progress is frozen as its receipt and never edited. The tennis scorecard reports published receipts and replays separately, as football does, and adds a market comparison from tennis-data.co.uk once 300 published matches have its prices.
 
 ## Scope and launch
 
@@ -140,7 +149,7 @@ Each family gets a schema mapping, validator checks and a row in the [site data 
 
 ### State and tables
 
-Raw ESPN payloads are cached under `.cache/` and never committed. Normalised state (matches by tour and year, the tournament metadata, players, receipts and the odds archive) goes in the store that platform Task 2 lands, as files pulled before a run and pushed after it. The queryable `tennis_` tables in D1, added by migration:
+Raw ESPN payloads are cached under `.cache/` and never committed. Normalised state (matches by tour and year, the tournament metadata, players, receipts and tennis-data.co.uk's season files) goes in the store that platform Task 2 lands, as files pulled before a run and pushed after it. The queryable `tennis_` tables in D1, added by migration:
 
 ```sql
 CREATE TABLE tennis_players (
@@ -180,7 +189,7 @@ CREATE TABLE tennis_runs (
 
   For Melbourne (UTC+11), that is 21:00 to 13:00 UTC, about 17 runs a day for two weeks.
 - **Actions minutes** are free for a public repository; 17 five-minute runs a day is about 85 minutes.
-- **Prices.** During Slam and 1000 weeks, The Odds API is polled twice a day per active key (one credit each). The Australian Open needs about 60 credits, a full season about 800. That plus football's ~350 a month exceeds the free 500 in big months (decision U5).
+- **Prices.** No live odds polling (U5). A daily step downloads tennis-data.co.uk's current season files and stores a new version only when they change. If live prices come back later, The Odds API costs one credit per tournament per poll, about 800 credits a season at two polls a day.
 
 ### Site
 
@@ -200,7 +209,7 @@ DESIGN.md's scoreboard rules apply unchanged: amber as the single lit accent, re
 Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), ADRs 0001, 0002 and 0006, the [platform plan](platform-plan-2026-12-10.md) and the feature plan's [rules for every task](feature-plan-2026-10-14.md#rules-for-every-task). In addition:
 
 - **New package.** Tennis code lives in `packages/tennis/` with its own README and CLI (`tennis-forecast`). It shares nothing with `standing_prediction` beyond small utilities, and never changes football outputs.
-- **Product sources.** ESPN and The Odds API only. tennis-data.co.uk and the Sackmann mirror stay in offline evaluation and research. Nothing derived from them row by row is published until decisions U2 and U3 say otherwise.
+- **Sources and credit.** ESPN for live data; ESPN, tennis-data.co.uk and the Sackmann mirror for history; tennis-data.co.uk for prices. Credit tennis-data.co.uk and Jeff Sackmann (CC BY-NC-SA 4.0) in the footer and on the Model page. Ratings that use the mirror's data are published under CC BY-NC-SA.
 - **No leakage.** The origin, result-availability and quote rules in [Evaluation](#evaluation) apply to replays and live runs alike.
 - **Request volume.** At most one request per second to ESPN. Fetch a finished match's detail once. Cache raw payloads under `.cache/`.
 - **Calibration.** `tennis_calibration.json` changes only in an explicit calibration task with its evaluation report.
@@ -216,7 +225,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 | 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | Pending |
 | 6. Refresh workflow and cron cadence | C | platform Task 2, 4 | M | Claude | 2 Jan | Pending |
 | 7. Player pages | C | 4, 5 | M | Codex | 12 Jan | Pending |
-| 8. Tennis odds archive and market scorecard | C | 6, U5 | S | Claude | archive from 4 Jan | Pending |
+| 8. Market scorecard from tennis-data.co.uk | C | 4, 6 | S | Claude | 20 Jan | Pending |
 | 9. Model page, ADR and docs | C | 2, 3 | S | Claude | 12 Jan | Pending |
 
 **Critical path:** 1 → 2 → 3 → 4 → 6 → rehearsal from 4 January → launch on 14 January. Task 5 runs beside 2–4 against a fixture in this plan's shape. Platform Task 2 must merge by 28 December. If it slips, tennis temporarily commits its state to git as football does today, and only the cron Worker piece is pulled forward, since GitHub's `schedule` runs 6–10 hours late and can't drive hourly refreshes. Splitting Task 2 so the cron Worker lands first removes that risk.
@@ -227,10 +236,10 @@ Tasks 7, 8 and 9 can land in the launch week or just after without moving the la
 
 ### 1. ESPN ingestion, history and tournament metadata
 
-`packages/tennis/` with an ESPN client (scoreboards by date and season, core athlete records, the web bracket page), normalised to one match table per tour and season. Backfill ATP 2010–2026 and WTA 2012–2026.
+`packages/tennis/` with an ESPN client (scoreboards by date and season, core athlete records, the web bracket page), normalised to one match table per tour and season. Backfill ATP 2010–2026 and WTA 2012–2026 from ESPN, and add the mirror's Challenger and qualifying matches to May 2026 and tennis-data.co.uk's tour-level results before ESPN's coverage starts (ATP 2000–2009, WTA 2007–2011).
 
-- **Tournament metadata.** `packages/tennis/tournaments.csv`, keyed by ESPN tournament id (stable across seasons, e.g. 154 for the Australian Open): level, surface, best of, draw size and time zone. Hand-maintained from public facts, about 200 rows. Cross-check surfaces offline against tennis-data.co.uk and list mismatches.
-- **Identity.** ESPN athlete ids; birth date, hand and height from the core API, fetched once per player.
+- **Tournament metadata.** `packages/tennis/tournaments.csv`, keyed by ESPN tournament id (stable across seasons, e.g. 154 for the Australian Open): level, surface, best of, draw size and time zone. About 200 rows, with surfaces filled from tennis-data.co.uk where it covers the event and by hand otherwise; list mismatches.
+- **Identity.** ESPN athlete ids; birth date, hand and height from the core API, fetched once per player. Map Sackmann player ids and tennis-data.co.uk names ("Djokovic N.") to ESPN ids by name, date window and tournament, with a committed override file. A match present in two sources is kept once; report every unmatched row and duplicate.
 - **Statuses.** Final, retired, walkover and defaulted are distinct; suspended matches are not results.
 - **Brackets.** Parse `bracketLocation` and `roundId` from the bracket page. Check that round-one pairs reproduce round two for every 2025–2026 draw and report any that don't.
 - **Coverage report.** `docs/tennis-coverage.md`: matches per tour, season and level against tennis-data.co.uk's counts, qualifying coverage by year, and unmatched events.
@@ -241,7 +250,8 @@ The rating engine and the calibration artifact.
 
 - Ratings as in [First model](#first-model). Test the starting rating for qualifiers, retirement handling and the K constant on 2012–2019. Report each choice's held-out effect on 2020–2025.
 - Fit the temperature and best-of-5 slope on 2012–2019, save `tennis_calibration.json` with a version id, and add frozen numerical baselines in the style of [numerical protection](numerical-protection.md).
-- Score against tennis-data.co.uk prices offline, with the join report. Then score 2026 once.
+- Score against tennis-data.co.uk prices, with the join report. Then score 2026 once.
+- Compare ratings trained with and without the mirror's Challengers. Its Challengers stop in May 2026, so also report the effect on 2026 matches of players who rely on them.
 - Report: `docs/tennis-model-evaluation.md`, with this plan's tables reproduced from ESPN data and the difference from the tennis-data.co.uk replay explained.
 
 ### 3. Draw engine and tournament forecasts
@@ -264,23 +274,25 @@ The sport switch, the tournament page (hero, title-odds board, bracket by sectio
 
 `#tennis/players` (ranking by rating per tour, with surface toggles) and `#tennis/players/<id>` as in [Site](#site). Weekly rating history from `players-<tour>.json`.
 
-### 8. Tennis odds archive and market scorecard
+### 8. Market scorecard from tennis-data.co.uk
 
-Extend `scripts/archive_odds.py` (or a tennis sibling) to poll active tennis keys, `h2h`, region `eu`, keeping raw prices, bookmaker and observation time. Match quotes to ESPN matches by player names and start time; list unmatched quotes. `tennis-scorecard.json` adds the market comparison once 300 completed matches have eligible quotes.
+A refresh step fetches tennis-data.co.uk's current ATP and WTA season files and stores each version unchanged. Join their rows to ESPN matches with Task 1's join and list unmatched rows. `tennis-scorecard.json` adds Floodlight against the de-margined market average (Pinnacle where present), on published receipts and on replays separately, once 300 published matches have prices. Prices fill `tennis_odds` with `observed_at` set to the file's download time; tennis-data.co.uk gives no quote time, so the rows are labelled closing prices and are never used as inputs.
 
 ### 9. Model page, ADR and docs
 
 A Tennis section on the Model page: how ratings, surfaces, best of five and draws work, and the measured gap to the market, stated plainly. An ADR records the sources, the licence boundary and the deployment switch. Update `README.md`, `CONTEXT.md` (player rating, draw, reach chance, receipt), the data README and this plan's statuses.
 
-## Decisions for the user
+## Decisions
 
-| | Decision | Options | Recommendation |
+All eight were settled on 10 December 2026.
+
+| | Decision | Options | Outcome |
 | --- | --- | --- | --- |
-| U1 | Launch date | First tour week (4 January); Australian Open draw (14 January) | Australian Open draw, with a hidden rehearsal from 4 January |
-| U2 | Commercial posture | Stay non-commercial; keep the option to monetise | Keep the option open: publish only from ESPN and The Odds API, keep Sackmann and tennis-data.co.uk offline, and budget for a licensed feed before any revenue |
-| U3 | tennis-data.co.uk | Use offline only; ask the owner for publication permission, as was done for football-data.co.uk | Ask now. Until then, the site's market comparison uses only the Odds API archive. |
-| U4 | Challengers | Leave out; trial api-tennis.com ($40 a month) after the Australian Open | Leave out at launch. Run the 14-day trial in February, measure the log-loss gain on our own replay (0.009 to 0.015 expected) and get its display licence in writing before paying. |
-| U5 | Odds API credits | Stay on the free 500 and poll tennis once a day; $30 a month for 20,000 | $30 a month from January. Football already uses about 350 credits a month. |
-| U6 | Navigation | Football · Tennis switch beside the logo; one Tennis tab among the football tabs | The switch. Tennis has its own tabs, and the football tabs don't mean anything for tennis. |
-| U7 | WTA 125 and qualifying on the site | Ratings only; ratings and pages | Ratings and pages. ESPN gives them free, and qualifying matches are what the first days of a Slam are made of. |
-| U8 | ESPN's bracket page | Use it; do without draws until a paid source | Use it: one fetch per active tournament per refresh, cached. If it changes shape, tournament odds hide and match forecasts carry on. |
+| U1 | Launch date | First tour week (4 January); Australian Open draw (14 January) | **Accepted:** Australian Open draw, with a hidden rehearsal from 4 January |
+| U2 | Commercial posture | Stay non-commercial; keep the option to monetise | **Decided:** non-commercial. Every source at hand may be used, with credit and CC BY-NC-SA on Sackmann-derived ratings. |
+| U3 | tennis-data.co.uk | Use offline only; ask the owner for publication permission, as was done for football-data.co.uk | **Decided:** treated as authorised for use and publication |
+| U4 | Challengers | Leave out; trial api-tennis.com ($40 a month) after the Australian Open | **Accepted:** no live Challengers at launch; the mirror's history to May 2026 goes into the ratings. Run the 14-day trial in February, measure the log-loss gain on our own replay (0.009 to 0.015 expected) and get its display licence in writing before paying. |
+| U5 | Odds API credits | Stay on the free 500 and poll tennis once a day; $30 a month for 20,000 | **Decided:** no odds feed for now. The market comparison uses tennis-data.co.uk. |
+| U6 | Navigation | Football · Tennis switch beside the logo; one Tennis tab among the football tabs | **Accepted:** the switch. Tennis has its own tabs, and the football tabs don't mean anything for tennis. |
+| U7 | WTA 125 and qualifying on the site | Ratings only; ratings and pages | **Accepted:** ratings and pages. ESPN gives them free, and qualifying matches are what the first days of a Slam are made of. |
+| U8 | ESPN's bracket page | Use it; do without draws until a paid source | **Accepted:** use it, one fetch per active tournament per refresh, cached. If it changes shape, tournament odds hide and match forecasts carry on. |
