@@ -41,7 +41,7 @@ Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `
 | `ASK_MODEL` | Model override. Defaults to `gpt-6-luna`. |
 | `SUPABASE_URL` | Project URL, for its signing keys (`/auth/v1/.well-known/jwks.json`) |
 | `DATABASE_URL` | Supabase Postgres connection string (the pooler), for a database role used only by this service |
-| `ASK_DATA_URL` | Published data root: `https://hediblk.github.io/floodlight/data` when hosted, or a local path such as `../../site/data` |
+| `ASK_DATA_URL` | Published data root: `https://floodlightstats.com/data` when hosted, or a local path such as `../../site/data` |
 | `ASK_ALLOWED_ORIGINS` | Comma-separated CORS origins |
 | `ASK_DEV_TOKEN` | Local development only: a bearer token accepted instead of a Supabase token, with a fixed development user id. The service refuses to start with it set when `RENDER` is set. |
 | `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Default 5 and 40 |

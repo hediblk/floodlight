@@ -4,9 +4,9 @@ This plan moves Floodlight off GitHub Pages, Render and Supabase and onto Cloudf
 
 Nothing here changes forecasts, `calibrated_weights.json` or the published data contract. The same JSON files reach the same site. What changes is where they are stored between runs, who triggers the run and who serves the result.
 
-## Where things stand
+## Before the migration
 
-| Part | Today | Problem |
+| Part | Starting point | Problem |
 | --- | --- | --- |
 | Site hosting | GitHub Pages at `hediblk.github.io/floodlight` | No custom domain, no header control |
 | Refresh trigger | GitHub `schedule` at 01:17 UTC | Over the 30 runs from 10 November to 10 December, one started within the hour (41 minutes late). Most started 6 to 10 hours late, the worst about 21 hours late, and 3 December never ran. |
@@ -22,7 +22,7 @@ The refresh job itself is fine: about 10 minutes a run, and 29 of the last 30 ru
 | Part | Target |
 | --- | --- |
 | Domain | `floodlightstats.com`, at Cloudflare Registrar ($10.46 a year). Neutral about the sport, because of tennis. |
-| Site | An assets-only Cloudflare Worker, deployed from GitHub Actions after the existing checks (ADR 0006, in PR #117) |
+| Site | An assets-only Cloudflare Worker, deployed from GitHub Actions after validation and browser checks ([ADR 0006](adr/0006-cloudflare-hosting.md)) |
 | Data between runs | Cloudflare D1 (managed SQLite) |
 | Refresh trigger | A Cloudflare Worker cron trigger that calls GitHub's `workflow_dispatch` API. The job still runs on GitHub Actions, which is free for a public repository. |
 | Ask | A Worker on the same domain at `/api/ask`, with chats in D1 |
@@ -35,33 +35,23 @@ Vendors after the move: Cloudflare, GitHub, Clerk, OpenAI and PostHog. Render an
 
 ## Order and blockers
 
-1. **Task 1, domain and hosting**, is built: draft [PR #117](https://github.com/hediblk/floodlight/pull/117).
+1. **Task 1, domain and hosting** is live on Cloudflare ([PR #117](https://github.com/hediblk/floodlight/pull/117)).
 2. **Task 2, data state and scheduling**, and **Task 3, Ask on Cloudflare**, can run in parallel once the Cloudflare account exists. They share one D1 database.
 3. **Task 4, tennis**, builds on both. Its data-source research can start now.
 
 | Blocker | Blocks | Who |
 | --- | --- | --- |
-| Choose or create the Cloudflare account that owns everything | All tasks | User |
-| Buy `floodlightstats.com` | Merging PR #117, and Task 3's same-origin cutover | User |
-| Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` | Any deploy | User |
 | Turn on Workers Paid | Task 3 in production, and tennis's file count | User |
 | A fine-grained GitHub token that can trigger Actions on this repository | Task 2's cron trigger | User |
 | A Clerk application | Task 3 | User |
 
-Task 2's D1 work and the cron trigger need the account but not the domain, so the domain purchase only holds up PR #117 and the end of Task 3.
-
 ## Task 1: domain and hosting
 
-**Status:** built in draft PR #117, waiting for the domain.
+**Status:** The domain is registered and the site is live on Cloudflare. The first deployment used a validated, stamped build. The GitHub repository has both Cloudflare deployment secrets.
 
 The PR replaces the GitHub Pages deploy with `wrangler deploy` after validation, asset stamping and the browser check. It adds a one-off workflow that redirects old Pages links, including hash routes, to the new domain. It adds PostHog web analytics on the live domain only, with no cookies, and moves the share cards, Ask's default origin and the docs to the new domain. ADR 0006 records the decision and the deploy triggers. Pushes to `main` deploy only when they touch `site/**`, `wrangler.jsonc` or the site workflow, so posting workflows and other merges never redeploy the site.
 
-**Cutover:**
-
-1. Register the domain in the chosen Cloudflare account.
-2. Add the two GitHub secrets, then merge. The push run deploys and attaches the domain.
-3. Check the live site. Add `https://floodlightstats.com` to Render's `ASK_ALLOWED_ORIGINS`, keeping the old origin, and set `ASK_DATA_URL=https://floodlightstats.com/data`.
-4. Run **Redirect old Pages URL** once from the Actions tab.
+The [cutover procedure](adr/0006-cloudflare-hosting.md#cutover) covers the first GitHub Actions deploy, Ask's hosted settings and the legacy Pages redirect.
 
 **Out of scope:** custom PostHog events, `identify` for Ask users, linking site sessions to LLM traces, and refresh-pipeline events. These come in a later telemetry task.
 

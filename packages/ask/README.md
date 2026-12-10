@@ -25,7 +25,7 @@ Set `OPENAI_API_KEY` and a random `ASK_DEV_TOKEN` in the environment before star
 | `SUPABASE_URL` | Supabase project URL and issuer base. Uses asymmetric JWT signing keys. |
 | `DATABASE_URL` | Direct Postgres connection string through the Supabase session pooler, with TLS, for `ask_service` |
 | `ASK_DATA_URL` | Published HTTPS JSON root or a local data path. Local default is the checkout's `site/data`. |
-| `ASK_ALLOWED_ORIGINS` | Comma-separated browser origins. Defaults to `https://hediblk.github.io`, plus `http://localhost:8000` and `http://localhost:8765` in development. |
+| `ASK_ALLOWED_ORIGINS` | Comma-separated browser origins. Defaults to `https://floodlightstats.com`, plus `http://localhost:8000` and `http://localhost:8765` in development. |
 | `ASK_DEV_TOKEN` | Local bearer token for the fixed development user. Render startup rejects this variable when it has a value. |
 | `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Defaults of 5 per conversation and 40 per account in a UTC day. |
 | `POSTHOG_API_KEY` | Optional PostHog project API key (`phc_…`). When set, each answered or failed turn is sent to PostHog LLM analytics. Unset, tracing stays off. |
@@ -44,6 +44,6 @@ Unless privacy mode is on, traces include users' questions and answers. PostHog'
 2. As the project Postgres administrator, apply [schema.sql](sql/schema.sql) and set the dedicated `ask_service` password using `psql`'s interactive `\password ask_service` command. Use that role's Supavisor **session** pooler URL in `DATABASE_URL` with `sslmode=require`. Keep `ask` out of the Data API's exposed schemas. The database owner role is used by the backend. The browser uses the publishable key.
 3. Create the dedicated OpenAI project. Set a $10 monthly project spend limit with hard enforcement enabled, and turn prepaid auto-recharge off if using prepaid billing. OpenAI's tracked spending can overshoot during its enforcement delay. [OpenAI spend settings](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
 4. Create a free native Python Render Web Service. Set the root directory to `packages/ask`, `PYTHON_VERSION` to `3.12.13`, build command to `pip install .`, start command to `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT` and health-check path to `/health`. If enabling autodeploy, include `src/standing_prediction/calibrated_weights.json` in Render's build filters or redeploy manually when it changes. The native runtime can read the calibration artifact from the checkout. [Render monorepo settings](https://render.com/docs/monorepo-support)
-5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://hediblk.github.io/floodlight/data` and `ASK_ALLOWED_ORIGINS=https://hediblk.github.io`. Give the UI the Render URL, Supabase URL and Supabase publishable key.
+5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://floodlightstats.com/data` and `ASK_ALLOWED_ORIGINS=https://floodlightstats.com`. Give the UI the Render URL, Supabase URL and Supabase publishable key.
 
 Keep the database password, OpenAI key and PostHog key in Render's environment.

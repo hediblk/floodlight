@@ -1,0 +1,7 @@
+// Cloudflare Worker that serves the static site. Deployed only by .github/workflows/site.yml after its checks.
+{
+  "name": "floodlight",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./site" },
+  "routes": [{ "pattern": "floodlightstats.com", "custom_domain": true }]
+}
