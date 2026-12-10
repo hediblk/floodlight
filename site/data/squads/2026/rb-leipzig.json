@@ -15,20 +15,20 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-05T09:04:37.232918+00:00",
-    "url": "https://api.football-data.org/v4/competitions/BL1/teams",
-    "sha256": "30755429dfe9eba8e987050ba91131c6a714c74ea65392239382377eeb4cf8d8",
-    "snapshot": "data/players/rosters/2026-12-05/BL1.json"
+    "observed_at": "2026-12-10T07:32:22.825197+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "569f3414cc5d5bcd0efc3b3dd3d583cf4d0e6a860d08078bb0939b0d8b0856f1",
+    "snapshot": "data/players/rosters/2026-12-10/CL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
   "coverage": {
-    "players": 32,
-    "matched": 31
+    "players": 29,
+    "matched": 29
   },
   "ideal_xi": {
     "formation": "4-3-3",
-    "status": "provisional",
+    "status": "complete",
     "mean_overall": 80.0,
     "slots": [
       {
@@ -49,7 +49,7 @@
       },
       {
         "role": "RB",
-        "player": 156
+        "player": 6634
       },
       {
         "role": "CDM",
@@ -57,11 +57,11 @@
       },
       {
         "role": "CM",
-        "player": 56829
+        "player": 150517
       },
       {
         "role": "CM",
-        "player": 150517
+        "player": 56829
       },
       {
         "role": "LW",
@@ -73,7 +73,7 @@
       },
       {
         "role": "RW",
-        "player": 6634
+        "player": 156
       }
     ]
   },
@@ -458,28 +458,6 @@
       }
     },
     {
-      "id": 184146,
-      "name": "Arthur Vermeeren",
-      "dob": "2005-02-07",
-      "provider_position": "Midfield",
-      "status": "matched",
-      "method": "name_and_birth_date",
-      "ea": {
-        "id": 269859,
-        "overall": 76,
-        "positions": [
-          "CM",
-          "CDM"
-        ],
-        "pace": 66,
-        "shooting": 55,
-        "passing": 78,
-        "dribbling": 77,
-        "defending": 66,
-        "physical": 66
-      }
-    },
-    {
       "id": 191102,
       "name": "Brajan Gruda",
       "dob": "2004-05-31",
@@ -751,42 +729,10 @@
         "defending": 29,
         "physical": 60
       }
-    },
-    {
-      "id": 290739,
-      "name": "Suleman Sani",
-      "dob": "2006-09-01",
-      "provider_position": "Offence",
-      "status": "matched",
-      "method": "name_and_birth_date",
-      "ea": {
-        "id": 83137,
-        "overall": 68,
-        "positions": [
-          "LW",
-          "LM"
-        ],
-        "pace": 78,
-        "shooting": 62,
-        "passing": 60,
-        "dribbling": 73,
-        "defending": 29,
-        "physical": 57
-      }
-    },
-    {
-      "id": 304317,
-      "name": "Toni Langsteiner",
-      "dob": "2008-08-04",
-      "provider_position": null,
-      "status": "unmatched",
-      "method": null,
-      "ea": null,
-      "reason": "no_name_and_birth_date_match"
     }
   ],
-  "baseline_id": "866e18140c947175",
-  "generated_at": "2026-12-05T09:05:01.186174+00:00",
+  "baseline_id": "1e6466d6a79370e8",
+  "generated_at": "2026-12-10T07:32:30.274047+00:00",
   "usage": {
     "bundesliga": {
       "source": "understat",
@@ -1011,19 +957,6 @@
           "xg": 3.2223,
           "xa": 0.3154
         },
-        "184146": {
-          "starts": 0,
-          "sub": 1,
-          "minutes": 6,
-          "share": 0.008333,
-          "known_games": 3,
-          "unknown_games": 9,
-          "provider_ids": [
-            12392
-          ],
-          "xg": 0.0765,
-          "xa": 0.0
-        },
         "191102": {
           "starts": 5,
           "sub": 1,
@@ -1175,28 +1108,6 @@
           ],
           "xg": 0.0729,
           "xa": 0.0
-        },
-        "290739": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 10,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
-        },
-        "304317": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 10,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
         }
       },
       "most_used_xi": {
@@ -1364,7 +1275,7 @@
               "starter": false,
               "xg": 0.07653938233852386,
               "xa": 0.0,
-              "player": 184146
+              "player": null
             },
             {
               "source_id": 435,
@@ -1416,7 +1327,6 @@
             169295
           ],
           "subs": [
-            184146,
             156,
             154110,
             8484
@@ -2904,17 +2814,6 @@
           "avg_x": 0.4955,
           "avg_y": 0.3931
         },
-        "184146": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 6,
-          "unknown_games": 0,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
         "191102": {
           "starts": 5,
           "sub": 1,
@@ -3053,28 +2952,6 @@
           "avg_y": 0.5419
         },
         "289697": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 6,
-          "unknown_games": 0,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
-        "290739": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 6,
-          "unknown_games": 0,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
-        "304317": {
           "starts": 0,
           "sub": 0,
           "minutes": 0,
@@ -4114,5 +3991,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-09T12:50:06.191248+00:00"
+  "usage_generated_at": "2026-12-10T07:33:06.133597+00:00"
 }

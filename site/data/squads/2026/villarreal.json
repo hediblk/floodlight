@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-05T09:04:20.982455+00:00",
-    "url": "https://api.football-data.org/v4/competitions/PD/teams",
-    "sha256": "da6dd149e9ccb853e7a0c3b836aabe7c0b9f29b0f3e716068d9479d033d6d698",
-    "snapshot": "data/players/rosters/2026-12-05/PD.json"
+    "observed_at": "2026-12-10T07:32:22.825197+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "569f3414cc5d5bcd0efc3b3dd3d583cf4d0e6a860d08078bb0939b0d8b0856f1",
+    "snapshot": "data/players/rosters/2026-12-10/CL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
@@ -610,41 +610,18 @@
       }
     },
     {
-      "id": 304410,
-      "name": "Sergio Barrera",
-      "dob": "2007-01-17",
-      "provider_position": null,
+      "id": 302219,
+      "name": "Nízar El Jmili",
+      "dob": "2004-11-30",
+      "provider_position": "Offence",
       "status": "unmatched",
       "method": null,
       "ea": null,
       "reason": "no_name_and_birth_date_match"
-    },
-    {
-      "id": "observed:understat:14864",
-      "name": "Nizar El Jmili",
-      "dob": null,
-      "provider_position": null,
-      "status": "observed",
-      "source": "match_sheet",
-      "method": null,
-      "ea": null,
-      "providers": {
-        "understat": {
-          "ids": [
-            14864
-          ],
-          "names": [
-            "Nizar El Jmili"
-          ]
-        }
-      },
-      "first_seen": "2026-10-10",
-      "last_seen": "2026-10-17",
-      "reason": "no_name_match"
     }
   ],
-  "baseline_id": "77d8a2904346d17b",
-  "generated_at": "2026-12-05T09:05:01.169687+00:00",
+  "baseline_id": "de795a3e4d1672e0",
+  "generated_at": "2026-12-10T07:32:30.246493+00:00",
   "usage": {
     "la-liga": {
       "source": "understat",
@@ -958,18 +935,7 @@
           "xg": 0.5875,
           "xa": 0.1456
         },
-        "304410": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 1,
-          "unknown_games": 14,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
-        },
-        "observed:understat:14864": {
+        "302219": {
           "starts": 0,
           "sub": 2,
           "minutes": 9,
@@ -2232,7 +2198,7 @@
               "starter": false,
               "xg": 0.0,
               "xa": 0.0,
-              "player": "observed:understat:14864"
+              "player": 302219
             },
             {
               "source_id": 11402,
@@ -2260,7 +2226,7 @@
             171216,
             32719,
             136646,
-            "observed:understat:14864",
+            302219,
             186564
           ],
           "ideal_started": null
@@ -2388,7 +2354,7 @@
               "starter": false,
               "xg": 0.0,
               "xa": 0.052761197090148926,
-              "player": "observed:understat:14864"
+              "player": 302219
             },
             {
               "source_id": 8696,
@@ -2432,7 +2398,7 @@
           ],
           "subs": [
             136646,
-            "observed:understat:14864",
+            302219,
             633,
             32719,
             171216
@@ -3151,18 +3117,7 @@
           "avg_x": 0.4639,
           "avg_y": 0.3335
         },
-        "304410": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 5,
-          "unknown_games": 1,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
-        "observed:understat:14864": {
+        "302219": {
           "starts": 0,
           "sub": 0,
           "minutes": 0,
@@ -4057,5 +4012,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-09T12:50:20.192279+00:00"
+  "usage_generated_at": "2026-12-10T07:33:19.640271+00:00"
 }

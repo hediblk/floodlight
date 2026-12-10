@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-05T09:04:37.232918+00:00",
-    "url": "https://api.football-data.org/v4/competitions/BL1/teams",
-    "sha256": "30755429dfe9eba8e987050ba91131c6a714c74ea65392239382377eeb4cf8d8",
-    "snapshot": "data/players/rosters/2026-12-05/BL1.json"
+    "observed_at": "2026-12-10T07:32:22.825197+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "569f3414cc5d5bcd0efc3b3dd3d583cf4d0e6a860d08078bb0939b0d8b0856f1",
+    "snapshot": "data/players/rosters/2026-12-10/CL.json"
   },
   "identity_overrides_sha256": "abf93e43b511f43f57a4fd1cdeb31ed4837d156673f2fb6b8c33811b2f59a191",
   "method": "ea-position-assignment-v1",
@@ -732,8 +732,8 @@
       }
     }
   ],
-  "baseline_id": "f7962da8981c38f1",
-  "generated_at": "2026-12-05T09:05:01.203354+00:00",
+  "baseline_id": "3de4c4c0ec550e92",
+  "generated_at": "2026-12-10T07:32:30.294904+00:00",
   "usage": {
     "bundesliga": {
       "source": "understat",
@@ -3795,5 +3795,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-08T07:24:11.471111+00:00"
+  "usage_generated_at": "2026-12-10T07:32:42.447008+00:00"
 }

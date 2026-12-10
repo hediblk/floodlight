@@ -15,20 +15,20 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-05T09:04:29.133619+00:00",
-    "url": "https://api.football-data.org/v4/competitions/PL/teams",
-    "sha256": "7e88f08e12a47c498747ae4d66f17ba1b1a9ed0e930419ff34755ba9184f8186",
-    "snapshot": "data/players/rosters/2026-12-05/PL.json"
+    "observed_at": "2026-12-10T07:32:22.825197+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "569f3414cc5d5bcd0efc3b3dd3d583cf4d0e6a860d08078bb0939b0d8b0856f1",
+    "snapshot": "data/players/rosters/2026-12-10/CL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
   "coverage": {
-    "players": 30,
+    "players": 29,
     "matched": 29
   },
   "ideal_xi": {
     "formation": "4-3-3",
-    "status": "provisional",
+    "status": "complete",
     "mean_overall": 82.7,
     "slots": [
       {
@@ -716,20 +716,10 @@
         "defending": 35,
         "physical": 41
       }
-    },
-    {
-      "id": 302252,
-      "name": "Daniel Armer",
-      "dob": "2007-10-22",
-      "provider_position": null,
-      "status": "unmatched",
-      "method": null,
-      "ea": null,
-      "reason": "no_name_and_birth_date_match"
     }
   ],
-  "baseline_id": "9e5dc06c88ec08d2",
-  "generated_at": "2026-12-05T09:05:01.065393+00:00",
+  "baseline_id": "f3fedc67bb73b779",
+  "generated_at": "2026-12-10T07:32:30.135510+00:00",
   "usage": {
     "premier-league": {
       "source": "understat",
@@ -1099,17 +1089,6 @@
           ],
           "xg": 0.0438,
           "xa": 0.0
-        },
-        "302252": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 9,
-          "unknown_games": 5,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
         }
       },
       "most_used_xi": {
@@ -3084,17 +3063,6 @@
           ],
           "avg_x": null,
           "avg_y": null
-        },
-        "302252": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 6,
-          "unknown_games": 0,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
         }
       },
       "most_used_xi": {
@@ -4141,5 +4109,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-09T12:49:58.835284+00:00"
+  "usage_generated_at": "2026-12-10T07:32:58.676957+00:00"
 }

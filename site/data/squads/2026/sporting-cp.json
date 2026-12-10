@@ -15,10 +15,10 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-02T22:47:17.936217+00:00",
+    "observed_at": "2026-12-10T07:32:22.825197+00:00",
     "url": "https://api.football-data.org/v4/competitions/CL/teams",
-    "sha256": "3c785cd6230828cc0064fc54a873c84f08ceb4010ddd6be7640b496932088bc6",
-    "snapshot": "data/players/rosters/2026-12-02/CL.json"
+    "sha256": "569f3414cc5d5bcd0efc3b3dd3d583cf4d0e6a860d08078bb0939b0d8b0856f1",
+    "snapshot": "data/players/rosters/2026-12-10/CL.json"
   },
   "identity_overrides_sha256": "bf5aab80aca6c721e8796ddfe6c39f793398e499643428a577ebfee3c285dbd5",
   "method": "ea-position-assignment-v1",
@@ -710,8 +710,8 @@
       "last_seen": "2026-12-08"
     }
   ],
-  "baseline_id": "54c3d9a55f653fd6",
-  "generated_at": "2026-12-02T22:47:25.659336+00:00",
+  "baseline_id": "fc3f9763e2b8b516",
+  "generated_at": "2026-12-10T07:32:30.372149+00:00",
   "usage": {
     "champions-league": {
       "source": "uefa",
@@ -2097,5 +2097,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-09T12:50:14.845387+00:00"
+  "usage_generated_at": "2026-12-10T07:33:14.957652+00:00"
 }

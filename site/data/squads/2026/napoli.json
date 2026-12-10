@@ -15,15 +15,15 @@
   "roster": {
     "source": "football-data.org",
     "status": "available",
-    "observed_at": "2026-12-05T09:04:45.791530+00:00",
-    "url": "https://api.football-data.org/v4/competitions/SA/teams",
-    "sha256": "3ce9cac1cb62510ee657734a026d7fa6fa1089a0cb030e72fb3f8e8a90625245",
-    "snapshot": "data/players/rosters/2026-12-05/SA.json"
+    "observed_at": "2026-12-10T07:32:22.825197+00:00",
+    "url": "https://api.football-data.org/v4/competitions/CL/teams",
+    "sha256": "569f3414cc5d5bcd0efc3b3dd3d583cf4d0e6a860d08078bb0939b0d8b0856f1",
+    "snapshot": "data/players/rosters/2026-12-10/CL.json"
   },
   "identity_overrides_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   "method": "ea-position-assignment-v1",
   "coverage": {
-    "players": 31,
+    "players": 27,
     "matched": 24
   },
   "ideal_xi": {
@@ -628,50 +628,10 @@
         "defending": 39,
         "physical": 52
       }
-    },
-    {
-      "id": 262653,
-      "name": "Dinis Rodrigues",
-      "dob": "2005-01-12",
-      "provider_position": "Offence",
-      "status": "unmatched",
-      "method": null,
-      "ea": null,
-      "reason": "no_name_and_birth_date_match"
-    },
-    {
-      "id": 302855,
-      "name": "Claudio Lieto",
-      "dob": "2008-01-22",
-      "provider_position": null,
-      "status": "unmatched",
-      "method": null,
-      "ea": null,
-      "reason": "no_name_and_birth_date_match"
-    },
-    {
-      "id": 302854,
-      "name": "Nikita Melnyk",
-      "dob": "2008-01-08",
-      "provider_position": null,
-      "status": "unmatched",
-      "method": null,
-      "ea": null,
-      "reason": "no_name_and_birth_date_match"
-    },
-    {
-      "id": 302853,
-      "name": "Andrea Chiummariello",
-      "dob": "2008-01-04",
-      "provider_position": null,
-      "status": "unmatched",
-      "method": null,
-      "ea": null,
-      "reason": "no_name_and_birth_date_match"
     }
   ],
-  "baseline_id": "f192fd2ffd9db2a2",
-  "generated_at": "2026-12-05T09:05:01.249716+00:00",
+  "baseline_id": "33e7a22e71c944b1",
+  "generated_at": "2026-12-10T07:32:30.305009+00:00",
   "usage": {
     "serie-a": {
       "source": "understat",
@@ -1023,50 +983,6 @@
           ],
           "xg": 0.434,
           "xa": 0.2598
-        },
-        "262653": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 9,
-          "unknown_games": 5,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
-        },
-        "302855": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 9,
-          "unknown_games": 5,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
-        },
-        "302854": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 9,
-          "unknown_games": 5,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
-        },
-        "302853": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 9,
-          "unknown_games": 5,
-          "provider_ids": [],
-          "xg": 0,
-          "xa": 0
         }
       },
       "most_used_xi": {
@@ -3083,50 +2999,6 @@
           ],
           "avg_x": 0.4263,
           "avg_y": 0.2388
-        },
-        "262653": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 4,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
-        "302855": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 4,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
-        "302854": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 4,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
-        },
-        "302853": {
-          "starts": 0,
-          "sub": 0,
-          "minutes": 0,
-          "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 4,
-          "provider_ids": [],
-          "avg_x": null,
-          "avg_y": null
         }
       },
       "most_used_xi": {
@@ -4121,5 +3993,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-09T12:50:01.306436+00:00"
+  "usage_generated_at": "2026-12-10T07:33:01.127059+00:00"
 }
