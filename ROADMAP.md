@@ -46,6 +46,10 @@ Built from the [3 November design proposal](docs/light-mode-plan-2026-11-03.md):
 
 Pick any two clubs, set the venue (either home, or neutral) and get the model's forecast in the browser, with a two-leg mode giving the chance to go through, optionally after a first-leg score. Probabilities have a closed form and two-leg ties are already computed exactly (`tie_probability`), so it needs only a small parameter export and a JavaScript port. See the [what-if plan (5 November 2026)](docs/what-if-plan-2026-11-05.md). Built on 5 November 2026 as a team-select screen followed by the forecast, with attack, defence, home-advantage and shootout sliders that mark a result as modified.
 
+### 7. Platform and tennis
+
+The [platform plan (10 December 2026)](docs/platform-plan-2026-12-10.md) moves the site to `floodlightstats.com` on Cloudflare, stores refresh data in Cloudflare D1 instead of daily git commits, starts refreshes from a Cloudflare cron trigger because GitHub's schedule ran hours late, and moves Ask from Render and Supabase to a Cloudflare Worker with Clerk sign-in. Tennis follows on that base. Task 1 is draft PR #117, waiting for the domain.
+
 ## Parked
 
 - **Repository rename:** deferred. GitHub redirects remotes but not the Pages address; preserve existing links or set up a custom domain before renaming.
