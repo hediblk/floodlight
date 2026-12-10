@@ -1,0 +1,18 @@
+{
+  "ranking_week": "2026-11-30",
+  "forecast_revision": "4415de3",
+  "fixtures": [
+    "premier-league:560672",
+    "premier-league:560676",
+    "la-liga:564775",
+    "serie-a:558507",
+    "bundesliga:565882"
+  ],
+  "stakes": {"serie-a:558507": [7397, "ucl"]},
+  "ucl": {
+    "matchday": 6,
+    "forecast_revision": "3feb9b2",
+    "fixtures": [575415, 575280, 575422, 575286],
+    "stakes": {"575415": [65, "top8"], "575422": [7397, "top8"], "575286": [108, "top8"]}
+  }
+}
