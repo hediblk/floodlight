@@ -48,7 +48,7 @@ Pick any two clubs, set the venue (either home, or neutral) and get the model's 
 
 ### 7. Platform and tennis
 
-The [platform plan (10 December 2026)](docs/platform-plan-2026-12-10.md) moves the site to `floodlightstats.com` on Cloudflare, stores refresh data in Cloudflare D1 instead of daily git commits, starts refreshes from a Cloudflare cron trigger because GitHub's schedule ran hours late, and moves Ask from Render and Supabase to a Cloudflare Worker with Clerk sign-in. Tennis follows on that base. Task 1 is draft PR #117, waiting for the domain.
+Floodlight is live at [floodlightstats.com](https://floodlightstats.com/) on Cloudflare ([Task 1](docs/platform-plan-2026-12-10.md#task-1-domain-and-hosting)). The remaining [platform plan](docs/platform-plan-2026-12-10.md) moves refresh data to D1, starts refreshes from Cloudflare cron, and moves Ask to a Worker with Clerk sign-in. Tennis follows those changes.
 
 ## Parked
 
