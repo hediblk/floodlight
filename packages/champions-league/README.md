@@ -14,6 +14,7 @@ From the repository root, with `FOOTBALL_DATA_API_KEY` in `.env`:
 
 ```bash
 pip install -e . -e packages/champions-league
+scripts/state.sh pull  # archived Champions League prices in data/odds
 football-ucl --season 2026 --n-sim 10000
 ```
 

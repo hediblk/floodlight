@@ -221,13 +221,14 @@ For the pinned CI environment, use Python 3.12 and install both model packages:
 ```bash
 python -m pip install -r requirements-lock.txt
 python -m pip install -c requirements-lock.txt -e '.[test]' -e packages/champions-league
+scripts/state.sh pull  # downloads the stored data from R2; run before tests, validation or the local site
 PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q
 python scripts/validate_site_data.py --data site/data
 python -m playwright install chromium
 python scripts/check_site.py --site site
 ```
 
-Model/shared changes run the offline test suite; site/shared changes validate published data and load every view in headless Chromium (`scripts/check_site.py`, [ADR 0002](docs/adr/0002-site-browser-checks.md)). Daily refresh stages fresh and retained files together before validation, and deployment checks out, validates, versions the asset URLs of (`scripts/stamp_assets.py`) and browser-checks the exact build deployed to Cloudflare. Numerical baseline updates are deliberate; see [numerical protection](docs/numerical-protection.md) and the [data contract](docs/site-data-contract.md).
+Model/shared changes run the offline test suite; site/shared changes validate published data and load every view in headless Chromium (`scripts/check_site.py`, [ADR 0002](docs/adr/0002-site-browser-checks.md)). Daily refresh stages fresh and retained files together before validation, and deployment pulls the stored archive, validates, versions the asset URLs of (`scripts/stamp_assets.py`) and browser-checks the exact build deployed to Cloudflare. Numerical baseline updates are deliberate; see [numerical protection](docs/numerical-protection.md) and the [data contract](docs/site-data-contract.md).
 
 ## Champions League
 
@@ -248,7 +249,7 @@ The [Instagram templates](social/README.md) render weekly rankings, weekend prev
 
 Backtest is disabled by default. Set the GitHub Actions repository variable `ENABLE_BACKTEST` to `1` and redeploy to enable its tab, saved strategy links and daily current-season export. Unset it or use `0` and redeploy to disable the feature. Deployment writes `site/assets/features.js` before versioning assets; local previews can set that module's `BACKTEST_ENABLED` to `true`. Historical-price publication is authorized; there is no separate publication flag. Build initial season files with `python scripts/build_backtest_data.py --offline --dest site/data/backtest`; the exporter also updates the availability manifest. See [ADR 0004](docs/adr/0004-backtest-deployment-switch.md).
 
-`site/` is [Floodlight](https://floodlightstats.com/), a static page with the tabs described at the top. The [site workflow](.github/workflows/site.yml) reruns all six forecasts daily at 01:17 UTC, commits `site/data` and redeploys the site to Cloudflare. See [ADR 0006](docs/adr/0006-cloudflare-hosting.md) for hosting and deployment triggers. It also archives daily bookmaker odds, including the Europa and Conference League, to [data/odds](data/odds/README.md); the Champions League model reads the archived Champions League prices, and the rest are kept for model-versus-market comparisons and later tests. Finished Europa and Conference League results from ESPN are appended to [data/results](data/results/README.md), starting in 2025/26; `football-ucl --european-history both` adds them to the joint history. See the [replay and integration decision](docs/el-ecl-history-evaluation.md).
+`site/` is [Floodlight](https://floodlightstats.com/), a static page with the tabs described at the top. The [site workflow](.github/workflows/site.yml) reruns all six forecasts daily at 01:17 UTC, stores the refreshed data in the R2 archive (not git) and redeploys the site to Cloudflare. A Cloudflare Worker starts the refresh at 01:17 UTC; GitHub's schedule is the fallback. See [ADR 0006](docs/adr/0006-cloudflare-hosting.md) for hosting and deployment triggers and [ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md) for the R2 store and cron dispatch. It also archives daily bookmaker odds, including the Europa and Conference League, to [data/odds](data/odds/README.md); the Champions League model reads the archived Champions League prices, and the rest are kept for model-versus-market comparisons and later tests. Finished Europa and Conference League results from ESPN are appended to [data/results](data/results/README.md), starting in 2025/26; `football-ucl --european-history both` adds them to the joint history. See the [replay and integration decision](docs/el-ecl-history-evaluation.md).
 
 Each refresh also keeps dated snapshots in `site/data/history/<season>/`, for charts and the weekly club ranking. `<competition>.json` holds every club's title, top-four and relegation chances (Champions League: stage chances), with one point per day that brings new results; a refresh without new results updates the latest point. `clubs.json` freezes every rated club's overall, attack and defence ratings once a week, at the Monday refresh (or Tuesday's if Monday's failed), after the weekend round and the previous week's Champions League games. The Clubs tab ranks clubs on the live ratings and uses the previous Monday's freeze only for the movement arrows. `scripts/backfill_history.py` fills earlier days by rerunning the forecasts with `--as-of` at 05:30 UTC on each past day; it resumes where it stopped and keeps points the refresh added later.
 
@@ -263,6 +264,7 @@ Club ratings come from the Champions League model, which puts every club on one 
 Refresh by hand and preview:
 
 ```bash
+scripts/state.sh pull
 scripts/refresh_site.sh
 python3 -m http.server -d site 8000
 ```

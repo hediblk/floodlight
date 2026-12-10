@@ -1,11 +1,15 @@
 import argparse
 import base64
+import functools
+import io
 import json
 import re
 import subprocess
+import tarfile
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
 
@@ -21,10 +25,26 @@ ATTACK_MIN, DEFENCE_MIN = 80, 70
 TITLES = {"rankings": "Europe's power rankings", "weekend": "Weekend preview", "ucl": "Champions League preview"}
 
 
+@functools.cache
+def archive(day):
+    # Data after 10 December 2026 lives in R2 (ADR 0007); dailies are kept for 90 days, Mondays indefinitely.
+    for folder in ("daily", "weekly"):
+        try:
+            url = f"https://state.floodlightstats.com/{folder}/{day}.tar.gz"
+            # Cloudflare refuses Python's default User-Agent.
+            with urlopen(Request(url, headers={"User-Agent": "floodlight-social"})) as response:
+                return tarfile.open(fileobj=io.BytesIO(response.read()))
+        except OSError:
+            continue
+    raise ValueError(f"No stored archive for {day}.")
+
+
 def data(path, revision=None):
+    if revision and re.fullmatch(r"\d{4}-\d{2}-\d{2}", revision):
+        return json.loads(archive(revision).extractfile(f"site/data/{path}").read())
     if revision:
         if not re.fullmatch(r"[0-9a-f]{7,40}", revision):
-            raise ValueError("Use a Git commit hash for forecast_revision.")
+            raise ValueError("Use a Git commit hash or a YYYY-MM-DD date for forecast_revision.")
         return json.loads(subprocess.check_output(
             ["git", "show", f"{revision}:site/data/{path}"], cwd=ROOT
         ))

@@ -1,6 +1,6 @@
 # European results archive
 
-Finished Europa League (`EL`) and Conference League (`ECL`) matches from ESPN, appended by `scripts/archive_results.py` during the daily site refresh. No API key or paid scores endpoint is needed. One CSV per competition and season: `<season>/<code>.csv`, where `<season>` is the July-based start year determined from the UTC kickoff (`2025` means 2025/26).
+Finished Europa League (`EL`) and Conference League (`ECL`) matches from ESPN, appended by `scripts/archive_results.py` during the daily site refresh. The files are kept in the R2 archive, not git; fetch them with `scripts/state.sh pull`. Git history holds versions before 10 December 2026. No API key or paid scores endpoint is needed. One CSV per competition and season: `<season>/<code>.csv`, where `<season>` is the July-based start year determined from the UTC kickoff (`2025` means 2025/26).
 
 Each row is one finished match from the [ESPN Europa League scoreboard](https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa/scoreboard?dates=20251002) or [Conference League scoreboard](https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa.conf/scoreboard?dates=20251002):
 

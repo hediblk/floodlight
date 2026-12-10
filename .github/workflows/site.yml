@@ -12,6 +12,8 @@ on:
 concurrency:
   group: site
   cancel-in-progress: false
+  # Keep every pending run: by default a queued site push would cancel a waiting refresh.
+  queue: max
 
 env:
   ENABLE_BACKTEST: ${{ vars.ENABLE_BACKTEST }}
@@ -26,11 +28,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: main
+          # A manual run from a branch checks that branch; only main stores and deploys.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
+      - name: Pull stored data
+        id: pull
+        run: scripts/state.sh pull
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -60,22 +66,25 @@ jobs:
         env:
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: scripts/refresh_site.sh
-      # Commit even after a failed forecast run: archived odds and results cannot be fetched again later.
-      - name: Commit refreshed data
-        if: ${{ !cancelled() }}
+      # Store even after a failed forecast run: archived odds and results cannot be fetched again later.
+      # R2 is stored before the deploy, so a failed deploy never leaves the live site ahead of it.
+      - name: Store refreshed data in R2
+        id: store
+        # Never overwrite stored data with a workspace that lacks it.
+        if: ${{ !cancelled() && steps.pull.outcome == 'success' && github.ref == 'refs/heads/main' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STATE_TOKEN }}
         run: |
-          git add site/data data/odds data/results data/players/rosters data/players/baselines
-          if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "data: refresh site forecasts"
-          fi
-          git pull --rebase origin main
-          # Rebase can introduce site/schema changes; validate the final candidate.
           python scripts/validate_site_data.py --data site/data
-          git push origin HEAD:main
+          scripts/state.sh push
+      # D1 is a query copy; a failed load never blocks the deploy.
+      - name: Load D1 query tables
+        if: ${{ !cancelled() && steps.store.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STATE_TOKEN }}
+        run: scripts/state.sh d1
 
-  # Pushes made with GITHUB_TOKEN don't trigger other workflows, so build here.
   build:
     needs: refresh
     if: always() && (needs.refresh.result == 'success' || needs.refresh.result == 'skipped')
@@ -86,8 +95,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # Always the newest main: a push run queued behind a refresh must not redeploy older data.
-          ref: main
+          # The newest main: a push run queued behind a refresh must not redeploy older code.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
+      - name: Pull stored data
+        run: scripts/state.sh pull
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -111,6 +122,7 @@ jobs:
           python scripts/check_site.py --site site
       # Deploys the checked, stamped site/ above; wrangler.jsonc names the Worker and domain.
       - name: Deploy to Cloudflare
+        if: github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

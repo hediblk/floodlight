@@ -45,6 +45,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - name: Pull stored data
+        run: scripts/state.sh pull
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
