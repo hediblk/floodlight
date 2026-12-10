@@ -85,6 +85,7 @@ The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:17 U
 | Pulled archive against `origin/main` | Byte-identical, 2,160 files |
 | First D1 load | 46,808 rows written: 1,572 receipts, 6,637 odds quotes, 504 European results, 30,900 history points, 7,185 rating-run rows |
 | No-change reload | 0 rows written |
+| First CI refresh, run from the branch | 1,314 rows written, about 1,100 of them regenerated receipts for unplayed fixtures |
 | Daily changes, replaying 14 refreshes | 144 to 2,044 rows, median about 1,850; D1's free plan allows 100,000 a day |
 
 ## Task 3: Ask on Cloudflare with Clerk
