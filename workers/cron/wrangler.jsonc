@@ -1,0 +1,10 @@
+// Starts the daily refresh on time; GitHub's own schedule runs hours late (ADR 0007).
+// Deploy by hand: npx wrangler@4 deploy -c workers/cron/wrangler.jsonc
+// Secret: GITHUB_TOKEN, fine-grained, Actions read and write on hediblk/floodlight only.
+{
+  "name": "floodlight-cron",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "triggers": { "crons": ["17 1 * * *"] }
+}

@@ -28,15 +28,17 @@ The site is plain HTML, CSS and JavaScript. Model outputs reach the site through
 | `packages/champions-league/` | Connected club strengths, European data, tournament simulation and evaluation |
 | `scripts/build_site_data.py` | Converts forecast outputs into the site's JSON files and updates history |
 | `scripts/refresh_site.sh` | Refreshes all published competitions and rebuilds site data |
+| `scripts/state.sh` | Pulls and pushes the R2 state archive and loads the D1 query tables ([ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) |
 | `scripts/archive_odds.py` | Appends dated bookmaker quotes to the odds archive |
 | `scripts/backfill_history.py` | Replays past forecast origins to fill site history |
 | `scripts/check_site.py`, `scripts/stamp_assets.py` | Headless browser check of every site view; asset URL versioning at deploy |
 | `site/index.html`, `site/assets/` | Website markup, styles, behavior and assets |
-| `site/data/` | Published forecast JSON and historical site snapshots |
-| `data/odds/` | Committed, dated bookmaker observations; see its README |
+| `site/data/` | Published forecast JSON and historical site snapshots; kept in R2, fetched with `scripts/state.sh pull` |
+| `data/odds/` | Dated bookmaker observations; kept in R2, fetched with `scripts/state.sh pull`; see its README |
 | `tests/` | Existing pytest suite for model behavior, timing, identities and exports |
 | `docs/` | Forecast examples, evaluation reports, protection specifications and architectural decisions |
-| `.github/workflows/site.yml` | Daily refresh at 01:17 UTC and Cloudflare deployment ([ADR 0006](docs/adr/0006-cloudflare-hosting.md)) |
+| `.github/workflows/site.yml` | Daily refresh, which stores data to R2, and Cloudflare deployment; started at 01:17 UTC by the cron Worker ([ADR 0006](docs/adr/0006-cloudflare-hosting.md), [ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) |
+| `workers/cron/` | Cloudflare Worker that dispatches the daily `site.yml` refresh at 01:17 UTC |
 
 ## Where to start
 
@@ -87,6 +89,12 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 PYTHONDONTWRITEBYTECODE=1 pip install -r requirements-lock.txt
 PYTHONDONTWRITEBYTECODE=1 pip install -c requirements-lock.txt -e '.[test]' -e packages/champions-league -e packages/forecast-calibration
+```
+
+Pull the stored data first. The suite and validation read `site/data` and `data/`, which are not in git:
+
+```bash
+scripts/state.sh pull
 ```
 
 Run the existing offline suite from the repository root:

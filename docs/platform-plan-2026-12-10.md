@@ -23,7 +23,7 @@ The refresh job itself is fine: about 10 minutes a run, and 29 of the last 30 ru
 | --- | --- |
 | Domain | `floodlightstats.com`, at Cloudflare Registrar ($10.46 a year). Neutral about the sport, because of tennis. |
 | Site | An assets-only Cloudflare Worker, deployed from GitHub Actions after validation and browser checks ([ADR 0006](adr/0006-cloudflare-hosting.md)) |
-| Data between runs | Cloudflare D1 (managed SQLite) |
+| Data between runs | One archive in Cloudflare R2, with a query copy in D1 (managed SQLite) |
 | Refresh trigger | A Cloudflare Worker cron trigger that calls GitHub's `workflow_dispatch` API. The job still runs on GitHub Actions, which is free for a public repository. |
 | Ask | A Worker on the same domain at `/api/ask`, with chats in D1 |
 | Sign-in | Clerk, invite-only |
@@ -55,73 +55,37 @@ The [cutover procedure](adr/0006-cloudflare-hosting.md#cutover) covers the first
 
 **Out of scope:** custom PostHog events, `identify` for Ask users, linking site sessions to LLM traces, and refresh-pipeline events. These come in a later telemetry task.
 
-## Task 2: data state in D1 and reliable scheduling
+## Task 2: data state in R2 and D1, and reliable scheduling
+
+Decided after a review on 10 December 2026, and recorded in [ADR 0007](adr/0007-r2-state-and-cron-dispatch.md). It replaces the earlier idea of one D1 table holding every file.
 
 ### Storage
 
-The refresh commits 2,162 files under `site/data`, `data/odds`, `data/results`, `data/players/rosters` and `data/players/baselines`. None is over 1 MB, and the per-match detail files are at most 40 KB, well under D1's 2 MB row limit. A separate blob store isn't needed.
+- **R2 is the store of record for files.** The 2,160 files the refresh used to commit, 47 MB or 5.8 MB compressed, live as one archive, `latest.tar.gz`, in the bucket `floodlight-state`. A dated copy goes to `daily/YYYY-MM-DD.tar.gz` and is kept for 90 days, and Monday's copy also goes to `weekly/`, kept indefinitely. The archive is public at `https://state.floodlightstats.com/latest.tar.gz`, so PR checks and local development download it with `curl` and need no token.
+- **`scripts/state.sh pull|push|d1`** is the one script for both directions and for the D1 load.
+- **D1 is a query copy.** The database `floodlight` (western Europe) holds `football_receipts`, `football_odds_quotes`, `football_european_results`, `football_history` and `football_rating_runs`, loaded by `scripts/d1_sql.py` from the files the pipeline already writes. Exporters and model code are unchanged. To rebuild D1 from the archive, run `scripts/state.sh pull && scripts/state.sh d1`. Tennis adds `tennis_` tables through later migrations, and Task 3's Ask tables use `ask_`.
+- **Git** stops tracking the moved paths. Its history before the move stays as the archive of everything published until then.
 
-**Phase A: files table, no exporter changes.** One D1 table holds every file the refresh used to commit:
+### Refresh order
 
-```sql
-CREATE TABLE files (
-    path TEXT PRIMARY KEY,   -- repository path, e.g. site/data/premier-league.json
-    body TEXT NOT NULL,
-    sha256 TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-```
-
-The refresh becomes:
-
-1. Pull the table into the workspace, writing every file to its usual path.
-2. Run the archive and forecast steps unchanged. They read and write the same files as today, so retained data on a failed competition, receipts, history appends and odds appends all keep their current behavior.
-3. Validate the complete dataset, stamp assets and run the browser check, as today.
-4. Push only the files whose hash changed, in one batch.
-5. Deploy the site with its data as one Worker version.
-
-Order matters: push to D1 before deploying, so a failed deploy never leaves the live site ahead of the stored state. Keep the odds and results archive steps committing to D1 even when the forecasts fail, as the current workflow does with git.
-
-**Phase B: queryable tables, when something needs queries.** Ask, the posting workflows and tennis will want queries such as "biggest movers this week" or "every receipt for this club". Add normal tables for those when the first consumer needs them: receipts, odds quotes, history points and rating runs. Use the `football_` prefix, because D1, being SQLite, has no schemas. Tennis gets its own `tennis_` tables later, added through migrations. Nothing in this task designs for tennis beyond the prefix.
-
-### Access
-
-D1 is native only inside Workers. GitHub Actions reaches it with `wrangler d1 export` to pull a SQL dump and `wrangler d1 execute --file` to push changes. Python reads the dump with the standard library's `sqlite3`, so the task adds no Python dependency. One small script covers pull and push, `scripts/site_state.py`, with `pull` and `push` commands.
-
-- **Local development** runs `pull` to fill `site/data` and the archives, with a read-only token.
-- **PR checks** (`site-check.yml`, `data-check.yml`) run `pull` before validating, with a read-only token held as a repository secret.
-- **Git** stops tracking the moved paths, through `.gitignore` and one commit that removes them. Git history before that commit stays as the archive of everything published before the move.
-
-### Audit trail
-
-Git currently proves that a receipt or odds quote wasn't changed after the fact. Replacements:
-
-- D1 Time Travel restores the database to any minute in the past 30 days on Workers Paid, or 7 days on the free plan.
-- A weekly job exports the full database to a dated, read-only file. Where it goes is an open decision below.
-- Receipt and odds files are append-only already. `push` refuses to overwrite a receipt for a fixture whose kickoff has passed, or to remove an archived quote, unless the change is a declared, deliberate repair.
+1. Pull the archive.
+2. Archive odds and results, then run the forecasts. These steps are unchanged, so retained data and timestamps on a failed competition, receipts, history appends and odds appends all behave as before.
+3. Validate `site/data` and push to R2, even when forecasts failed, but never when the pull failed.
+4. Load D1. A failure here doesn't block the deploy.
+5. The build job pulls the archive, validates, stamps, runs the browser check and deploys.
 
 ### Scheduling
 
-A small Worker, `floodlight-cron`, has one cron trigger per refresh: football at 01:17 UTC. Each trigger calls `POST /repos/hediblk/floodlight/actions/workflows/site.yml/dispatches` with a fine-grained token stored as a Worker secret. Dispatched runs usually start within a minute. GitHub disables `schedule` triggers after 60 days without repository activity, a real risk once the daily commits stop, and that rule doesn't apply to dispatch.
+The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:17 UTC with a fine-grained token, stored as a Worker secret. The GitHub `schedule` stays as a free fallback, and a duplicate run is harmless. Measure the delay between trigger and start for two weeks after the switch, and record it here. Give each sport its own workflow and concurrency group, so tennis never waits behind football.
 
-- Remove the `schedule` trigger from `site.yml`, or keep it as a late fallback that exits when that day's run already succeeded. This is an open decision.
-- Measure the delay between trigger and start for two weeks after the switch, and record it in this plan.
-- Give each sport its own workflow and concurrency group, so tennis never waits behind football.
+### Measured at the switch
 
-### Checks
-
-- Before switching, run the pull, refresh and push cycle on a copy of the current data. The pulled files must be byte-identical to `origin/main`'s, and a no-change refresh must push nothing.
-- Validate the full dataset and run the browser check on every run, as today.
-- Run the existing refresh and contract tests (`tests/test_refresh_site.py`, `tests/test_site_contract.py`).
-
-### Decisions
-
-| Decision | Lean |
-|---|---|
-| Keep a GitHub `schedule` fallback | Yes, one that exits when that day's run already succeeded |
-| Where the weekly export goes | A GitHub release asset, which is free and public, so anyone can check a past forecast. R2, free up to 10 GB in the same account, is the private alternative. |
-| Keep committing small archives to git anyway | No. One store is simpler, and Time Travel plus the weekly exports cover the audit trail. |
-| Phase B timing | With Task 3 if Ask moves to queries, otherwise with the posting workflows or tennis |
+| Check | Result |
+| --- | --- |
+| Pulled archive against `origin/main` | Byte-identical, 2,160 files |
+| First D1 load | 46,808 rows written: 1,572 receipts, 6,637 odds quotes, 504 European results, 30,900 history points, 7,185 rating-run rows |
+| No-change reload | 0 rows written |
+| Daily changes, replaying 14 refreshes | 144 to 2,044 rows, median about 1,850; D1's free plan allows 100,000 a day |
 
 ## Task 3: Ask on Cloudflare with Clerk
 
