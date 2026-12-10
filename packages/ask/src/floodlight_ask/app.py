@@ -197,7 +197,7 @@ def create_app():
     model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
-    origins = os.environ.get("ASK_ALLOWED_ORIGINS", "https://hediblk.github.io")
+    origins = os.environ.get("ASK_ALLOWED_ORIGINS", "https://floodlightstats.com")
     if "RENDER" not in os.environ and "ASK_ALLOWED_ORIGINS" not in os.environ:
         origins += ",http://localhost:8000,http://localhost:8765"
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
