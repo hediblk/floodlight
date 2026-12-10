@@ -1,9 +1,10 @@
 name: Refresh and deploy site
 
 on:
-  schedule:
-    # Fallback only: the Cloudflare cron Worker starts the refresh at 01:00 UTC. GitHub delays runs at :00, so this one sits at 01:17.
-    - cron: "17 1 * * *"
+  # Fallback paused from 11 December 2026 to try the Cloudflare cron Worker (01:00 UTC) alone.
+  # Uncomment to restore; GitHub delays runs at :00, so this one sits at 01:17.
+  # schedule:
+  #   - cron: "17 1 * * *"
   workflow_dispatch:
   push:
     branches: [main]
