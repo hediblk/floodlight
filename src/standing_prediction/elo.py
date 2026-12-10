@@ -44,27 +44,12 @@ def fit_elo(
     draw_scale=300.0,
     initial_rating=1500.0,
 ):
-    if not 0 <= season_regression <= 1:
-        raise ValueError("season_regression must be between 0 and 1.")
-    if not np.isfinite(draw_scale) or draw_scale <= 0:
-        raise ValueError("draw_scale must be positive and finite.")
-    required = {"homeTeam", "awayTeam", "homeGoals", "awayGoals"}
-    missing = required - set(matches.columns)
-    if missing:
-        raise ValueError(f"matches is missing required columns: {sorted(missing)}")
-
     finished = matches.dropna(subset=["homeGoals", "awayGoals"]).copy()
-    if finished.empty:
-        raise ValueError("No finished matches available to fit Elo ratings.")
-
-    if "utcDate" in finished.columns:
-        finished["utcDate"] = pd.to_datetime(finished["utcDate"], utc=True)
-        if reference_date is not None:
-            reference_date = pd.to_datetime(reference_date, utc=True)
-            finished = finished[finished["utcDate"] <= reference_date]
-        finished = finished.sort_values("utcDate")
-    elif reference_date is not None:
-        raise ValueError("reference_date requires dated matches (utcDate).")
+    finished["utcDate"] = pd.to_datetime(finished["utcDate"], utc=True)
+    if reference_date is not None:
+        reference_date = pd.to_datetime(reference_date, utc=True)
+        finished = finished[finished["utcDate"] <= reference_date]
+    finished = finished.sort_values("utcDate")
     if finished.empty:
         raise ValueError("No finished matches available before reference_date.")
 

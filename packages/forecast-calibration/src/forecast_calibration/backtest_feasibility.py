@@ -41,8 +41,6 @@ def load_matches(dataset, cache_dir):
     weights = artifact["no_odds_weights"]
     for component, share in ((prefix, weights["main"]), ("elo", weights["elo"])):
         probabilities = features[[f"{component}_{side}" for side in "hda"]].to_numpy(float)
-        if not np.isfinite(probabilities).all() or (probabilities < 0).any() or not np.allclose(probabilities.sum(axis=1), 1):
-            raise ValueError("Invalid saved model probabilities")
         logits += share * np.log(np.clip(probabilities, 1e-12, 1))
     probabilities = np.exp(logits)
     features[[f"p_{side}" for side in "hda"]] = probabilities / probabilities.sum(axis=1, keepdims=True)
@@ -104,8 +102,6 @@ def load_matches(dataset, cache_dir):
 
 
 def select_bets(frame, book="average", timing="pre", pick="model_favourite"):
-    if pick not in PICKS:
-        raise ValueError(f"Unknown selection rule: {pick}")
     prices = frame[[f"{book}_{timing}_{side}" for side in "hda"]].to_numpy(float)
     probabilities = frame[[f"p_{side}" for side in "hda"]].to_numpy(float)
     valid = np.isfinite(prices).all(axis=1) & (prices > 1).all(axis=1)
@@ -135,8 +131,6 @@ def select_bets(frame, book="average", timing="pre", pick="model_favourite"):
 
 
 def stake_bets(bets, method="flat", bankroll=100, fraction=0.25, cap=0.03):
-    if method not in ("flat", "quarter_kelly") or bankroll <= 0 or not 0 < fraction <= 1 or not 0 < cap <= 1:
-        raise ValueError("Invalid staking settings")
     bets = bets.sort_values(["utcDate", "league", "homeTeam"]).reset_index(drop=True).copy()
     stakes = np.ones(len(bets))
     if method == "quarter_kelly":
@@ -159,8 +153,6 @@ def stake_bets(bets, method="flat", bankroll=100, fraction=0.25, cap=0.03):
 
 
 def summarize(bets, *, bootstrap=2000, seed=7):
-    if bootstrap < 1:
-        raise ValueError("Bootstrap replicate count must be positive")
     staked, profit = float(bets.stake.sum()), float(bets.profit.sum())
     daily = bets.groupby("day")[["stake", "profit"]].sum().to_numpy()
     interval = [None, None]
@@ -231,8 +223,6 @@ def main():
     parser.add_argument("--bootstrap", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
-    if not 0 <= args.seed < 2**32:
-        raise ValueError("Seed must be an unsigned 32-bit integer")
     output = args.out_dir.resolve()
     frame, coverage, unmatched, provenance = load_matches(args.dataset, args.cache_dir)
     summaries, breakdowns, audit = run_study(frame, bootstrap=args.bootstrap, seed=args.seed)

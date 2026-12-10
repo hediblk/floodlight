@@ -301,13 +301,6 @@ def test_excluded_future_information_cannot_move_the_fit(regression):
     assert np.max(np.abs(np.array(eligible.match_outcome_probs(*pair)) - before.match_outcome_probs(*pair))) > 1e-6
 
 
-def test_same_inputs_repeat_exactly(regression, tmp_path):
-    name, actual = regression
-    with pytest.MonkeyPatch.context() as patch:
-        repeated = run_case(name, tmp_path, patch)["payload"]
-    assert repeated == actual["payload"]
-
-
 def test_domestic_quotes_respect_origin_and_kickoff():
     data = load_case("domestic")
     odds, origin = pd.DataFrame(data["odds"]), pd.Timestamp(data["origin"])

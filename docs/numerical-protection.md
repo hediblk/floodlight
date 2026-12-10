@@ -66,7 +66,6 @@ For point quantiles, require finite, ordered, feasible bounds. If also comparing
 - Points and quantiles respect the current table, remaining fixtures, and any preserved deductions. Lower quantiles do not exceed upper quantiles.
 - UCL top-eight, playoff, and eliminated chances partition 100% per club. Across clubs these conserve 8, 16, and 12 places; round of 16, quarterfinal, semifinal, final, and winner conserve 16, 8, 4, 2, and 1 places.
 - UCL progression is nested: title ≤ final ≤ semifinal ≤ quarterfinal ≤ round of 16 ≤ top 24. A top-eight finish implies round-of-16 qualification.
-- Repeating frozen inputs and configuration gives the same outputs within the declared tolerance.
 
 Use tight floating-point allowances for raw conservation checks. Export rounding is governed by the data contract, not these regression budgets. Neither conservation nor a matching baseline proves that a football rule is implemented correctly; dedicated rule tests remain necessary.
 

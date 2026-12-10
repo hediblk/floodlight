@@ -25,13 +25,7 @@ def _balance(frame):
 def _inputs(frame, xg_weight, xg_scale=1.0):
     arrays = [frame[[f"{prefix}_{c}" for c in "hda"]].to_numpy(dtype=float)
               for prefix in (dc_prefix(xg_weight, xg_scale), "elo", "book")]
-    for probabilities in arrays[:2]:
-        if not np.isfinite(probabilities).all() or (probabilities < 0).any() or not np.allclose(probabilities.sum(axis=1), 1):
-            raise ValueError("Model probabilities must be finite, nonnegative and sum to one.")
     available = np.isfinite(arrays[2]).all(axis=1)
-    if ((arrays[2][available] <= 0).any() or not np.allclose(arrays[2][available].sum(axis=1), 1)
-            or (np.isfinite(arrays[2]).any(axis=1) & ~available).any()):
-        raise ValueError("Odds must be complete positive probability triples, or entirely missing.")
     return *(np.log(np.clip(p, 1e-12, 1)) for p in arrays), available
 
 
@@ -117,8 +111,6 @@ def calibrate(frame, metadata, *, robustness=None, robustness_metadata=None, hol
         raise ValueError("Calibration needs multiple leagues and more seasons than the chronological holdout.")
     if frame[["league", "season", "utcDate", "homeTeam", "awayTeam"]].duplicated().any():
         raise ValueError("Calibration contains duplicate matches.")
-    if frame["y"].isna().any() or not frame["y"].isin([0, 1, 2]).all():
-        raise ValueError("Outcomes must be 0 (home), 1 (draw), or 2 (away).")
     origins = pd.to_datetime(frame["forecast_at"], utc=True)
     if (pd.to_datetime(frame["training_last_available_at"], utc=True) > origins).any():
         raise ValueError("Training results extend past a forecast origin.")

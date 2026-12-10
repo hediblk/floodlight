@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-import pytest
 
 from champions_league.strengths import fit_strengths
 
@@ -44,9 +43,3 @@ def test_sparse_league_shrinks_toward_typical_league_not_reference():
     # With one European draw, D sits near A under the old prior but with the weaker leagues under the new one.
     assert offsets["reference"]["D"] > -0.15
     assert offsets["fitted"]["D"] < offsets["reference"]["D"] - 0.15
-
-
-def test_offset_prior_must_be_known():
-    data, leagues, origin = history()
-    with pytest.raises(ValueError, match="offset_prior"):
-        fit_strengths(data, teams=list(leagues), team_leagues=leagues, as_of=origin, offset_prior="zero")

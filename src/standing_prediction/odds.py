@@ -110,19 +110,6 @@ def the_odds_api_archive_snapshots(
     return archive, prices
 
 
-def the_odds_api_snapshot(*, sport_key, competition, api_key=None, regions="eu", timeout=30, fetched_at=None):
-    """Current 1X2 prices for one competition, one row per fixture, for the dated odds archive.
-
-    Rows hold the bookmaker count, the mean of de-margined bookmaker probabilities and Pinnacle's
-    de-margined probabilities when it quotes. `observed_at` is the fetch time, so the archive can be
-    passed as an odds snapshot for forecasts made after it. Costs one API credit per region.
-    """
-    return the_odds_api_archive_snapshots(
-        sport_key=sport_key, competition=competition, api_key=api_key, regions=regions,
-        timeout=timeout, fetched_at=fetched_at,
-    )[0]
-
-
 def _raw_price_snapshot(events, competition, fetched_at):
     rows = []
     for event in events:

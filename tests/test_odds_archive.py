@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from standing_prediction import odds
-from standing_prediction.odds import PROB_COLUMNS, match_odds, the_odds_api_snapshot
+from standing_prediction.odds import PROB_COLUMNS, match_odds, the_odds_api_archive_snapshots
 
 EVENT = {
     "id": "abc", "commence_time": "2026-10-18T14:00:00Z", "home_team": "Arsenal", "away_team": "Chelsea",
@@ -17,21 +17,15 @@ EVENT = {
 }
 
 
-def test_snapshot_summarizes_bookmakers_and_keeps_pinnacle(monkeypatch):
+def test_snapshot_summarizes_bookmakers_and_is_a_valid_odds_snapshot(monkeypatch):
     monkeypatch.setattr(odds, "cached_get", lambda url, params=None, timeout=30: json.dumps([EVENT]))
-    snapshot = the_odds_api_snapshot(sport_key="soccer_epl", competition="PL", api_key="test",
-                                     fetched_at="2026-10-13T05:30:00Z")
+    snapshot = the_odds_api_archive_snapshots(sport_key="soccer_epl", competition="PL", api_key="test",
+                                              fetched_at="2026-10-13T05:30:00Z")[0]
     row = snapshot.iloc[0]
     assert (row.competition, row.books, row.observed_at) == ("PL", 2, "2026-10-13T05:30:00+00:00")
     assert (row.pinnacle_home, row.pinnacle_draw, row.pinnacle_away) == pytest.approx((0.5, 0.25, 0.25))
     assert row[PROB_COLUMNS].sum() == pytest.approx(1)
     assert 0.5 < row.p_home_book < 0.51  # mean of Pinnacle's 0.5 and the other book's de-margined price
-
-
-def test_archived_snapshot_is_a_valid_odds_snapshot(monkeypatch):
-    monkeypatch.setattr(odds, "cached_get", lambda url, params=None, timeout=30: json.dumps([EVENT]))
-    snapshot = the_odds_api_snapshot(sport_key="soccer_epl", competition="PL", api_key="test",
-                                     fetched_at="2026-10-13T05:30:00Z")
     fixtures = pd.DataFrame({"homeTeam": ["Arsenal FC"], "awayTeam": ["Chelsea FC"],
                              "utcDate": [pd.Timestamp("2026-10-18T14:00:00Z")]})
     assert ("Arsenal FC", "Chelsea FC") in match_odds(fixtures, snapshot, as_of="2026-10-14")

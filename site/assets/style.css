@@ -620,8 +620,6 @@ h3.sub + .scroll { margin-top: 8px; }
 .chart svg { display: block; width: 100%; height: auto; }
 .chart .key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 8px; color: var(--dim); font-size: 11px; }
 .chart .key span { display: inline-flex; align-items: center; gap: 7px; }
-.k-line { display: inline-block; width: 18px; height: 2px; background: var(--amber); }
-.k-line.exp { background: repeating-linear-gradient(to right, var(--ink-2) 0 5px, transparent 5px 9px); }
 .chart .line { fill: none; stroke: var(--amber); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .line.exp { stroke: var(--ink-2); stroke-dasharray: 5 4; }
 .chart .pt { fill: var(--amber); stroke: var(--bg); stroke-width: 2; }

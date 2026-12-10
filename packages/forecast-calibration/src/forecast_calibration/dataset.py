@@ -84,12 +84,6 @@ def build_dataset(*, leagues, seasons, out_dir, xg_grid=XG_GRID, xg_scale_grid=X
     leagues = list(dict.fromkeys(leagues))
     xg_grid = sorted(set(float(w) for w in xg_grid))
     xg_scale_grid = sorted(set(float(s) for s in xg_scale_grid))
-    if not seasons or not leagues or prior_seasons < 1 or not xg_grid or any(not 0 <= w <= 1 for w in xg_grid):
-        raise ValueError("Provide leagues, seasons, a nonempty xG grid in [0, 1], and at least one prior season.")
-    if 1.0 not in xg_scale_grid or any(not np.isfinite(s) or s <= 0 for s in xg_scale_grid):
-        raise ValueError("The xG scale grid must be positive and include 1.")
-    if seasons != list(range(min(seasons), max(seasons) + 1)):
-        raise ValueError("Dataset seasons must be consecutive.")
     output = Path(out_dir)
     output.mkdir(parents=True, exist_ok=True)
     config = {"schema_version": 1, "leagues": leagues, "seasons": seasons, "xg_grid": xg_grid, "xg_scale_grid": xg_scale_grid,
