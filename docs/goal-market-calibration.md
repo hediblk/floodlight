@@ -109,11 +109,7 @@ PYTHONDONTWRITEBYTECODE=1 football-calibrate-goals --cache-dir .cache --jobs 4
 
 It writes the replayed raw forecasts to `out/goal-markets/replays.csv` (hashed in the artifact) and the artifact itself. Use `--no-offline` to download missing inputs.
 
-The raked-grid evaluation replays the same matches, keeps each raw grid in `out/goal-grid/` and writes `out/goal-grid/report.json` (`--reuse` rescores the saved grids):
-
-```bash
-PYTHONDONTWRITEBYTECODE=1 football-evaluate-goal-grid --cache-dir .cache --jobs 4
-```
+The raked-grid evaluation is now the `published_vs_raw` comparison in `football-fit-goal-shape` (see [Reproduce](goal-shape.md#reproduce)): its raw and published arms are the Poisson grid before and after raking, each test season raked with the map fitted on earlier seasons only. That reproduces the exact score, 1X2, over 2.5 and BTTS rows of the raked-grid table above. The score shares, the predicted-score hit rates and the shipped-map figure came from `football-evaluate-goal-grid`, retired after the new goal shape; run it at commit `267789b` to reproduce them on the Poisson grid.
 
 ## Limits
 

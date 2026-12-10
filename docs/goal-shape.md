@@ -94,7 +94,7 @@ PYTHONDONTWRITEBYTECODE=1 football-fit-goal-shape --cache-dir .cache --jobs 4
 PYTHONDONTWRITEBYTECODE=1 football-calibrate-goals --cache-dir .cache --jobs 4
 ```
 
-The first writes the replays to `out/goal-shape/replays.csv` (hashed in the artifact) and `goal_shape.json` with its evaluation; `--reuse` refits the saved replays. The second then refits the goal-market map on the new grid.
+The first writes the replays to `out/goal-shape/replays.csv` (hashed in the artifact) and `goal_shape.json` with its evaluation; `--reuse` refits the saved replays and `--out` writes the artifact elsewhere. The replays hold unshrunk Poisson rates, so they do not depend on the shape in use. The evaluation also scores the published grid against the raw Poisson grid (`published_vs_raw`), which was the [raked-grid evaluation](goal-market-calibration.md#a-consistent-score-grid-8-december-2026). The second then refits the goal-market map on the new grid.
 
 ## Limits
 
