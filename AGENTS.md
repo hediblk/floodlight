@@ -37,8 +37,8 @@ The site is plain HTML, CSS and JavaScript. Model outputs reach the site through
 | `data/odds/` | Dated bookmaker observations; kept in R2, fetched with `scripts/state.sh pull`; see its README |
 | `tests/` | Existing pytest suite for model behavior, timing, identities and exports |
 | `docs/` | Forecast examples, evaluation reports, protection specifications and architectural decisions |
-| `.github/workflows/site.yml` | Daily refresh, which stores data to R2, and Cloudflare deployment; started at 01:17 UTC by the cron Worker ([ADR 0006](docs/adr/0006-cloudflare-hosting.md), [ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) |
-| `workers/cron/` | Cloudflare Worker that dispatches the daily `site.yml` refresh at 01:17 UTC |
+| `.github/workflows/site.yml` | Daily refresh, which stores data to R2, and Cloudflare deployment; started at 01:00 UTC by the cron Worker ([ADR 0006](docs/adr/0006-cloudflare-hosting.md), [ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) |
+| `workers/cron/` | Cloudflare Worker that dispatches the daily `site.yml` refresh at 01:00 UTC |
 
 ## Where to start
 

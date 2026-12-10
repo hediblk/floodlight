@@ -12,8 +12,8 @@ export const COMPS = [
 export const LEAGUES = COMPS.filter((c) => c.slug !== "champions-league");
 export const compBySlug = Object.fromEntries(COMPS.map((c) => [c.slug, c]));
 
-// Mirrors the cron in .github/workflows/site.yml (daily, 01:17 UTC).
-export const REFRESH_UTC = { hour: 1, minute: 17 };
+// Mirrors the cron in workers/cron/wrangler.jsonc (daily, 01:00 UTC).
+export const REFRESH_UTC = { hour: 1, minute: 0 };
 const STALE_HOURS = 30;
 
 export const $ = (id) => document.getElementById(id);
@@ -198,7 +198,7 @@ export function setStatus(pageRun, cutoff) {
   $("lamp").classList.toggle("stale", hours > STALE_HOURS);
   $("status-text").textContent = `Updated ${ago(generatedAt)} · ${nextRunText(generatedAt)}`;
   const through = cutoff ? ` · results through ${when(cutoff)}` : "";
-  $("status-text").title = `Model run ${when(generatedAt)}${through} · refreshes daily at 01:17 UTC`;
+  $("status-text").title = `Model run ${when(generatedAt)}${through} · refreshes daily at 01:00 UTC`;
   $("foot-updated").textContent = `Model run ${when(generatedAt)}${through}`;
 }
 // Keep the "updated / next" wording current on a page left open.
