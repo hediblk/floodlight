@@ -53,6 +53,8 @@ def receipts(data):
     rows = []
     for path in sorted(data.glob("history/*/forecasts/*.json")):
         slug, season = path.stem, int(path.parent.parent.name)
+        # shortcut: teams come from the current matches file, so a rebuild after a season rollover leaves
+        # past seasons' teams NULL (a normal load keeps them); keep a per-season fixture map before July 2027.
         matches_path = data / "matches" / f"{slug}.json"
         matches = {str(m["id"]): m for m in json.loads(matches_path.read_text())["matches"]} if matches_path.exists() else {}
         for fixture, receipt in json.loads(path.read_text())["fixtures"].items():
@@ -69,11 +71,16 @@ def odds(root):
         for row in read_csv(path):
             key = (row["competition"], row["match_id"], row["fetched_at"])
             quote = quotes.setdefault(key, {"season": int(path.parent.name)})
-            quote.update({k: v if k == "match_id" else num(v) for k, v in row.items() if v != ""})
+            for k, v in row.items():
+                if v != "":
+                    # Prices files repeat pinnacle_home/draw/away as decimal prices, not probabilities.
+                    if path.stem.endswith("_prices") and k in ("pinnacle_home", "pinnacle_draw", "pinnacle_away"):
+                        k = k.replace("pinnacle_", "pinnacle_price_")
+                    quote[k] = v if k == "match_id" else num(v)
     rows = [[*key, quote.pop("season"), quote["commence_time"], quote["home_team"], quote["away_team"], dumps(quote)]
             for key, quote in sorted(quotes.items())]
-    insert("football_odds_quotes", ["competition", "match_id", "fetched_at", "season", "commence_time",
-                                    "home_team", "away_team", "body"], rows, "ON CONFLICT DO NOTHING")
+    columns = ["competition", "match_id", "fetched_at", "season", "commence_time", "home_team", "away_team", "body"]
+    insert("football_odds_quotes", columns, rows, upsert(columns[:3], columns, "body IS NOT excluded.body"))
 
 
 def results(root):
