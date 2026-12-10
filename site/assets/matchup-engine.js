@@ -48,7 +48,7 @@ function goalProbs(mean, n, trials = null) {
   const q = trials ? Math.min(m / trials, 1 - 1e-12) : 0;
   const log = [];
   for (let k = 0; k <= n; k++) {
-    log.push(trials ? logFact(trials) - logFact(k) - logFact(trials - k) + k * Math.log(q) + (trials - k) * Math.log1p(-q)
+    log.push(trials && k > trials ? -Infinity : trials ? logFact(trials) - logFact(k) - logFact(trials - k) + k * Math.log(q) + (trials - k) * Math.log1p(-q)
       : k * Math.log(m) - m - logFact(k));
   }
   const top = Math.max(...log), p = log.map((x) => Math.exp(x - top));

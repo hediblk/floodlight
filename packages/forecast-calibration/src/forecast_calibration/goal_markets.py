@@ -14,7 +14,7 @@ import pandas as pd
 
 from forecast_calibration import backtest_replay as replay
 from forecast_calibration.dataset import load_season
-from standing_prediction.defaults import CALIBRATION_VERSION, DEFAULT_WEIGHTS
+from standing_prediction.defaults import CALIBRATION_VERSION, DEFAULT_WEIGHTS, GOAL_SHAPE_ARTIFACT
 from standing_prediction.ensemble import blend_probabilities
 from standing_prediction.match_forecasts import describe_match
 
@@ -158,7 +158,8 @@ def main(argv=None):
         "markets": markets,
         "dataset": {"leagues": args.leagues, "seasons": args.seasons, "matches": len(frame),
                     "origins": "Calibration replay origins: Tuesday and Friday 00:00 UTC before each match.",
-                    "weight_calibration_version": CALIBRATION_VERSION, "replays_sha256": replay_hash},
+                    "weight_calibration_version": CALIBRATION_VERSION, "replays_sha256": replay_hash,
+                    "goal_shape_version": GOAL_SHAPE_ARTIFACT.get("version")},
         "evaluation": evaluate(frame, args.first_test),
         "limitations": [
             "Fitted on the five domestic leagues; the Champions League and What if use the same coefficients.",

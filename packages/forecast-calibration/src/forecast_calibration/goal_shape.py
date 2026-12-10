@@ -13,7 +13,7 @@ import pandas as pd
 from scipy.optimize import minimize_scalar
 
 from forecast_calibration.backtest_replay import ROOT
-from forecast_calibration.goal_markets import LEAGUES, fit_logistic, outcomes, replayed_matches
+from forecast_calibration.goal_markets import LEAGUES, fit_logistic, log_loss, outcomes, replayed_matches
 from standing_prediction.defaults import CALIBRATION_VERSION, DEFAULT_WEIGHTS
 from standing_prediction.dixon_coles import score_matrix_from_rates
 from standing_prediction.match_forecasts import rake_goal_markets
@@ -69,12 +69,11 @@ def fit(frame):
 def scores(frame, g):
     y = outcomes(frame)
     hg, ag = frame.homeGoals.to_numpy(), frame.awayGoals.to_numpy()
-    ll = lambda p, o: -(o * np.log(np.clip(p, 1e-12, 1)) + (1 - o) * np.log(np.clip(1 - p, 1e-12, 1)))
     totals = np.stack([g[:, TOTAL == t].sum(axis=1) for t in range(21)], axis=1)
     observed = np.arange(20)[None, :] >= (hg + ag)[:, None]
     return {"exact": exact_loss(frame, g),
             "1x2": -np.log(np.clip(outcome_mass(g)[np.arange(len(g)), np.sign(ag - hg) + 1], 1e-12, None)),
-            "over_2_5": ll(g[:, TOTAL >= 3].sum(axis=1), y["over"]), "btts": ll(g[:, 1:, 1:].sum(axis=(1, 2)), y["both"]),
+            "over_2_5": log_loss(g[:, TOTAL >= 3].sum(axis=1), y["over"]), "btts": log_loss(g[:, 1:, 1:].sum(axis=(1, 2)), y["both"]),
             "total_goals_rps": ((np.cumsum(totals, axis=1)[:, :-1] - observed) ** 2).sum(axis=1) / 20}
 
 

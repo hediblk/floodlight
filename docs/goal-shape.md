@@ -13,9 +13,9 @@ Over 19,763 replayed domestic matches (2015/16–2025/26), the Poisson grid had 
 
 - **Openness shrink.** A match's openness is half the summed attack and defence of both clubs: its log goal level relative to an average pairing. Both log rates drop by (1 − s) × openness. The gap between the two sides is unchanged, and so is the average level. A club's league offset adds to its attack and subtracts from its defence, so offsets cancel out of openness. `DixonColesModel.expected_goals` applies it, and `club_ratings` does the same for points shares and goals per game.
 - **Binomial goals.** Each side's goals are binomial with n trials and the rate as its mean, so the variance is rate × (1 − rate / n). That is closest to Poisson in low-scoring games and furthest in high-scoring ones, as observed. The Dixon–Coles correction uses each side's P(1)/P(0) in place of its rate. For Poisson that is the rate itself, and for any count distribution it keeps both margins. ρ is still the one fitted with the strengths. `score_matrix_from_rates` builds the grid.
-- **Unchanged.** Strengths, ρ and the Champions League market terms are still fitted by Poisson likelihood, which gets the means right whatever the dispersion. Extra time keeps Poisson goals at a third of the (shrunk) rates: binomial needs whole trials, and at extra-time rates of about 0.4 its variance would be within 3% of Poisson.
+- **Unchanged.** Strengths and ρ are still fitted by Poisson likelihood, which gets the means right whatever the dispersion. The Champions League market terms also still match archived 1X2 prices on the Poisson grid; see Limits. Extra time keeps Poisson goals at a third of the (shrunk) rates: binomial needs whole trials, and at extra-time rates of about 0.4 its variance would be within 3% of Poisson.
 
-[`goal_shape.json`](../src/standing_prediction/goal_shape.json), version `shape-74e119903fc0`, holds s = 0.649 and n = 35. Without the file, the model is the earlier Poisson model exactly. Forecasts load it and never refit it. `calibrated_weights.json` is unchanged.
+[`goal_shape.json`](../src/standing_prediction/goal_shape.json), version `shape-74e119903fc0`, holds s = 0.649 and n = 35. Without the file, the model is the earlier Poisson model exactly. Forecasts load it and never refit it. The goal-market map records the shape version it was fitted on, and the defaults refuse to load a map fitted on another shape. Forecast metadata records `goal_shape_version` beside `weight_calibration_version`. `calibrated_weights.json` is unchanged.
 
 ## Fixed before scoring
 
@@ -54,6 +54,8 @@ Either shape alone loses to the published grid, which already corrects totals th
 
 All three bars pass. BTTS without the map is slightly worse than today's mapped value, so the map was [refitted on the new grid](goal-market-calibration.md#refit-on-the-new-goal-grid-10-december-2026) and raking stays. With the refitted map, also fitted on earlier seasons only, exact score is −0.0026 (SE 0.0005), over 2.5 +0.0001 (SE 0.0003) and BTTS −0.0002 (SE 0.0002).
 
+"Published today" above refits the Poisson map on earlier seasons for each test season. The live site used one map fitted on all of 2015/16–2025/26, which flatters it on these matches. Against that frozen map, the expanding-window new grid with its refitted map still clears the bar: exact score −0.0022 (SE 0.0005, 9 of 9 seasons), 1X2 −0.0001 (SE 0.0001), over 2.5 +0.0003 (SE 0.0004), BTTS −0.0001 (SE 0.0002). Without a map, over 2.5 is +0.0001 and BTTS +0.0003 against the frozen map, so the map rule gives the same answer. The shipped shape and map, both fitted on all seasons, score exact −0.0028 (SE 0.0005) against it.
+
 | Test matches | Observed | Poisson | Published today | New grid | New grid, mapped |
 | --- | --- | --- | --- | --- | --- |
 | Goals per match | 2.789 | 2.802 | 2.846 | 2.785 | 2.832 |
@@ -80,7 +82,7 @@ The new grid is better, by 1.7 SE.
 - Every probability moves a little. In the frozen regression cases, 1X2 chances moved by at most 0.013, expected goals by 0.21, domestic finishing positions by 1.0 point and Champions League stage chances by 1.3 points, including the reordering of simulation draws.
 - Domestic title and relegation chances barely move: the season simulations draw points from the blended 1X2, and only the Dixon–Coles share of the blend responds.
 - Club ratings (points share against an average club) and their goals per game take the shrink.
-- The What if engine reads `goal_shape` from each engine block in `matchups.json`; blocks without it stay Poisson, so retained or older files still match their reference cases.
+- Each What if engine block in `matchups.json` carries the `goal_shape` and `goal_calibration` its reference cases were made with. A retained block from an older file has no `goal_shape`, so it stays Poisson, and the exporter gives it the file-level map it shipped with, so it still matches its reference cases.
 - Published receipts and history keep the values they were published with. Finished fixtures without a receipt are reconstructed with the new model on every build.
 
 ## Reproduce
@@ -96,8 +98,10 @@ The first writes the replays to `out/goal-shape/replays.csv` (hashed in the arti
 
 ## Limits
 
-- The 2015/16–2025/26 seasons also chose the xG weight and scale, so the expanding window is not a fully independent holdout.
+- The 2015/16–2025/26 seasons also chose the xG weight and scale, and the shape itself (shrink plus binomial, and the trials grid) was picked by screening on the same 2017/18–2025/26 test matches, so the expanding window is not a fully independent holdout. The margin, over 4 SE, is large next to a choice among six candidates.
 - The shape is fitted on the five domestic leagues; the Champions League and What if reuse it untested, apart from the domestic two-leg proxy.
+- The Champions League fit matches archived 1X2 prices on the Poisson grid, but forecasts use the binomial grid, which gives clear favourites a little more at the same rates (about +0.5 points at rates 2.0 and 1.0, +0.9 at 3.2 and 0.6) before the Elo blend. The Champions League quote evaluation has not been rerun on the new grid.
+- The Dixon–Coles factors are clipped at zero. At extreme rates with a strongly negative ρ a clipped cell shifts a margin by up to about 0.00005; the margins are exact otherwise.
 - 2026/27 so far points the other way. Recheck when the season is complete.
 - The refitted map barely moves the new grid (over 2.5 +0.0004, BTTS −0.0002, both within noise), below the bar that adopted it. Retiring the map and raking is a candidate follow-up.
 - The draw rate stays low (24.5% against 25.2%); that is a 1X2 question.

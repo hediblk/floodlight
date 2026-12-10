@@ -37,7 +37,8 @@
     "matches": 19763,
     "origins": "Calibration replay origins: Tuesday and Friday 00:00 UTC before each match.",
     "weight_calibration_version": "global-4c0170be18f1",
-    "replays_sha256": "2572772f82f2f72a17f110844272568c6d3601116c56bb6dfa7fea2b6e1716b3"
+    "replays_sha256": "2572772f82f2f72a17f110844272568c6d3601116c56bb6dfa7fea2b6e1716b3",
+    "goal_shape_version": "shape-74e119903fc0"
   },
   "evaluation": {
     "test_seasons": [

@@ -193,7 +193,7 @@ function renderResults(view, partial = false) {
     hero = { p: p[k], text: [`${short(home)} win`, "Draw", `${short(away)} win`][k] };
   }
   // Each game's displayed grid is raked to the recalibrated goal markets; the tie maths keep the unraked grid.
-  legs.forEach((leg) => { leg.raked = rake(leg.grid, data.goal_calibration); });
+  legs.forEach((leg) => { leg.raked = rake(leg.grid, engine.goal_calibration || data.goal_calibration); });
   if (state.leg == null || state.leg >= legs.length || (state.played && state.leg === 0)) state.leg = state.played ? 1 : 0;
   const shown = legs[state.leg];
   const caption = mode === "final" ? "One game on neutral ground; extra time, then penalties"

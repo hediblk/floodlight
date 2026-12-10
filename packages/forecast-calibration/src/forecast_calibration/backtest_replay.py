@@ -9,6 +9,8 @@ import numpy as np
 import pandas as pd
 
 from forecast_calibration.dataset import XG_COMPETITIONS, dc_prefix, feature_code_hash, load_season
+from standing_prediction.defaults import GOAL_CALIBRATION_ARTIFACT, GOAL_SHAPE_ARTIFACT
+from standing_prediction.dixon_coles import outcome_probs_from_matrix, score_matrix_from_rates
 from standing_prediction.match_forecasts import describe_match
 from standing_prediction.odds import FOOTBALL_DATA_UK_BASE, _football_data_uk_season_code
 from standing_prediction.predict_positions import fit_model_components
@@ -96,6 +98,8 @@ def replay_season(league, season, cache_dir, out_dir, features=None, offline=Tru
         "match_forecasts_code": _digest((ROOT / "src/standing_prediction/match_forecasts.py").read_bytes()),
         "feature_code": feature_code_hash(),
         "features": feature_hash,
+        "goal_shape": GOAL_SHAPE_ARTIFACT.get("version"),
+        "goal_calibration": GOAL_CALIBRATION_ARTIFACT.get("version"),
     }
     part = out_dir / "parts" / f"{league}_{season}.csv"
     stamp = part.with_suffix(".json")
@@ -157,10 +161,12 @@ def replay_season(league, season, cache_dir, out_dir, features=None, offline=Tru
                 prefix = dc_prefix(artifact_data["xg_weight"], artifact_data["xg_scale"])
                 saved_dc = np.asarray([match[f"{prefix}_{c}"] for c in "hda"], dtype=float)
                 saved_elo = np.asarray([match[f"elo_{c}"] for c in "hda"], dtype=float)
-                drift = max(np.max(np.abs(dc_probs - saved_dc)), np.max(np.abs(elo_probs - saved_elo)))
+                # The saved features predate the goal shape, so check them on the plain Poisson grid; forecasts use the shaped one.
+                lam, mu = model.expected_goals(home, away, shrink=1.0)
+                poisson = np.asarray(outcome_probs_from_matrix(score_matrix_from_rates(lam, mu, model.rho, trials=None)[1]))
+                drift = max(np.max(np.abs(poisson - saved_dc)), np.max(np.abs(elo_probs - saved_elo)))
                 if drift > 1e-6:
                     raise ValueError(f"Replay probability drift {league}/{season}: {drift}")
-                dc_probs = saved_dc
                 elo_probs = saved_elo
             weights = artifact_data["no_odds_weights"]
             logits = weights["main"] * np.log(np.clip(dc_probs, 1e-12, 1))
