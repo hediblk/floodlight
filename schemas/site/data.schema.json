@@ -972,19 +972,6 @@
       },
       "required": ["generated_at", "season", "window", "form", "leagues", "clubs"]
     },
-    "highlightRunner": {
-      "type": "object",
-      "properties": {
-        "player": {"$ref": "#/$defs/string"},
-        "club_id": {"type": "integer", "minimum": 1},
-        "fixture": {"type": "integer", "minimum": 1},
-        "minutes": {"type": "number", "exclusiveMinimum": 0},
-        "distance": {"type": "number", "minimum": 0},
-        "top_speed": {"type": "number", "minimum": 0}
-      },
-      "required": ["player", "club_id", "fixture", "minutes", "distance", "top_speed"],
-      "additionalProperties": false
-    },
     "highlights": {
       "type": "object",
       "properties": {
@@ -1037,24 +1024,9 @@
             "required": ["competition", "id", "kickoff", "clock", "player", "own_goal", "at_85", "score"],
             "additionalProperties": false
           }
-        },
-        "runners": {
-          "anyOf": [
-            {"type": "null"},
-            {
-              "type": "object",
-              "properties": {
-                "md": {"type": "integer", "minimum": 1},
-                "speed": {"type": "array", "items": {"$ref": "#/$defs/highlightRunner"}},
-                "distance": {"type": "array", "items": {"$ref": "#/$defs/highlightRunner"}}
-              },
-              "required": ["md", "speed", "distance"],
-              "additionalProperties": false
-            }
-          ]
         }
       },
-      "required": ["generated_at", "season", "late_from", "scorers", "late_points", "late_games", "runners"]
+      "required": ["generated_at", "season", "late_from", "scorers", "late_points", "late_games"]
     },
     "historyTeam": {
       "type": "object",

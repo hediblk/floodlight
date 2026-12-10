@@ -264,8 +264,9 @@ def download_cards(page):
 def visit(context, url, origin, selectors, rows, opened, interactions=()):
     problems = []
     page = context.new_page()
-    # A missing per-match, notes, rating-month or squad file is a documented state (no data), so its 404 is not a failure.
-    optional = lambda url: "/data/match/" in url or "/data/notes/" in url or "/ratings/" in url or "/data/squads/" in url
+    # A missing per-match, notes, rating-month, squad or highlights file is a documented state (no data), so its 404 is not a failure.
+    optional = lambda url: ("/data/match/" in url or "/data/notes/" in url or "/ratings/" in url or "/data/squads/" in url
+                            or url.split("?")[0].endswith("/data/highlights.json"))
     page.on("console", lambda msg: msg.type == "error" and not optional(msg.location.get("url", ""))
             and problems.append(f"console: {msg.text}"))
     page.on("pageerror", lambda exc: problems.append(f"exception: {exc}"))

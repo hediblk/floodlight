@@ -93,6 +93,7 @@ function club(id, fallback, size = "inline") {
 const fixture = (m, middle, size = "inline") => `<span class="h-fix">${club(m.home_id, m.home, size)}${middle}${club(m.away_id, m.away, size)}</span>`;
 const result = (m) => `<a class="h-sc" href="${matchHref(m)}" title="Match page">${score(m.score)}</a>`;
 const versus = '<span class="h-v">v</span>';
+const wide = (label, table) => `<div class="scroll" role="region" tabindex="0" aria-label="${label}">${table}</div><p class="h-swipe">Swipe for more columns →</p>`;
 function frame(legend, body, span, cls = "") {
   return body ? `<fieldset class="frame h-${span}${cls ? ` ${cls}` : ""}"><legend>${legend}</legend>${body}</fieldset>` : "";
 }
@@ -130,7 +131,7 @@ function hero() {
   const r = outcome(m.score), p = m.p[r];
   const winner = r === 0 ? homeName(m) : r === 2 ? awayName(m) : null;
   const gap = r === 1 || !m.xg ? 0 : (r === 0 ? 1 : -1) * (m.xg[0] - m.xg[1]);
-  const xg = m.xg ? ` xG ${m.xg[0].toFixed(2)}–${m.xg[1].toFixed(2)}${r === 1 ? "." : gap >= 0.5 ? ": they earned it." : gap <= -0.5 ? ": the chances said otherwise." : ": close on chances."}` : "";
+  const xg = m.xg ? ` xG ${m.xg[0].toFixed(2)}–${m.xg[1].toFixed(2)}${r === 1 ? "." : gap >= 0.5 ? ": they had the better chances." : gap <= -0.5 ? ": the chances said otherwise." : ": close on chances."}` : "";
   const given = winner ? `We gave <b>${esc(winner)}</b> a <b>${pct1(p)}</b> chance` : `We gave the draw a <b>${pct1(p)}</b> chance`;
   const s = swing(m);
   const word = s && (s.k === "title" && m.comp === UCL ? "winning" : raceLabel(m.comp, s.k).toLowerCase());
@@ -209,10 +210,10 @@ ${past?.length ? spark([...past, lead.title]) : '<span class="h-spark"></span>'}
 function upsets() {
   const list = D.upsets.slice(1, 6);
   if (!list.length) return "";
-  const word = { won: "favourite won on xG", lost: "deserved on xG", level: "level on xG" };
+  const word = { won: "favourite won on xG", lost: "favourite outshot on xG", level: "level on xG" };
   const rows = list.map((m) => `<li>${fixture(m, result(m))}<span class="h-ch">${pct1(m.p[outcome(m.score)])}</span>
 <small>${compBySlug[m.comp].short} · ${outcome(m.score) === 1 ? "draw" : "upset"} · ${word[m.miss?.xg] ?? "no xG"}</small></li>`).join("");
-  return frame("Upsets · chance we gave it", `<ol class="h-list h-upsets">${rows}</ol>${more("How we miss", "#model/misses")}`, "s4");
+  return frame("Upsets · chance we gave it", `<ol class="h-list h-upsets">${rows}</ol>${more("How we miss", "#model/misses")}`, "s6");
 }
 
 function robbery() {
@@ -230,7 +231,7 @@ function robbery() {
 <p class="h-lede">On those chances ${who} <b class="h-amber">${Math.round(xp[best] * 100)} times in 100</b>. ${happened}</p>
 <p class="h-three"><span>Home ${pct1(xp[0])}</span><span>Draw ${pct1(xp[1])}</span><span>Away ${pct1(xp[2])}</span></p>
 ${others ? `<ol class="h-list h-mini">${others}</ol>` : ""}
-<p class="note">On chances: each side&rsquo;s goals drawn from its match xG. A description, not a forecast.</p>`, "s4");
+<p class="note">On chances: each side&rsquo;s goals drawn from its match xG. A description, not a forecast.</p>`, "s6");
 }
 
 function chaos() {
@@ -255,7 +256,7 @@ function chaos() {
 <div class="h-dots" role="img" aria-label="${counts.called} called, ${counts.draw} draws, ${counts.upset} upsets">${dots}</div>
 <p class="h-key"><span><i class="called"></i>Called ${counts.called}</span><span><i class="draw"></i>Draw ${counts.draw}</span><span><i class="upset"></i>Upset ${counts.upset}</span></p>
 <table class="board h-tight"><thead><tr><th class="l">Log loss this week</th><th>lower wins</th></tr></thead><tbody>${board}</tbody></table>
-<p class="note">${line}${over}</p>`, "s4");
+<p class="note">${line}${over}</p>`, "s6");
 }
 
 function lateShow() {
@@ -270,29 +271,7 @@ function lateShow() {
       return `<li><span class="h-late-min">${esc(g.clock)}&rsquo;</span>${fixture(m, result(m))}<small>${who}was ${score(g.at_85)} at 85&rsquo;</small></li>`;
     }).join("");
   return rows ? frame("The late show · after 85&rsquo;", `<ol class="h-list h-late">${rows}</ol>
-<p class="note">Goals from the 85th minute on that changed this week&rsquo;s results.</p>`, "s4") : "";
-}
-
-function exact() {
-  const hits = D.week.filter((m) => m.call && m.call[0] === m.score[0] && m.call[1] === m.score[1]).sort((a, b) => a.call[2] - b.call[2]);
-  if (!hits.length) return "";
-  const best = hits[0];
-  const chips = hits.map((m) => `<li><a href="${matchHref(m)}" title="${esc(`${homeName(m)} v ${awayName(m)}`)}">${clubCrest(m.home_id, "inline")}<b>${score(m.score)}</b>${clubCrest(m.away_id, "inline")}<span class="h-p">${pct1(m.call[2])}</span></a></li>`).join("");
-  return frame("Called it exactly", `
-<div class="h-big"><b>${hits.length}</b><span>exact score${hits.length === 1 ? "" : "s"} called<br><span class="h-dim">out of ${D.week.length} games</span></span></div>
-<p class="h-lede">Rarest: ${esc(homeName(best))} ${score(best.score)} ${esc(awayName(best))}, which we gave <b class="h-amber">${pct1(best.call[2])}</b> (1 in ${Math.round(1 / best.call[2])}).</p>
-<ul class="h-chips">${chips}</ul>`, "s4");
-}
-
-function legs() {
-  const r = D.highlights?.runners;
-  if (!r?.speed.length) return "";
-  const rows = r.speed.map((p) => `<li><span class="h-who">${clubCrest(p.club_id, "inline")}<span class="h-nm" title="${esc(p.player)}">${esc(player(p.player))}</span></span>
-<span class="h-track"><i style="width:${(clamp((p.top_speed - 30) / 6) * 100).toFixed(0)}%"></i></span><b>${p.top_speed.toFixed(1)}</b></li>`).join("");
-  const d = r.distance[0];
-  const ground = d ? `<p class="h-lede">Most ground: <b>${esc(d.player)}</b> (${esc(nameOf(d.club_id))}), <b class="h-amber">${d.distance.toFixed(1)} km</b>.</p>` : "";
-  return frame(`Fastest legs · UCL matchday ${r.md}`, `<ol class="h-list h-bars h-speed">${rows}</ol>${ground}
-<p class="note">Top speed in km/h; bars start at 30. UEFA tracking data.</p>`, "s4");
+<p class="note">Goals from the 85th minute on that changed this week&rsquo;s results.</p>`, "s6") : "";
 }
 
 /* ---------- coming up ---------- */
@@ -346,7 +325,7 @@ function watchability() {
 <td class="h-score"><a href="${matchHref(r.m)}" title="Match page">${r.score}</a></td></tr>`;
   }).join("");
   return frame("Watchability · next 7 days", `<div class="scroll"><table class="board h-watch"><thead><tr><th></th><th class="l">When</th><th class="l">Game</th><th class="h-q">Q C S G</th><th>Score</th></tr></thead><tbody>${body}</tbody></table></div>
-<p class="note">Q quality (both clubs&rsquo; ratings) · C closeness (how even the three chances are) · S stakes (the biggest swing over its race bar) · G expected goals. Weighted 35 · 25 · 25 · 15.</p>`, "s6");
+<p class="note">The score ranks this week&rsquo;s games against each other, 0–100. Q quality (both clubs&rsquo; ratings) · C closeness (how even the three chances are) · S stakes (the biggest swing over its race bar) · G expected goals, weighted 35 · 25 · 25 · 15. Quality and goals run from this week&rsquo;s lowest to its highest.</p>`, "s6");
 }
 
 function specials() {
@@ -397,7 +376,7 @@ function power() {
 <td>${c.attack.toFixed(1)}</td><td>${c.defense.toFixed(1)}</td></tr>`;
   }).join("");
   const since = D.base ? ` Arrows: places since Monday ${utcDay(D.base)}.` : "";
-  return frame("Power ranking · Europe", `<div class="scroll"><table class="board h-power"><thead><tr><th class="rk">#</th><th></th><th class="l">Club</th><th class="l"></th><th>Rating</th><th>Att</th><th>Def</th></tr></thead><tbody>${rows}</tbody></table></div>
+  return frame("Power ranking · Europe", `${wide("Power ranking", `<table class="board h-power"><thead><tr><th class="rk">#</th><th></th><th class="l">Club</th><th class="l"></th><th>Rating</th><th>Att</th><th>Def</th></tr></thead><tbody>${rows}</tbody></table>`)}
 <p class="note">One scale for ${D.clubs.size} clubs.${since}</p>${more("Full ranking", "#clubs")}`, "s5");
 }
 
@@ -416,13 +395,13 @@ function strengthMap() {
   const marks = pts.map((p, i) => {
     const tip = esc(`${p.name} · attack ${p.attack.toFixed(1)} · defence ${p.defense.toFixed(1)}`);
     const pos = `left:${X(p.attack).toFixed(2)}%;top:${Y(p.defense).toFixed(2)}%`;
-    if (i >= LABELLED) return `<a class="h-pt dot" href="#clubs/${p.slug}" style="${pos}" data-tip="${tip}" aria-label="${esc(p.name)}"><i></i></a>`;
+    if (i >= LABELLED) return `<a class="h-pt dot" href="#clubs/${p.slug}" style="${pos}" data-tip="${tip}" aria-label="${tip}"><i></i></a>`;
     const [cx, cy] = centre(p), w = p.name.length * 7.2 + 6;
     const spots = [["r", [cx + 14, cy - 6, cx + 14 + w, cy + 6]], ["l", [cx - 14 - w, cy - 6, cx - 14, cy + 6]],
       ["t", [cx - w / 2, cy - 28, cx + w / 2, cy - 15]], ["b", [cx - w / 2, cy + 15, cx + w / 2, cy + 28]]];
     const spot = spots.find(([, b]) => free(b));
     if (spot) boxes.push(spot[1]);
-    return `<a class="h-pt" href="#clubs/${p.slug}" style="${pos}" data-tip="${tip}" aria-label="${esc(p.name)}">${clubCrest(p.id, "row") || "<i></i>"}${spot ? `<em class="${spot[0]}">${esc(p.name)}</em>` : ""}</a>`;
+    return `<a class="h-pt" href="#clubs/${p.slug}" style="${pos}" data-tip="${tip}" aria-label="${tip}">${clubCrest(p.id, "row") || "<i></i>"}${spot ? `<em class="${spot[0]}">${esc(p.name)}</em>` : ""}</a>`;
   }).join("");
   const ticks = (lo, hi) => { const out = []; for (let v = Math.ceil(lo / 5) * 5; v <= hi; v += 5) out.push(v); return out; };
   const grid = ticks(x0, x1).map((v) => `<span class="gx" style="left:${X(v).toFixed(2)}%"><b>${v}</b></span>`).join("")
@@ -432,7 +411,7 @@ function strengthMap() {
 <span class="mx" style="left:${X(median(xs)).toFixed(2)}%"></span><span class="my" style="top:${Y(median(ys)).toFixed(2)}%"></span>
 <span class="q q1">Complete</span><span class="q q2">Built on defence</span><span class="q q3">Built on attack</span><span class="q q4">Chasing</span>
 ${marks}<span class="h-ax h-axx">Attack →</span><span class="h-ax h-axy">Defence ↑</span></div>
-<p class="note">Crests: the top ${LABELLED} by rating. Dashed lines: the medians of these 32. Defence is higher when a club concedes less.</p>`, "s7");
+<p class="note">Crests: the top ${LABELLED} by rating. Dashed lines: the medians of these 32. Defence is higher when a club concedes less.</p>`, "s7", "h-map");
 }
 
 /* a diverging bar row: positive to the right in green, negative to the left in red */
@@ -509,7 +488,7 @@ function road() {
   const cell = (v, lit) => `<td${lit ? ' class="lit"' : ""}><i class="h-bulb" style="background:${bulb(v, 100)}"></i>${pct(v)}</td>`;
   const rows = [...t.teams].sort((a, b) => b.title - a.title).slice(0, 10).map((x) => `<tr><td class="l">${club(x.id, x.name, "row")}</td><td class="h-dim">${x.position}</td>
 ${stages.map(([k]) => cell(x.stages?.[k] ?? 0)).join("")}${cell(x.title, true)}</tr>`).join("");
-  return frame("Road to the final", `<div class="scroll"><table class="board h-road"><thead><tr><th class="l">Club</th><th>Now</th>${stages.map(([, h]) => `<th>${h}</th>`).join("")}<th>Win</th></tr></thead><tbody>${rows}</tbody></table></div>
+  return frame("Road to the final", `${wide("Road to the final", `<table class="board h-road"><thead><tr><th class="l">Club</th><th>Now</th>${stages.map(([, h]) => `<th>${h}</th>`).join("")}<th>Win</th></tr></thead><tbody>${rows}</tbody></table>`)}
 <p class="note">${t.n_sim.toLocaleString("en-US")} simulated tournaments. Bulb brightness is the chance.</p>${more("Projected bracket", `#${UCL}`)}`, "s7");
 }
 
@@ -548,18 +527,25 @@ function record() {
     return `<tr><td class="l h-name">${c.label}</td><td>${v.n}</td><td>${Math.round((v.called / v.n) * 100)}%</td><td class="lit">${v.model.log_loss.toFixed(3)}</td>
 <td>${elo == null ? "–" : elo.toFixed(3)}</td><td>${mv(LN3 - v.model.log_loss, 3)}</td></tr>`;
   }).join("");
-  return frame("Our record · this season", `<div class="scroll"><table class="board"><thead><tr><th class="l">Competition</th><th>Games</th><th>Called</th><th>Log loss</th><th>Elo</th><th>vs guess</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="note">${sc.all.called} of ${sc.all.n} favourites called. Lower log loss is better; the blind guess scores ${LN3.toFixed(3)}.</p>${more("How we miss", "#model/misses")}`, "s8");
+  const hits = D.week.filter((m) => m.call && m.call[0] === m.score[0] && m.call[1] === m.score[1]).sort((a, b) => a.call[2] - b.call[2]);
+  const best = hits[0];
+  const exact = best ? `<p class="h-lede">This week we called <b class="h-amber">${hits.length}</b> exact score${hits.length === 1 ? "" : "s"} in ${D.week.length} games. The rarest: <a href="${matchHref(best)}">${esc(homeName(best))} ${score(best.score)} ${esc(awayName(best))}</a>, given ${pct1(best.call[2])}.</p>` : "";
+  return frame("Our record · this season", `${wide("Our record by competition", `<table class="board"><thead><tr><th class="l">Competition</th><th>Games</th><th>Called</th><th>Log loss</th><th>Elo</th><th>vs guess</th></tr></thead><tbody>${rows}</tbody></table>`)}
+${exact}<p class="note">${sc.all.called} of ${sc.all.n} favourites called, ${sc.all.exact} exact scores. Lower log loss is better; the blind guess scores ${LN3.toFixed(3)}.</p>${more("How we miss", "#model/misses")}`, "s8");
 }
 
 function calibration() {
   const bins = (D.scorecard?.all?.calibration || []).filter((b) => b.n > 0 && b.probability != null);
   if (!bins.length) return "";
+  const near = bins.find((b) => b.lo <= 0.7 && 0.7 < b.hi);
+  const said = (b) => `said ${Math.round(b.probability * 100)}%, happened ${Math.round(b.observed * 100)}% (${b.n} outcomes)`;
+  const ticks = [0, 50, 100].map((v) => `<span class="tx" style="left:${v}%">${v}%</span><span class="ty" style="bottom:${v}%">${v}%</span>`).join("");
   const dots = bins.map((b) => `<i style="left:${(b.probability * 100).toFixed(1)}%;bottom:${(b.observed * 100).toFixed(1)}%;--s:${Math.round(Math.max(5, Math.min(16, Math.sqrt(b.n) * 0.8)))}px"
-data-tip="Said ${Math.round(b.probability * 100)}% · happened ${Math.round(b.observed * 100)}% · ${b.n} outcomes"></i>`).join("");
-  return frame("When we say 70%", `<div class="h-calib" role="img" aria-label="Calibration: the chance we gave against how often it happened">
-<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0"/></svg>${dots}
+data-tip="${said(b)}"></i>`).join("");
+  return frame("When we say 70%", `<div class="h-calib" role="img" aria-label="${esc(`Calibration, the chance we gave against how often it happened: ${bins.map(said).join("; ")}`)}">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0"/></svg>${ticks}${dots}
 <span class="h-ax h-axx">We said →</span><span class="h-ax h-axy">It happened ↑</span></div>
+${near ? `<p class="h-lede">Outcomes we gave ${Math.round(near.lo * 100)}–${Math.round(near.hi * 100)}% happened <b class="h-amber">${Math.round(near.observed * 100)}%</b> of the time (${near.n} outcomes).</p>` : ""}
 <p class="note">Every outcome this season, binned by the chance we gave it. On the dashed line, 70% happens 70% of the time.</p>`, "s4");
 }
 
@@ -578,8 +564,8 @@ function page() {
   const ucl = D.tables[UCL];
   const sections = [
     ["", "", [hero, races]],
-    ["The week that was", `${span(D.now - 7 * DAY, D.now)} · ${D.week.length} games`, [upsets, robbery, chaos, lateShow, exact, legs]],
     ["Coming up", `${span(D.now + DAY, D.now + 7 * DAY)} · ${D.next.length} games`, [bigGame, watchability, specials]],
+    ["The week that was", `${span(D.now - 7 * DAY, D.now)} · ${D.week.length} games`, [upsets, robbery, chaos, lateShow]],
     ["The season", "Ratings on one European scale", [power, strengthMap, luck, boot, movers, latePoints]],
     ["Champions League", ucl ? `${ucl.played_fixtures} games played · ${ucl.remaining_fixtures} to go` : "", [road, bubble]],
     ["Under the floodlights", "How the forecasts are doing", [record, calibration]],

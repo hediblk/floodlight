@@ -10,7 +10,7 @@ from validate_site_data import validate_payload
 ROOT = Path(__file__).resolve().parents[1]
 COMPETITIONS = ["premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1", "champions-league"]
 LATE = 85  # goals from this displayed minute on count as late
-SCORERS, RUNNERS = 10, 5
+SCORERS = 10
 
 
 def points(home, away):
@@ -32,7 +32,7 @@ def goals(events, before=None):
 
 def build(data):
     scorers = defaultdict(lambda: {"league": 0, "ucl": 0, "pens": 0})
-    late_points, late_games, runs = defaultdict(int), [], defaultdict(list)
+    late_points, late_games = defaultdict(int), []
     season = json.loads((data / "champions-league.json").read_text())["season"]
     for slug in COMPETITIONS:
         table = json.loads((data / f"{slug}.json").read_text())
@@ -59,23 +59,11 @@ def build(data):
                     late_games.append({"competition": slug, "id": match["id"], "kickoff": match["kickoff"],
                                        "clock": last["clock"], "player": last["players"][0] if last["players"] else None,
                                        "own_goal": last["type"] == "own_goal", "at_85": before, "score": match["score"]})
-            if slug == "champions-league" and match.get("stage") == "LEAGUE_STAGE" and detail.get("physical"):
-                for side, club in (("h", match["home_id"]), ("a", match["away_id"])):
-                    for player in detail["physical"][side]["players"]:
-                        runs[match["md"]].append({"player": player["player"], "club_id": club, "fixture": match["id"],
-                                                  "minutes": player["minutes"], "distance": round(player["distance"], 2),
-                                                  "top_speed": round(player["top_speed"], 2)})
     names = {}
     for slug in COMPETITIONS:
         for match in json.loads((data / f"matches/{slug}.json").read_text())["matches"]:
             names[match["home_id"]], names[match["away_id"]] = match["home"], match["away"]
     top = sorted(scorers.items(), key=lambda kv: (-(kv[1]["league"] + kv[1]["ucl"]), kv[1]["pens"], kv[0][0]))[:SCORERS]
-    runners = None
-    if runs:
-        md = max(runs)
-        rows = runs[md]
-        runners = {"md": md, "speed": sorted(rows, key=lambda r: -r["top_speed"])[:RUNNERS],
-                   "distance": sorted([r for r in rows if r["minutes"] >= 90], key=lambda r: -r["distance"])[:3]}
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "season": season,
@@ -84,12 +72,11 @@ def build(data):
         "late_points": sorted(({"club_id": club, "club": names.get(club, ""), "points": change}
                                for club, change in late_points.items() if change), key=lambda r: (-r["points"], r["club"])),
         "late_games": sorted(late_games, key=lambda r: r["kickoff"]),
-        "runners": runners,
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Summarise this season's match timelines and running data for the home page.")
+    parser = argparse.ArgumentParser(description="Summarise this season's match timelines for the home page.")
     parser.add_argument("--data", type=Path, default=ROOT / "site/data")
     args = parser.parse_args()
     highlights = build(args.data)
