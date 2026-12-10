@@ -15,7 +15,8 @@ def test_market_loss_is_cross_entropy_of_the_model_outcome_probabilities():
     weights = np.array([1.0, 2.0, 0.5])
     expected = 0.0
     for i in range(3):
-        _, matrix = score_matrix_from_rates(mu_home[i], mu_away[i], rho)
+        # Strength fitting, the market terms included, keeps Poisson goals.
+        _, matrix = score_matrix_from_rates(mu_home[i], mu_away[i], rho, trials=None)
         probs = np.array([np.tril(matrix, -1).sum(), np.trace(matrix), np.triu(matrix, 1).sum()])
         expected -= weights[i] * np.dot(quoted[i], np.log(probs))
     loss, *_ = _market_terms(mu_home, mu_away, rho, quoted, weights)

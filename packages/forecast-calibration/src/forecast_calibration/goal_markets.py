@@ -48,11 +48,15 @@ def replayed_matches(job, *, cache_dir, offline):
             continue  # No results before the season's first origin.
         for match in group.itertuples(index=False):
             _, matrix = model.score_matrix(match.homeTeam, match.awayTeam)
-            p = blend_probabilities(model.match_outcome_probs(match.homeTeam, match.awayTeam),
-                                    p_elo=elo.predict_probs(match.homeTeam, match.awayTeam), weights=DEFAULT_WEIGHTS)
+            lam, mu = model.expected_goals(match.homeTeam, match.awayTeam, shrink=1.0)
+            p_elo = elo.predict_probs(match.homeTeam, match.awayTeam)
+            p = blend_probabilities(model.match_outcome_probs(match.homeTeam, match.awayTeam), p_elo=p_elo, weights=DEFAULT_WEIGHTS)
             yield {"league": league, "season": season, "forecast_at": cutoff.isoformat(),
                    "utcDate": pd.Timestamp(match.utcDate).isoformat(), "homeTeam": match.homeTeam,
-                   "awayTeam": match.awayTeam, "homeGoals": int(match.homeGoals), "awayGoals": int(match.awayGoals)}, matrix, p
+                   "awayTeam": match.awayTeam, "homeGoals": int(match.homeGoals), "awayGoals": int(match.awayGoals),
+                   "lam": lam, "mu": mu, "rho": model.rho,
+                   "openness": (np.log(lam) + np.log(mu)) / 2 - model.intercept - model.home_advantage / 2,
+                   **dict(zip(("elo_home", "elo_draw", "elo_away"), p_elo))}, matrix, p
 
 
 def replay_goal_markets(job, *, cache_dir, offline):

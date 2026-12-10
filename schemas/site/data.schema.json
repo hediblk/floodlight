@@ -1545,6 +1545,15 @@
         "intercept": {"type": "number"},
         "home_advantage": {"type": "number"},
         "rho": {"type": "number"},
+        "goal_shape": {
+          "type": "object",
+          "properties": {
+            "shrink": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "trials": {"anyOf": [{"type": "null"}, {"type": "integer", "minimum": 11}]}
+          },
+          "required": ["shrink", "trials"],
+          "additionalProperties": false
+        },
         "elo": {
           "type": "object",
           "properties": {

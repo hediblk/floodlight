@@ -9,6 +9,8 @@ import pandas as pd
 from scipy.optimize import minimize
 from scipy.special import gammaln
 
+from standing_prediction.defaults import GOAL_SHAPE
+
 
 @dataclass(frozen=True)
 class DixonColesModel:
@@ -22,7 +24,8 @@ class DixonColesModel:
     xi: float
     fitted_at: datetime
 
-    def expected_goals(self, home, away):
+    # `shrink` pulls the match's openness (both clubs' attack plus defence) toward an average pairing.
+    def expected_goals(self, home, away, *, shrink=GOAL_SHAPE["shrink"]):
         home_idx = self.team_index.get(home)
         away_idx = self.team_index.get(away)
         home_attack = float(self.attack[home_idx]) if home_idx is not None else 0.0
@@ -30,8 +33,9 @@ class DixonColesModel:
         away_attack = float(self.attack[away_idx]) if away_idx is not None else 0.0
         away_defense = float(self.defense[away_idx]) if away_idx is not None else 0.0
 
-        log_lambda = self.intercept + self.home_advantage + home_attack + away_defense
-        log_mu = self.intercept + away_attack + home_defense
+        pull = (1 - shrink) * openness(home_attack, home_defense, away_attack, away_defense)
+        log_lambda = self.intercept + self.home_advantage + home_attack + away_defense - pull
+        log_mu = self.intercept + away_attack + home_defense - pull
 
         lambda_ = float(np.exp(np.clip(log_lambda, -15.0, 15.0)))
         mu_ = float(np.exp(np.clip(log_mu, -15.0, 15.0)))
@@ -211,37 +215,43 @@ def fit_dixon_coles(
     )
 
 
-def score_matrix_from_rates(lambda_, mu_, rho, *, max_goals=10):
-    """Home-by-away goal probabilities for two Poisson rates with the Dixon–Coles low-score correction."""
-    goals = np.arange(max_goals + 1, dtype=int)
+# Half the summed attack and defence of both clubs: the match's log goal level relative to an average pairing.
+def openness(home_attack, home_defense, away_attack, away_defense):
+    return (home_attack + home_defense + away_attack + away_defense) / 2
 
-    home_p = _poisson_probs(goals, lambda_)
-    away_p = _poisson_probs(goals, mu_)
-    matrix = np.outer(home_p, away_p)
+
+def score_matrix_from_rates(lambda_, mu_, rho, *, max_goals=10, trials=GOAL_SHAPE["trials"]):
+    """Home-by-away goal probabilities with the Dixon–Coles low-score correction.
+
+    Each side's goals are Poisson, or binomial with `trials` trials and the same mean. The correction
+    uses each side's P(1)/P(0) (the rate itself for Poisson), which keeps both margins. Rates may be
+    arrays, giving one matrix per pair.
+    """
+    goals = np.arange(max_goals + 1, dtype=int)
+    home_p, away_p = _goal_probs(goals, lambda_, trials), _goal_probs(goals, mu_, trials)
+    a, b = home_p[..., 1] / home_p[..., 0], away_p[..., 1] / away_p[..., 0]
+    base = home_p[..., :, None] * away_p[..., None, :]
 
     # Dixon–Coles low-score correction (tau) affects only 0/1 goals combinations.
-    tau = np.ones_like(matrix)
-    tau[0, 0] = max(0.0, 1.0 - (lambda_ * mu_ * rho))
-    tau[0, 1] = max(0.0, 1.0 + (lambda_ * rho))
-    tau[1, 0] = max(0.0, 1.0 + (mu_ * rho))
-    tau[1, 1] = max(0.0, 1.0 - rho)
-
-    matrix = matrix * tau
-    total = float(matrix.sum())
-    if total <= 0:
-        # Fallback to independent Poisson if correction collapses mass.
-        matrix = np.outer(home_p, away_p)
-        total = float(matrix.sum())
-    matrix = matrix / total
-    return goals, matrix
+    matrix = base.copy()
+    matrix[..., 0, 0] *= np.maximum(0.0, 1.0 - a * b * rho)
+    matrix[..., 0, 1] *= np.maximum(0.0, 1.0 + a * rho)
+    matrix[..., 1, 0] *= np.maximum(0.0, 1.0 + b * rho)
+    matrix[..., 1, 1] *= np.maximum(0.0, 1.0 - rho)
+    total = matrix.sum(axis=(-2, -1), keepdims=True)
+    # Fall back to the independent grid if the correction collapses mass.
+    matrix = np.where(total > 0, matrix, base)
+    return goals, matrix / matrix.sum(axis=(-2, -1), keepdims=True)
 
 
-def _poisson_probs(goals, mean):
-    # Stable Poisson PMF via log space; goals is small (<= ~10).
-    mean = float(max(mean, 1e-9))
-    log_p = goals * np.log(mean) - mean - gammaln(goals + 1)
-    p = np.exp(log_p)
-    total = float(p.sum())
-    if total <= 0:
-        return np.full_like(goals, 1.0 / len(goals), dtype=float)
-    return p / total
+def _goal_probs(goals, mean, trials=None):
+    # Poisson, or binomial(trials, mean / trials), renormalized over 0..max_goals via log space.
+    mean = np.maximum(np.asarray(mean, dtype=float), 1e-9)[..., None]
+    if trials is None:
+        log_p = goals * np.log(mean) - mean - gammaln(goals + 1)
+    else:
+        q = np.minimum(mean / trials, 1 - 1e-12)
+        log_p = (gammaln(trials + 1) - gammaln(goals + 1) - gammaln(trials - goals + 1)
+                 + goals * np.log(q) + (trials - goals) * np.log1p(-q))
+    p = np.exp(log_p - log_p.max(axis=-1, keepdims=True))
+    return p / p.sum(axis=-1, keepdims=True)

@@ -741,6 +741,7 @@ def export_matchups(src, leagues, ucl, previous=None):
         engines[name] = {
             **{key: raw[key] for key in ("generated_at", "as_of", "max_goals", "rate_bounds", "intercept",
                                          "home_advantage", "rho", "elo", "weights")},
+            **({"goal_shape": raw["goal_shape"]} if "goal_shape" in raw else {}),
             "clubs": {slugs[team]: values for team, values in raw["teams"].items() if team in slugs},
             "reference": reference,
         }
