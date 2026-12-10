@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title · Floodlight</title>
+<style>
+@font-face {
+  font-family: "Big Shoulders Display"; src: url(data:font/woff2;base64,$big_shoulders_display);
+  font-style: normal; font-weight: 600 900; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono"; src: url(data:font/woff2;base64,$jetbrains_mono);
+  font-style: normal; font-weight: 400 700; font-display: swap;
+}
+:root {
+  --bg: #131312; --panel: #1a1919; --bulb-off: #221f1b; --rule: #3f3b36;
+  --rule-2: #262421; --ink: #ebe7e3; --ink-2: #bcb6b0; --dim: #8a837c;
+  --amber: #eaa85e; --amber-t: #d7af86; --red: #e1524f; --green-t: #88cb8a;
+  --draw: #8a8f98;
+  --sign: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--bg); }
+h1, h2, p, figure, ul { margin: 0; }
+.gallery {
+  max-width: 1170px; margin-inline: auto; padding: 24px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px;
+}
+@media (max-width: 680px) { .gallery { grid-template-columns: 1fr; padding: 0; gap: 12px; } }
+.export .gallery { width: 1080px; max-width: none; padding: 0; grid-template-columns: 1fr; gap: 0; }
+.slide {
+  aspect-ratio: 4 / 5; container-type: inline-size; min-width: 0;
+  background: radial-gradient(ellipse at 90% 0%, #241d16 0, transparent 49%), var(--bg);
+}
+.frame {
+  height: 100%; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  padding: 4.5cqw 5.6cqw 4.4cqw; font: 400 2.65cqw/1.35 var(--mono);
+}
+.topline {
+  display: flex; justify-content: space-between; align-items: center; gap: 1cqw;
+  font: 500 2.5cqw/1.35 var(--mono); color: var(--ink-2);
+}
+.topline { border-bottom: 1px solid var(--rule); padding-bottom: 1.8cqw; letter-spacing: .08em; text-transform: uppercase; }
+.brand { color: var(--amber-t); font-weight: 700; display: inline-flex; align-items: center; gap: .9cqw; }
+.bulbs {
+  width: 2.5cqw; height: 2.5cqw; align-self: center;
+  background: radial-gradient(circle, currentColor 1.35px, transparent 1.7px) 0 0 / calc(100% / 3) calc(100% / 3);
+}
+.content { min-width: 0; padding: 3.4cqw 0 2.8cqw; }
+.eyebrow { color: var(--amber-t); font: 600 2.5cqw/1.2 var(--mono); text-transform: uppercase; letter-spacing: .12em; }
+.headline { font: 900 9.6cqw/.9 var(--sign); text-transform: uppercase; letter-spacing: -.017em; margin: 1.4cqw 0 1.6cqw; }
+.subtitle { color: var(--ink-2); font-size: 2.7cqw; }
+.small { font-size: 2.4cqw; color: var(--ink-2); }
+.crest { width: 5cqw; height: 5cqw; object-fit: contain; vertical-align: middle; }
+.crest-slot { display: grid; place-items: center; width: 5cqw; height: 5cqw; }
+.rank-board, .slate { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rank-board { margin-top: 3.2cqw; }
+.rank-board tr { box-shadow: inset 0 -1px var(--rule); }
+.rank-board th, .rank-board td { padding: .8cqw .7cqw; }
+.rank-board thead { color: var(--ink-2); font: 500 2.4cqw/1.2 var(--mono); text-transform: uppercase; }
+.rank-board tbody th { text-align: left; font: 800 4.25cqw/1.03 var(--sign); letter-spacing: .012em; }
+.rank-board th:first-child, .rank-board td:first-child { padding-left: 1.4cqw; width: 8cqw; }
+.rank-board td:nth-child(2) { width: 7cqw; }
+.rank-board td:nth-last-child(-n+2), .rank-board thead th:nth-last-child(-n+2) { width: 15cqw; text-align: right; padding-right: 1.3cqw; }
+.rank-board .leader { background: linear-gradient(90deg, #3b2b1d, transparent); color: var(--amber); }
+.rank-number { color: var(--amber-t); font-size: 2.8cqw; }
+.rank-change { color: var(--draw); }
+.rank-change.up, .up { color: var(--green-t); }
+.rank-change.down, .down { color: var(--red); }
+.scope { margin-top: 2.9cqw; }
+.scatter { margin-top: 2.2cqw; }
+.scatter svg { display: block; width: 100%; height: 54cqw; }
+.scatter .grid { stroke: var(--rule); stroke-width: 1; }
+.scatter .tick { fill: var(--ink-2); font: 500 22px var(--mono); }
+.scatter .axis-label { fill: var(--ink); font: 600 25px var(--mono); }
+.scatter .club-dot { fill: var(--dim); opacity: .66; }
+.scatter .past-dot { fill: var(--panel); stroke: var(--amber-t); stroke-width: 2; }
+.scatter .current-dot { fill: var(--amber); }
+.scatter .trace { stroke: var(--amber-t); stroke-width: 2; }
+.scatter .dot-number { fill: var(--bg); font: 700 20px var(--mono); }
+.movers { list-style: none; padding: 0; margin-top: 1.5cqw; }
+.movers li {
+  display: grid; grid-template-columns: 3.4cqw minmax(0, 1fr) 16cqw 16cqw; gap: 1.4cqw;
+  align-items: center; padding: 1.15cqw 0; box-shadow: inset 0 -1px var(--rule);
+}
+.movers .key { color: var(--amber); font-size: 2.5cqw; }
+.movers .club { font: 800 3.8cqw/1.02 var(--sign); }
+.movers .metric { text-align: right; font-size: 2.55cqw; line-height: 1.08; }
+.movers .metric span { display: block; font-size: 2.1cqw; color: var(--ink-2); }
+.scatter figcaption { margin-top: .8cqw; }
+.cover .headline { font-size: 16.7cqw; margin: 2.7cqw 0 1.8cqw; }
+.cover .headline span { display: block; color: var(--amber); }
+.cover .subtitle { max-width: 64cqw; }
+.slate { list-style: none; margin-top: 4.2cqw; padding: 0; border-top: 1px solid var(--rule); }
+.slate li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.4cqw;
+  padding: 1.55cqw 0; box-shadow: inset 0 -1px var(--rule); align-items: baseline;
+}
+.slate .fixture { font: 800 4.1cqw/1.02 var(--sign); }
+.slate time { font-size: 2.35cqw; color: var(--ink-2); }
+.slate .competition { grid-column: 1/-1; font-size: 2.25cqw; color: var(--amber-t); margin-top: .45cqw; }
+.match { display: flex; flex-direction: column; justify-content: space-between; gap: 2cqw; }
+.match .subtitle { margin-top: .65cqw; }
+.matchup { display: grid; gap: 1.9cqw; }
+.team { display: flex; align-items: center; gap: 2.65cqw; min-width: 0; }
+.team .crest-slot, .team .crest { height: 10.2cqw; width: 10.2cqw; flex: 0 0 10.2cqw; }
+.team-name { font: 900 8.1cqw/.97 var(--sign); text-transform: uppercase; text-wrap: balance; overflow-wrap: anywhere; }
+.team + .team { border-top: 1px solid var(--rule); padding-top: 1.8cqw; }
+.number-board { padding: 2.4cqw 2.7cqw; background: var(--panel); border: 1px solid var(--rule); }
+.number-board h2, .stakes h2 { font: 800 4.4cqw/1.05 var(--sign); margin: 0 0 1.8cqw; text-transform: uppercase; }
+.outcomes, .branches { display: grid; grid-template-columns: repeat(3, 1fr); }
+.outcomes > div, .branches > div { display: grid; gap: .4cqw; text-align: center; }
+.outcomes > div + div, .branches > div + div { border-left: 1px solid var(--rule); }
+.outcomes .number { font: 900 6.4cqw/1.05 var(--sign); }
+.outcomes .fav { color: var(--amber); }
+.outcomes .label, .branches .label { color: var(--ink-2); font-size: 2.3cqw; }
+.strip { display: flex; gap: .35cqw; height: .7cqw; margin-top: 1.55cqw; }
+.strip span { background: var(--dim); }
+.strip span.fav { background: var(--amber); }
+.stakes { border-top: 1px solid var(--rule); padding-top: 1.6cqw; }
+.stakes h2 { color: var(--amber-t); }
+.stakes-title { margin-bottom: 1.3cqw; }
+.stakes .branches { border: 1px solid var(--rule); padding: 1cqw 0; }
+.stakes .number { font: 800 5.1cqw/1.05 var(--sign); }
+.ucl-cover .headline { font-size: 13cqw; }
+.pick { margin-top: 1.3cqw; color: var(--ink-2); }
+.pick strong { color: var(--amber-t); }
+.table-slide .headline { font-size: 9.1cqw; }
+.table-slide .headline span { color: var(--amber); }
+.table-state {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1cqw; margin-top: 2.5cqw;
+  padding-block: 1.2cqw; border-block: 1px solid var(--rule); color: var(--ink-2);
+}
+.table-state strong { color: var(--amber-t); }
+.table-state span { font-size: 2.15cqw; text-align: right; }
+.table-band { margin-top: 2cqw; }
+.band-caption, .table-row {
+  display: grid; grid-template-columns: 6.5cqw 5.2cqw minmax(0, 1fr) 8cqw 8cqw 10cqw;
+  align-items: center; gap: 1cqw; padding-inline: 1cqw;
+}
+.band-caption { color: var(--ink-2); font-size: 2.1cqw; padding-bottom: .65cqw; }
+.band-caption h3 { grid-column: 1 / 4; margin: 0; color: var(--amber-t); font: 800 3.3cqw/1 var(--sign); }
+.table-band { --row-height: 4.5cqw; }
+.band-rows {
+  position: relative; height: calc(var(--rows) * var(--row-height)); overflow: clip;
+  border-block: 1px solid var(--rule);
+}
+.band-rows::after {
+  content: ""; position: absolute; z-index: 2; top: calc(var(--cut) * var(--row-height)); left: 0; right: 0;
+  border-top: 1px dashed var(--amber-t); pointer-events: none;
+}
+.table-row {
+  position: absolute; inset: 0 0 auto; height: var(--row-height); font-size: 2.4cqw;
+  transform: translateY(calc(var(--slot) * var(--row-height))); box-shadow: inset 0 -1px var(--rule-2);
+  font-variant-numeric: tabular-nums;
+}
+.table-row.qualified { background: linear-gradient(90deg, var(--bulb-off), transparent 70%); }
+.table-row .club { font: 800 3.6cqw/1 var(--sign); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-row .crest-slot, .table-row .crest { width: 3.7cqw; height: 3.7cqw; }
+.table-row .shift { white-space: nowrap; }
+.band-caption > span, .table-row > :nth-last-child(-n+3) { text-align: right; }
+.table-note { margin-top: 1.65cqw; font-size: 2.4cqw; color: var(--ink-2); }
+.play-table {
+  grid-column: 1 / -1; justify-self: center; min-height: 44px; margin: 0 8px 12px; padding: 8px 16px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--rule); font: 500 14px var(--mono);
+  cursor: pointer;
+}
+.play-table:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<main id="gallery" class="gallery" aria-label="$title"></main>
+<script type="application/json" id="post-data">$payload</script>
+<script>
+const post = JSON.parse(document.getElementById("post-data").textContent);
+const escape = (value) => String(value).replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[char]);
+const one = (n) => n.toFixed(1);
+const percent = (n) => n.toFixed(Number.isInteger(n) ? 0 : 1) + "%";
+const crest = (src) => '<span class="crest-slot" aria-hidden="true">' +
+  (src ? '<img class="crest" src="' + escape(src) + '" alt="">' : "") + '</span>';
+const move = (change) => {
+  if (change === null) return 'New';
+  if (change === 0) return '<span aria-label="No change">–</span>';
+  const dir = change > 0 ? "up" : "down";
+  return '<span class="' + dir + '" aria-label="' + dir + ' ' + Math.abs(change) +
+    ' places">' + (change > 0 ? "▲ " : "▼ ") + Math.abs(change) + '</span>';
+};
+
+function slide(content, series, contentClass = "") {
+  return `
+    <article class="slide">
+      <div class="frame">
+        <header class="topline"><span class="brand"><i class="bulbs" aria-hidden="true"></i> Floodlight</span><span>${series}</span></header>
+        <section class="content ${contentClass}">${content}</section>
+      </div>
+    </article>`;
+}
+
+function rankings(p) {
+  const rows = p.table.map((row, i) => `<tr class="${i === 0 ? "leader" : ""}">
+    <td class="rank-number">${String(row.rank).padStart(2, "0")}</td><td>${crest(row.crest)}</td>
+    <th scope="row">${escape(row.name)}</th><td>${one(row.score)}</td><td class="rank-change">${move(row.change)}</td>
+  </tr>`).join("");
+  return [
+    slide(`
+      <p class="eyebrow">European club strength</p>
+      <h1 class="headline">Power rankings</h1>
+      <p class="subtitle">${escape(p.date)} · Movement since ${escape(p.previous.replace(/ \d{4}$/, ""))}</p>
+      <table class="rank-board" aria-label="Top ten clubs">
+        <thead><tr><th scope="col">#</th><th scope="col" colspan="2">Club</th><th scope="col">Rating</th><th scope="col">Rank ±</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p class="small scope">Expected share of points against an average European top-flight club on neutral ground.</p>`,
+      "Power rankings"),
+    slide(`
+      <p class="eyebrow">Week over week</p>
+      <h2 class="headline">Who moved?</h2>
+      <p class="subtitle">Top-ten clubs · ${escape(p.previous.replace(/ \d{4}$/, ""))} to ${escape(p.date)}</p>
+      ${scatter(p)}`,
+      "Power rankings"),
+  ];
+}
+
+function scatter(p) {
+  const x = value => 104 + 780 * (value - p.attackMin) / (100 - p.attackMin);
+  const y = value => 573 - 494 * (value - p.defenceMin) / (100 - p.defenceMin);
+  const tickValues = [70, 75, 80, 85, 90, 95, 100];
+  const columns = tickValues.filter(value => value >= p.attackMin).map(value => `
+    <path class="grid" d="M${x(value)} 79 V573" fill="none"/>
+    <text class="tick" x="${x(value)}" y="606" text-anchor="middle">${value}</text>`).join("");
+  const rows = tickValues.filter(value => value >= p.defenceMin).map(value => `
+    <path class="grid" d="M104 ${y(value)} H884" fill="none"/>
+    <text class="tick" x="89" y="${y(value) + 7}" text-anchor="end">${value}</text>`).join("");
+  const dots = p.dots.map(([a, d]) =>
+    `<circle class="club-dot" cx="${x(a)}" cy="${y(d)}" r="5"/>`).join("");
+  const positions = p.movers.map(({ before, after }, i) => {
+    const [ax, ay] = [x(before[0]), y(before[1])];
+    const [bx, by] = [x(after[0]), y(after[1])];
+    return `<path class="trace" d="M${ax} ${ay} L${bx} ${by}" />
+      <circle class="past-dot" cx="${ax}" cy="${ay}" r="6"/>
+      <circle class="current-dot" cx="${bx}" cy="${by}" r="13"/>
+      <text class="dot-number" x="${bx}" y="${by + 7}" text-anchor="middle">${i + 1}</text>`;
+  }).join("");
+  const delta = (a, b) => {
+    const diff = Math.round((b - a) * 10) / 10;
+    return '<strong class="' + (diff > 0 ? "up" : diff < 0 ? "down" : "") + '">' +
+      (diff > 0 ? "+" : "") + one(diff) + '</strong>';
+  };
+  const list = p.movers.map((m, i) => `
+    <li><span class="key">${i + 1}</span><span class="club">${escape(m.name)}</span>
+      <span class="metric"><span>Attack</span>${delta(m.before[0], m.after[0])}</span>
+      <span class="metric"><span>Defence</span>${delta(m.before[1], m.after[1])}</span></li>`).join("");
+  const positionsText = p.movers.map(m =>
+    `${m.name}, attack ${one(m.before[0])} to ${one(m.after[0])}, defence ${one(m.before[1])} to ${one(m.after[1])}`
+  ).join(". ");
+  return `
+    <figure class="scatter">
+      <svg viewBox="0 28 914 630" role="img" aria-label="${escape("Attack and defence scores. " + positionsText)}">
+        <text class="axis-label" x="104" y="60">Defence score</text>
+        ${columns}${rows}${dots}${positions}
+        <text class="axis-label" x="882" y="642" text-anchor="end">Attack score →</text>
+      </svg>
+      <figcaption class="small">○ Previous snapshot &nbsp; ● This snapshot ${p.outside ? " · " + p.outside + " outside chart" : ""}</figcaption>
+    </figure>
+    <ul class="movers" aria-label="Largest changes in attack and defence scores among the top ten">${list}</ul>`;
+}
+
+function preview(p) {
+  const isUcl = p.kind === "ucl";
+  const series = isUcl ? "Champions League" : "Weekend preview";
+  const list = p.games.map(m => `<li>
+    <span class="fixture">${escape(m.home)} v ${escape(m.away)}</span><time>${escape(m.shortKickoff)}</time>
+    ${isUcl ? "" : `<span class="competition">${escape(m.competition)}</span>`}
+  </li>`).join("");
+  const cover = slide(`
+    <p class="eyebrow">${isUcl ? `Matchday ${p.matchday} · ` : ""}${escape(p.edition)}</p>
+    <h1 class="headline">${isUcl ? "Champions <span>League</span>" : "Weekend <span>preview</span>"}</h1>
+    <p class="subtitle">${isUcl ? "The games to watch and how the table could change." : "Match forecasts and what’s at stake."}</p>
+    <ul class="slate">${list}</ul>`,
+    series, isUcl ? "cover ucl-cover" : "cover");
+  const cards = [cover, ...p.games.map(m => fixture(m, series))];
+  if (isUcl) cards.push(tableSlide(p));
+  return cards;
+}
+
+function fixture(m, series) {
+  const favorite = m.p.indexOf(Math.max(...m.p));
+  const labels = ["Home win", "Draw", "Away win"];
+  const outcomes = m.p.map((value, i) => `<div><span class="number ${i === favorite ? "fav" : ""}">${one(value * 100)}%</span>
+    <span class="label">${labels[i]}</span></div>`).join("");
+  const strip = m.p.map((value, i) =>
+    `<span class="${i === favorite ? "fav" : ""}" style="flex:${value}"></span>`).join("");
+  const row = (name, badge) => `<div class="team">${crest(badge)}<span class="team-name">${escape(name)}</span></div>`;
+  const scenario = m.stakes ? `<section class="stakes">
+    <h2>What’s at stake</h2>
+    <p class="stakes-title">${escape(m.stakes[0])} · ${escape(m.stakes[1])} chance</p>
+    <div class="branches">${m.stakes[2].map((v, i) => `<div><span class="number">${percent(v)}</span>
+      <span class="label">If ${labels[i].toLowerCase()}</span></div>`).join("")}</div>
+  </section>` : "";
+  return slide(`
+    <div><p class="eyebrow">${escape(m.competition)}</p><p class="subtitle">${escape(m.kickoff)}</p>
+      <p class="small">Forecast ${escape(m.at)}</p></div>
+    <header class="matchup" aria-label="${escape(m.home + " versus " + m.away)}">${row(m.home, m.homeCrest)}${row(m.away, m.awayCrest)}</header>
+    <section class="number-board">
+      <h2>Match forecast</h2>
+      <div class="outcomes">${outcomes}</div>
+      <div class="strip" aria-hidden="true">${strip}</div>
+      ${m.pick ? `<p class="pick">Our pick <strong>${m.pick.join("–")}</strong></p>` : ""}
+    </section>
+    ${scenario}`,
+    series, "match");
+}
+
+const tableRows = [];
+function tableBand(p, start, end, title, cut) {
+  const before = p.before.slice(start, end);
+  const after = p.after.slice(start, end);
+  const ids = [...new Set([...before, ...after].map(row => row.id))];
+  const rows = ids.map(id => {
+    const oldPlace = p.before.findIndex(row => row.id === id);
+    const newPlace = p.after.findIndex(row => row.id === id);
+    const oldRow = p.before[oldPlace], newRow = p.after[newPlace];
+    const slot = place => Math.max(-1, Math.min(end - start, place - start));
+    tableRows.push({oldRow, newRow, from: slot(oldPlace), to: slot(newPlace), size: end - start, cut,
+                    oldPlace, newPlace, id: `table-${start}-${id}`});
+    return `<div class="table-row" id="table-${start}-${id}">
+      <span class="place"></span>${crest(p.badges[id])}<span class="club">${escape(oldRow.name)}</span>
+      <span class="gd"></span><b class="points"></b><span class="shift"></span>
+    </div>`;
+  }).join("");
+  return `<section class="table-band" aria-label="${title}">
+    <header class="band-caption"><h3>${title}</h3><span>GD</span><span>PTS</span><span>MOVE</span></header>
+    <div class="band-rows" style="--rows:${end - start};--cut:${cut - start}">${rows}</div>
+  </section>`;
+}
+
+function tableSlide(p) {
+  const label = p.matchday === 1 ? "Before the first matchday" : `After matchday ${p.matchday - 1}`;
+  return slide(`
+    <p class="eyebrow">League phase · Matchday ${p.matchday}</p>
+    <h2 class="headline">If our picks <span>land</span></h2>
+    <div class="table-state"><strong id="table-state" data-before="${label}"></strong><span>Forecast ${escape(p.edition)}</span></div>
+    ${tableBand(p, 0, 10, "Top-eight line", 8)}
+    ${tableBand(p, 21, 26, "Top-24 line", 24)}
+    <p class="table-note">One scenario using all 18 score picks.</p>`,
+    "Champions League", "table-slide");
+}
+
+function setTableProgress(progress) {
+  const phase = progress >= .5;
+  const eased = progress * progress * (3 - 2 * progress);
+  const state = document.getElementById("table-state");
+  state.textContent = phase ? `After matchday ${post.matchday} · Scenario` : state.dataset.before;
+  for (const item of tableRows) {
+    const row = item.element;
+    const inside = slot => slot >= 0 && slot < item.size;
+    const start = Number(inside(item.from)), end = Number(inside(item.to));
+    const opacity = start + (end - start) * eased;
+    row.style.setProperty("--slot", item.from + (item.to - item.from) * eased);
+    row.style.opacity = opacity;
+    row.setAttribute("aria-hidden", opacity === 0);
+    row.classList.toggle("qualified", (phase ? item.newPlace : item.oldPlace) < item.cut);
+    const visible = phase ? item.newRow : item.oldRow;
+    row.querySelector(".place").textContent = visible.rank;
+    row.querySelector(".gd").textContent = visible.gd > 0 ? "+" + visible.gd : visible.gd;
+    row.querySelector(".points").textContent = visible.points;
+    row.querySelector(".shift").innerHTML = phase ? move(item.oldRow.rank - item.newRow.rank) : "";
+  }
+}
+
+const params = new URLSearchParams(location.search);
+const exporting = params.has("export");
+document.documentElement.classList.toggle("export", exporting);
+const gallery = document.getElementById("gallery");
+const cards = post.kind === "rankings" ? rankings(post) : preview(post);
+gallery.innerHTML = (params.has("table") ? cards.slice(-1) : cards).join("");
+
+if (post.kind === "ucl") {
+  for (const item of tableRows) item.element = document.getElementById(item.id);
+  setTableProgress(exporting ? 1 : 0);
+  if (!exporting) {
+    const button = document.createElement("button");
+    button.className = "play-table";
+    button.textContent = "Play table scenario";
+    gallery.append(button);
+    let frame;
+    button.onclick = () => {
+      cancelAnimationFrame(frame);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setTableProgress(1);
+      } else {
+        const start = performance.now();
+        function draw(now) {
+          const progress = Math.min(1, (now - start) / 1350);
+          setTableProgress(progress);
+          if (progress < 1) frame = requestAnimationFrame(draw);
+        }
+        frame = requestAnimationFrame(draw);
+      }
+      button.textContent = "Replay table scenario";
+    };
+  }
+}
+</script>
+</body>
+</html>
