@@ -1,6 +1,7 @@
-// Router: #<competition> (tables), #matches[/YYYY-MM-DD], #match/<competition>/<fixture id>, #clubs[/<club>[/squad | /vs/<club>]], #model[/<section>], #backtest[/<encoded strategy>], #whatif[/<home>/<away>/<mode>[/<first leg>]].
+// Router: # or #home (home), #<competition> (tables), #matches[/YYYY-MM-DD], #match/<competition>/<fixture id>, #clubs[/<club>[/squad | /vs/<club>]], #model[/<section>], #backtest[/<encoded strategy>], #whatif[/<home>/<away>/<mode>[/<first leg>]].
 import { COMPS, $, loadCrests, loadRun } from "./core.js";
 import { BACKTEST_ENABLED } from "./features.js";
+import { showHome } from "./home.js";
 import { showTables } from "./tables.js";
 import { showMatches } from "./matches.js";
 import { showClubs } from "./clubs.js";
@@ -8,7 +9,7 @@ import { showModel } from "./model.js";
 import { showMatch } from "./match.js";
 import { showWhatIf } from "./whatif.js";
 
-const VIEWS = ["tables", "matches", "clubs", "model", "match", "backtest", "whatif"];
+const VIEWS = ["home", "tables", "matches", "clubs", "model", "match", "backtest", "whatif"];
 const THEME_KEY = "floodlight-theme";
 let lastComp = COMPS[0].slug;
 let lastView = null;
@@ -60,8 +61,10 @@ function route() {
     route();
     return;
   }
-  const view = VIEWS.includes(head) && head !== "tables" ? head : "tables";
-  if (view === "tables") lastComp = COMPS.some((c) => c.slug === head) ? head : COMPS[0].slug;
+  // An empty or unknown hash is the home page; "#tables" reopens the last competition.
+  const isComp = COMPS.some((c) => c.slug === head);
+  const view = isComp || head === "tables" ? "tables" : VIEWS.includes(head) ? head : "home";
+  if (isComp) lastComp = head;
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
   // A match page belongs to Matches.
   const tab = view === "match" ? "matches" : view;
@@ -74,7 +77,8 @@ function route() {
   if (view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) window.scrollTo(0, 0);
   lastView = view;
   lastArg = key;
-  if (view === "tables") showTables(lastComp);
+  if (view === "home") showHome();
+  else if (view === "tables") showTables(lastComp);
   else if (view === "matches") showMatches(arg);
   else if (view === "match") showMatch(arg, sub);
   else if (view === "clubs") showClubs(arg, sub === "vs" ? extra : "", sub === "squad");
