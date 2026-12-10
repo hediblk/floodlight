@@ -169,7 +169,7 @@ function notesFrame() {
 }
 
 /* The history points either side of a fixture, as indices { b, a }, or null. A point dated D is the run as of D
-   (site_history.add_point dates it by the run's as_of): the daily refresh runs at 01:17 UTC (the backfill at 05:30),
+   (site_history.add_point dates it by the run's as_of): the daily refresh runs at 01:00 UTC (the backfill at 05:30),
    before any game that day, so "before" is the last point dated on or before the kickoff day and "after" the next one.
    Only the latest point's results cutoff is kept: if it already holds this game (a rerun later that day), it is
    "after"; if the next point is the latest and doesn't hold the game yet, there is no "after". */
