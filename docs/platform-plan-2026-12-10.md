@@ -153,6 +153,34 @@ A Worker on `floodlightstats.com/api/ask`:
 5. **Cutover.** Deploy beside Render. Point `ask-config.js` at `/api/ask`. Check a live turn end to end, including its PostHog trace and the daily limit. Then delete the Render service, export a Supabase backup and delete the Supabase project.
 6. **Docs.** Write an ADR that supersedes [ADR 0005](adr/0005-ask-service.md)'s hosting, storage and sign-in. Rewrite the [service README](../packages/ask/README.md) setup.
 
+### Spike result
+
+Run on 2026-12-10 with `pywrangler` (Pyodide, Python 3.14) and a throwaway Worker deployed to `workers.dev`, now deleted. The spike used the unmodified `floodlight_ask` code plus the six changes below, the in-memory store, and the dev token. The account is on the Free plan, so the Paid CPU limit is untested.
+
+**Verdict: pass on function, open on CPU.** Keep Python, subject to one re-test on Workers Paid (below).
+
+| Criterion | Result |
+|---|---|
+| Installs | Pass. 40 packages resolve, including `pydantic-core`, `jiter`, `cryptography`, `mcp` and `posthog`. |
+| Imports | Pass, after fixes 1 to 5. |
+| A turn completes | Pass under `wrangler dev`, about a dozen turns. One real tool call against `floodlightstats.com/data` gave a grounded answer with evidence and follow-ups, and the SSE status line streamed. One turn failed on an OpenAI `AbortError` after 21 s and passed on retry. |
+| Trace arrives | Pass. Traces reached the EU PostHog project with model, tokens, cost and a span per tool, a few minutes after the turn. |
+| Size | Pass. 41.4 MiB uncompressed (limit 64 MiB), 9.1 MiB gzipped. |
+| CPU | Not proven. Under `wrangler dev` a warm turn costs about 0.25 s of CPU (measured on the `workerd` process, so an approximation), the first turn after boot about 1 s, and a turn takes 6 to 7 s of wall time, mostly OpenAI. Deployed on the Free plan, the first request was cut off at about 2 s of CPU (error 1102) partway through a turn. Free allows no `cpu_ms` setting, so the Paid default of 30 s could not be tried. |
+
+**Changes the current code needs**
+
+1. `openai` 3.x calls `os.urandom` at import (`openai/lib/bedrock.py`), which Workers forbid at startup. Wrapping the imports in `_cloudflare.allow_entropy.allow_bad_entropy_calls(1)` lets the deploy snapshot capture them. Without it the imports run on the first request, 3.3 to 4.1 s locally.
+2. Only `.py` files reach the bundle. `calibrated_weights.json` and `corpus/*.md` became generated `.py` modules. In production the weights could come from the assets binding instead.
+3. `os.environ` is empty. Copy the bindings from `self.env` before importing the app.
+4. `httpx` has no sockets. Use `httpx2`, which the OpenAI SDK already uses and which fetches through the runtime. Its response bodies came back still compressed, so the data reads sent `Accept-Encoding: identity`. This goes away once Ask reads through the assets binding.
+5. `import posthog` fails on `urllib3.connection.HTTPConnection.default_socket_options`. Setting that attribute to `[]` first fixes it, and `Posthog(..., sync_mode=True)` then works. Each event is a blocking POST, five per turn, which adds about 1 s of wall time.
+6. `psycopg` and `uvicorn` are dropped. The Postgres store moves to D1 in step 2.
+
+**Still unverified.** Cold-start time and CPU on Paid, the Supabase or Clerk JWT path (`PyJWKClient` fetches keys with `urllib`, which probably needs rewriting on `httpx2`), and D1 from Python.
+
+**Recommendation.** Port Ask as a Python Worker, with TypeScript as the fallback. Enable Workers Paid first, redeploy the spike with the same changes, and run three cold and three warm turns. If a cold turn needs more than about 5 s of CPU, or a cold start is over 3 s, port to TypeScript instead. The rest of Task 3 then takes about 3 days in Python (D1 store and daily limit, Clerk and the key fetch, secrets, cutover, ADR) against about 5 days in TypeScript, where the 740-line `tools.py`, the grounding checks and the PostHog formatting also move over. Containers stay the last resort.
+
 ### Checks
 
 The Ask service has no test suite. Add focused tests for the storage port and the daily limit, since both change behavior. The local stub (`?ask=1&askStub=1`) still works. The browser check passes, and a live signed-in turn succeeds.
