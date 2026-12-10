@@ -78,7 +78,6 @@ export function matchCard(m, o) {
   }
   const actual = m.score[0] > m.score[1] ? 0 : m.score[0] === m.score[1] ? 1 : 2;
   const hit = m.p.indexOf(Math.max(...m.p)) === actual;
-  const ucl = o.legend.startsWith("Champions League");
   return {
     file: fileName(m.home, m.away, m.kickoff.slice(0, 10), "full-time"), legend: o.legend, crests,
     hero: [text(`Full time · ${kickoffDay(m.kickoff)}`, { center: true, caps: true }), teams(m), numeral("Final score", [[`${m.score[0]}–${m.score[1]}`]])],

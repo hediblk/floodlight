@@ -68,11 +68,6 @@ def fit_dixon_coles(
     rho_bounds=(-0.2, 0.2),
     max_iter=2000,
 ):
-    required = {"homeTeam", "awayTeam", "homeGoals", "awayGoals", "utcDate"}
-    missing = required - set(matches.columns)
-    if missing:
-        raise ValueError(f"matches is missing required columns: {sorted(missing)}")
-
     finished = matches.dropna(subset=["homeGoals", "awayGoals"]).copy()
     if finished.empty:
         raise ValueError("No finished matches available to fit the model.")

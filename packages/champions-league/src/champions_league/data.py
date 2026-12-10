@@ -239,10 +239,6 @@ def archived_european_results(seasons, team_leagues, domestic_clubs, *, as_of, a
 
 def load_inputs(*, season=2026, as_of=None, prior_seasons=2, cache=True, client=None,
                 european_history=DEFAULT_EUROPEAN_HISTORY, results_archive=Path("data/results")):
-    if not 0 <= prior_seasons <= 2:
-        raise ValueError("prior_seasons must be between 0 and 2.")
-    if european_history not in EUROPEAN_HISTORY_OPTIONS:
-        raise ValueError(f"european_history must be one of {EUROPEAN_HISTORY_OPTIONS}.")
     load_dotenv()
     origin = pd.Timestamp.now(tz="UTC") if as_of is None else pd.to_datetime(as_of, utc=True)
     client = client or FootballDataClient(use_cache=cache)

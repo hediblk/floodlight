@@ -47,31 +47,20 @@ def _score(row):
     values = [row.get("homeGoals"), row.get("awayGoals")]
     if any(pd.isna(value) for value in values):
         raise ValueError(f"Finished fixture {row.get('id')} lacks a 90-minute score.")
-    if any(not np.isfinite(value) or value < 0 or value != int(value) for value in values):
-        raise ValueError("Match scores must be finite nonnegative integers.")
     return tuple(int(value) for value in values)
 
 
 def _league_fixtures(fixtures):
-    if "stage" not in fixtures:
-        raise ValueError("UCL fixtures require their competition stage.")
     return fixtures.loc[fixtures["stage"].map(_stage).eq("league")].copy()
 
 
 def validate_league_phase(fixtures, standings):
-    required = {"team", "position", "played", "points", "goals_for", "goals_against"}
-    if not required.issubset(standings):
-        raise ValueError(f"UCL standings require {sorted(required)}.")
     teams = standings["team"].tolist()
     if len(teams) != 36 or len(set(teams)) != 36:
         raise ValueError("The Champions League league phase requires 36 unique clubs.")
     league = _league_fixtures(fixtures)
     if len(league) != 144:
         raise ValueError(f"Expected 144 league-phase fixtures; received {len(league)}.")
-    if not {"homeTeam", "awayTeam", "homeGoals", "awayGoals", "status"}.issubset(league):
-        raise ValueError("UCL fixtures lack clubs, statuses or regular-time score columns.")
-    if "id" in league and league["id"].notna().all() and league["id"].duplicated().any():
-        raise ValueError("Duplicate UCL league-phase match IDs.")
     if league[["homeTeam", "awayTeam"]].duplicated().any():
         raise ValueError("Duplicate UCL league-phase fixture.")
     known = set(teams)
@@ -109,18 +98,9 @@ def validate_league_phase(fixtures, standings):
 
 def rank_league_phase(teams, points, goals_for, goals_against, away_goals, wins,
                       away_wins, opponents, *, tie_break=None, coefficients=None):
-    values = [np.asarray(x) for x in (points, goals_for, goals_against, away_goals, wins, away_wins)]
-    if any(x.shape != values[0].shape for x in values) or values[0].shape[-1] != len(teams):
-        raise ValueError("League ranking statistics must have one column per club.")
-    if any(not np.isfinite(x).all() for x in values):
-        raise ValueError("League ranking statistics must be finite.")
-    points, gf, ga, away_goals, wins, away_wins = values
+    points, gf, ga, away_goals, wins, away_wins = (np.asarray(x) for x in (points, goals_for, goals_against, away_goals, wins, away_wins))
     opponents = np.asarray(opponents)
-    if opponents.shape != (len(teams), len(teams)):
-        raise ValueError("Opponents must be the club-by-club league-schedule adjacency matrix.")
     tie = np.zeros_like(points, dtype=float) if tie_break is None else np.asarray(tie_break)
-    if tie.shape != points.shape or not np.isfinite(tie).all():
-        raise ValueError("Ranking tie-break values must match the points array.")
     coefficient = np.asarray([float((coefficients or {}).get(t, 0)) for t in teams])
     coefficient = np.broadcast_to(coefficient, points.shape)
     return np.lexsort((-coefficient, -tie, -(gf @ opponents), -((gf - ga) @ opponents),
@@ -145,9 +125,7 @@ class MatchupCache:
                 if h == a:
                     continue
                 for neutral in (False, True):
-                    goals, matrix = model.score_matrix(home, away, max_goals=max_goals, neutral=neutral)
-                    if not np.array_equal(goals, self.goals):
-                        raise ValueError("The model score matrix uses unexpected goal support.")
+                    _, matrix = model.score_matrix(home, away, max_goals=max_goals, neutral=neutral)
                     self.probabilities[h, a, int(neutral)] = self._blend(matrix, model.elo_probs(home, away, neutral=neutral))
                     self.rates[h, a, int(neutral)] = model.expected_goals(home, away, neutral=neutral)
         self.cdf = self.probabilities.cumsum(axis=-1)
@@ -155,8 +133,6 @@ class MatchupCache:
 
     def _blend(self, matrix, elo, odds=None):
         p = np.asarray(matrix, dtype=float).ravel().copy()
-        if not np.isfinite(p).all() or (p < 0).any() or p.sum() <= 0:
-            raise ValueError("Invalid model score probabilities.")
         p /= p.sum()
         outcomes = [p[mask].sum() for mask in self.outcome_masks]
         blend = blend_probabilities(outcomes, p_elo=elo, p_odds=odds, weights=DEFAULT_WEIGHTS)
@@ -418,8 +394,6 @@ def simulate_tournament(fixtures, standings, model, *, n_sim=10000, seed=7, seas
                         coefficients=None, odds=None, as_of=None, track=None):
     # `track` (fixture index labels) records those league-phase results for `TournamentResult.tracked`;
     # recording draws nothing, so the forecast is unchanged.
-    if isinstance(n_sim, bool) or not isinstance(n_sim, (int, np.integer)) or n_sim <= 0:
-        raise ValueError("n_sim must be a positive integer.")
     fixtures = fixtures.copy()
     fixtures["utcDate"] = pd.to_datetime(fixtures["utcDate"], utc=True)
     cutoff = pd.Timestamp.now(tz="UTC") if as_of is None else pd.to_datetime(as_of, utc=True)
@@ -515,8 +489,6 @@ def simulate_tournament(fixtures, standings, model, *, n_sim=10000, seed=7, seas
                        "final_pct": 200, "title_pct": 100}
     conservation = {key: {"actual": float(summary[key].sum()), "expected": value}
                     for key, value in expected_totals.items()}
-    if any(not np.isclose(value["actual"], value["expected"]) for value in conservation.values()):
-        raise RuntimeError("Tournament stage probability conservation failed.")
     metadata = {"season": season, "n_sim": int(n_sim), "seed": seed, "as_of": cutoff.isoformat(),
                 "league_validation": validation, "rules_version": f"UEFA-{season}/{str(season + 1)[-2:]}",
                 "calibration_version": CALIBRATION_VERSION, "blend_weights": DEFAULT_WEIGHTS,

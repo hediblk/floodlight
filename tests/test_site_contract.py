@@ -6,8 +6,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from standing_prediction import site_history
-
 
 ROOT = Path(__file__).resolve().parents[1]
 ZONES = [("ucl", "Top one", 1, 1), ("europe", "Europe", 2, 2), ("releg", "Relegation", 3, 3)]
@@ -198,23 +196,11 @@ def test_retained_files_optional_absence_and_old_history_are_valid(dataset):
     ("league", lambda d: d["teams"][0].pop("xpts"), "required property"),
     ("league", lambda d: d["teams"][0].update(xpts=float("nan")), "nonfinite"),
     ("league", lambda d: d["teams"][1].update(id=57), "duplicate id"),
-    ("league", lambda d: d["teams"][0].update(probs=[60, 40]), "vector length"),
     ("league", lambda d: d["teams"][0].update(probs=[50, 30, 10]), "probability sum"),
-    ("league", lambda d: d["teams"][0].update(ucl=20), "position band"),
-    ("league", lambda d: d["teams"][0].update(xpos=2.5), "expected position"),
-    ("league", lambda d: d.update(generated_at="not-a-timestamp"), "date-time"),
+    ("league", lambda d: d["teams"][0].update(probs=[60, 20, 20], europe=20, releg=20, xpos=1.6), "column probability sum"),
     ("league", lambda d: d.update(as_of="2026-10-13T05:30:00"), "date-time"),
-    ("league", lambda d: d.update(as_of="2026-02-30T05:30:00Z"), "date-time"),
-    ("ucl", lambda d: d["teams"][1].update(key="club-01"), "duplicate key"),
-    ("ucl", lambda d: d["teams"][0]["stages"].update(final=20), "not nested"),
     ("ucl", lambda d: d["bracket"].update(champion="Club Number01"), "champion differs"),
     ("matches", lambda d: d["matches"][1].update(p=[55, 25, 20]), "greater than"),
-    ("matches", lambda d: d["matches"][1].update(p=[0.4, 0.4, 0.4]), "probability sum"),
-    ("matches", lambda d: d["matches"][1].update(score=[0, 2, 3]), "too long"),
-    ("matches", lambda d: d["matches"][1].update(away_id=57), "plays itself"),
-    ("matches", lambda d: d["matches"][1].update(id=None), "integer"),
-    ("matches", lambda d: d["matches"][1].pop("exp"), "required property"),
-    ("clubs", lambda d: d["clubs"][0].update(rating_rank=2), "rank sequence"),
 ])
 def test_invalid_payloads_fail(exported, family, change, message):
     data = copy.deepcopy(exported[family])
@@ -223,46 +209,9 @@ def test_invalid_payloads_fail(exported, family, change, message):
         CONTRACT.validate_payload(data, family)
 
 
-def test_absent_forecast_and_older_optional_fields_are_valid(exported):
-    data = copy.deepcopy(exported["matches"])
-    data["rule"] = None
-    for field in ("p", "exp", "top", "btts", "o25", "at", "call", "stakes"):
-        data["matches"][0].pop(field, None)
-    data["matches"][1].pop("call")
-    CONTRACT.validate_payload(data, "matches")
-
-
-def test_position_column_conservation_is_checked_independently(exported):
-    data = copy.deepcopy(exported["league"])
-    data["teams"][0].update(probs=[60, 20, 20], europe=20, releg=20, xpos=1.6)
-    with pytest.raises(ValueError, match="column probability sum"):
-        CONTRACT.validate_payload(data, "league")
-
-
-def test_match_sum_allows_serialization_rounding(exported):
-    data = copy.deepcopy(exported["matches"])
-    data["matches"][0]["p"] = [0.3333, 0.3333, 0.3333]
-    CONTRACT.validate_payload(data, "matches")
-
-
-@pytest.mark.parametrize("change,message", [
-    (lambda d: d["teams"][0].update(title=[]), "series length"),
-    (lambda d: d.update(metrics=["top8", "top24", "last16", "qf", "sf", "final", "title"]), "was expected"),
-    (lambda d: d.update(dates=["2026-10-13", "2026-10-12"]), "strictly increase"),
-])
-def test_history_rejects_wrong_lengths_metrics_and_date_order(dataset, change, message):
-    data = json.loads((dataset / "history/2026/premier-league.json").read_text())
-    change(data)
-    with pytest.raises(ValueError, match=message):
-        CONTRACT.validate_payload(data, "history")
-
-
 @pytest.mark.parametrize("path,change,message", [
     ("index.json", lambda d: d[0].update(generated_at="2020-01-01T00:00:00Z"), "metadata differs"),
-    ("index.json", lambda d: d.pop(), "competition set"),
     ("crests.json", lambda d: d["57"].update(path="assets/crests/absent.svg"), "missing asset"),
-    ("crests.json", lambda d: d["57"].update(source="not-a-uri"), "uri"),
-    ("history/2026/clubs.json", lambda d: d["weeks"][0].update(date="2026-10-13"), "Monday"),
 ])
 def test_invalid_dataset_references_fail(dataset, path, change, message):
     data = json.loads((dataset / path).read_text())

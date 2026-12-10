@@ -13,8 +13,6 @@ from standing_prediction.match_forecasts import describe_match, forecast_grid, s
 
 def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=None, max_goals=10):
     main, elo_weight = float(weights.get("main", 0.0)), float(weights.get("elo", 0.0))
-    if main + elo_weight <= 0:
-        raise ValueError("Matchups need a positive model weight.")
     return {
         "generated_at": generated_at, "as_of": as_of, "max_goals": max_goals,
         "rate_bounds": list(rate_bounds) if rate_bounds is not None else None,

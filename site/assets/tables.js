@@ -104,7 +104,6 @@ function renderRaces(data) {
     ];
   } else {
     const top = data.zones.find((z) => z.key === "ucl").to;
-    const rel = data.zones.find((z) => z.key === "releg");
     lines = [
       raceLine("Title", t.filter((x) => x.title >= 0.5).sort((a, b) => b.title - a.title).slice(0, 6), "title", "", ""),
       raceLine(`Top ${top}`, pick("ucl", 4, 97), "ucl", "", "The top places look settled."),

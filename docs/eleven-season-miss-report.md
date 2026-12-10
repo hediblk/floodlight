@@ -20,15 +20,7 @@ Whole-game contract quantities use the **original league-listing xG vintage** at
 
 The frequency comparator uses each league's exact prior five seasons, frozen before the target season, through the existing `frequency_baseline`. Twelve previously missing 2010/11–2013/14 result CSVs for Germany, France and Italy were fetched into the provider cache to complete it. They only supply this baseline; they do not alter the saved forecasts or fitting history. All subsequent replay and shot analysis is offline and fails on a missing required cache. URLs and content hashes are recorded.
 
-```bash
-PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
-  python -m forecast_calibration.miss_report \
-  --dataset /Users/hedibelkahia/codes/football/out/global-calibration/features/dataset.csv \
-  --cache-dir /Users/hedibelkahia/codes/football/.cache \
-  --out-dir out/miss-report
-```
-
-Use the installed domestic and forecast-calibration packages. `--workers` controls replay processes; `--replay-only` stops before analysis. Unchanged input/code signatures reuse per-season replays. The analysis-only entry point is `python -m forecast_calibration.miss_analysis` with the same three path arguments.
+The generator (`forecast_calibration.miss_report` and `miss_analysis`) was removed from `main` after the report was written; run it from commit `4d9444c`.
 
 All ordinary error bars below are **one clustered standard error**, not 95% intervals. For a mean, with residual sums S₍g₎ within G clusters, SE = √[G/(G−1) × ΣS₍g₎²] / n. Clusters are **league-season**: 55 pooled, 11 within a league, five within a season. Within one league-season, use **forecast origin** instead, keeping fixtures sharing a fitted model together. Each team-game goal measure is first averaged within its fixture. Counts are exact sample totals; their reported SE is n times the corresponding rate SE, interpreting uncertainty at fixed sample size. Actual-minus-expected counts and model contrasts use paired residuals, not independent errors. Empty estimates have no SE; an unobserved cell's empirical zero SE does not establish zero population risk.
 

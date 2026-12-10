@@ -28,9 +28,6 @@ DEFAULT_SHIFT_RIDGE = 5.0
 
 def market_quotes(market, team_index, as_of):
     """The latest quote per fixture observed before the origin and before kickoff, for clubs in the model."""
-    required = {"homeTeam", "awayTeam", "p_home", "p_draw", "p_away", "observed_at"}
-    if missing := required - set(market.columns):
-        raise ValueError(f"Market quotes are missing columns: {sorted(missing)}")
     quotes = market.copy()
     quotes["observed_at"] = pd.to_datetime(quotes.observed_at, utc=True, errors="coerce")
     kickoff = pd.to_datetime(quotes["commence_time"], utc=True, errors="coerce") if "commence_time" in quotes else None
@@ -90,8 +87,6 @@ class JointStrengths:
         return (self.neutral if neutral else self.european).expected_goals(home, away)
 
     def score_matrix(self, home, away, *, max_goals=10, neutral=False):
-        if max_goals < 1:
-            raise ValueError("max_goals must be at least one.")
         return (self.neutral if neutral else self.european).score_matrix(home, away, max_goals=max_goals)
 
     def match_outcome_probs(self, home, away, *, max_goals=10, neutral=False):
@@ -208,21 +203,7 @@ def fit_strengths(
     market_weight=DEFAULT_MARKET_WEIGHT,
     shift_ridge=DEFAULT_SHIFT_RIDGE,
 ):
-    required = {"utcDate", "homeTeam", "awayTeam", "homeGoals", "awayGoals", "competition"}
-    if missing := required - set(history.columns):
-        raise ValueError(f"History is missing columns: {sorted(missing)}")
-    if (not np.isfinite([xg_weight, xg_scale, xi, lambda_reg, offset_ridge]).all()
-            or not 0 <= xg_weight <= 1 or xg_scale <= 0 or xi < 0 or lambda_reg <= 0 or offset_ridge <= 0):
-        raise ValueError("Invalid strength-model decay, regularization or xG weight.")
-    if club_ridge is not None and (not np.isfinite(club_ridge) or club_ridge < 0):
-        raise ValueError("club_ridge must be None or nonnegative.")
-    if shift_ridge is not None and (not np.isfinite(shift_ridge) or shift_ridge <= 0):
-        raise ValueError("shift_ridge must be None or positive.")
-    if offset_prior not in ("fitted", "reference"):
-        raise ValueError("offset_prior must be 'fitted' or 'reference'.")
     origin = pd.to_datetime(as_of, utc=True)
-    if pd.isna(origin):
-        raise ValueError("as_of must be a valid forecast timestamp.")
     teams = tuple(teams)
     data = history.dropna(subset=["homeGoals", "awayGoals"]).copy()
     data["utcDate"] = pd.to_datetime(data.utcDate, utc=True)
@@ -243,8 +224,6 @@ def fit_strengths(
         data[column] = mapped
     data["neutral"] = data.get("neutral", pd.Series(False, index=data.index)).fillna(False).astype(bool)
     goals = data[["homeGoals", "awayGoals"]].to_numpy(dtype=float)
-    if not np.isfinite(goals).all() or (goals < 0).any() or not np.equal(goals, np.floor(goals)).all():
-        raise ValueError("Strength fitting requires nonnegative integer 90-minute goals.")
 
     index = {team: i for i, team in enumerate(model_teams)}
     leagues = tuple(sorted({team_leagues[team] for team in model_teams}))

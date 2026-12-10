@@ -607,7 +607,6 @@ function callStrip(games) {
 }
 
 const dateMs = (iso) => Date.parse(`${iso}T00:00:00Z`);
-const signedRating = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}`;
 
 /* Shared by the club profile and the match page's two-sides frame. `rated` is ordered amber, then dashed. */
 export function renderRatingComparisonChart(history, rated, metric, width = 640, liveDate = "") {
@@ -687,7 +686,7 @@ function ratingChange(club, metric, history, baseline) {
   const direction = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
   const arrow = delta > 0 ? "▲" : delta < 0 ? "▼" : "–";
   const label = delta === 0 ? `unchanged since ${since}` : `${direction} ${Math.abs(delta).toFixed(1)} rating points since ${since}`;
-  return `<span class="mv ${direction}" aria-label="${label}" title="${label}">${arrow}<b>${signedRating(delta)}</b> since ${since}</span>`;
+  return `<span class="mv ${direction}" aria-label="${label}" title="${label}">${arrow}<b>${signed(delta, 1)}</b> since ${since}</span>`;
 }
 
 function compareOptions(club) {
@@ -710,7 +709,7 @@ function historyCaption(history, rated, metric) {
       .find((point) => Number.isFinite(point.value));
     if (!first) return `${club.name}: no earlier weekly rating`;
     const change = Number((club[metric] - first.value).toFixed(1));
-    return `${club.name} ${signedRating(change)} since ${weekDay(first.week.date)}`;
+    return `${club.name} ${signed(change, 1)} since ${weekDay(first.week.date)}`;
   });
   return `${label}: ${changes.join("; ")}. The last point is live.`;
 }

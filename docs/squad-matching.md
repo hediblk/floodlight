@@ -44,39 +44,9 @@ The baseline becomes available when created, even though its EA ratings are olde
 
 On the 15 October 2026 squad snapshot, **470 of 520** players match. All 20 clubs can fill position-constrained 4-3-3s, including Barcelona's Pedri, Raphinha and Lamine Yamal. Remaining identities are listed per club; only two clubs currently have full squad coverage.
 
-## Compare each finished game
+## Pilot diagnostics
 
-After match data refreshes, rerun:
-
-```bash
-PYTHONDONTWRITEBYTECODE=1 python scripts/compare_lineup_usage.py
-# Pin a specific version instead of the latest PD.json:
-# python scripts/compare_lineup_usage.py --baseline out/squads/snapshots/PD/<baseline_id>.json
-```
-
-This reads the existing `site/data/matches/la-liga.json` and `site/data/match/<season>/la-liga/<fixture id>.json` without new provider requests. `PD-usage.json` retains every eligible club-game and each ideal player's participation; `PD-usage.md` summarizes games and shows each club's latest comparison. This is a local command, not a scheduled or deployed feature.
-
-Understat's match sheet supplies actual minutes and starter/substitute flags (`position == Sub` means a substitute appearance). Names map uniquely within the baseline club, using provider names and accepted EA full/common names. Ambiguous assignments and duplicate player mappings remain unresolved. A sheet must have eleven starters, unique source player IDs and feasible minutes. Missing or invalid sheets are labelled rather than counted as absences.
-
-Each ideal player is `started`, `substitute`, `did_not_play` or `unknown`. An observed player keeps their reported minutes even when another identity is unresolved. An unobserved player gets `did_not_play` and zero minutes only if every appearance on that side maps; otherwise participation stays unknown. Understat does not list unused substitutes, so the pilot cannot distinguish unused bench from omission, injury, suspension or rest. It does not infer an entry minute from `90 - minutes`, or combine ESPN clocks with potentially inconsistent Understat minutes.
-
-When all eleven ideal players' participation is known, ideal minutes share is `sum(min(minutes, 90)) / (11 * 90)`, displayed as a percentage. Missing roles or unknown participation suppress the metric. This is unweighted usage, not a calibrated strength adjustment; EA overall differences are not assumed to measure lost goals.
-
-The initial baseline has no completed prospective fixtures yet. To inspect earlier games as explicitly retrospective diagnostics:
-
-```bash
-PYTHONDONTWRITEBYTECODE=1 python scripts/compare_lineup_usage.py --retrospective
-```
-
-These write separate `PD-usage-diagnostic.json` and `.md` files. Every row indicates whether its kickoff preceded baseline creation. On the current 78 finished La Liga fixtures there are 156 club-game rows; one match lacks Understat player data. These current-XI comparisons are examples of the plumbing, not pre-match observations or independent backtests. The baseline and match-detail hashes preserve provenance for both modes.
-
-## Cross-check the heatmap player names
-
-```bash
-PYTHONDONTWRITEBYTECODE=1 python scripts/check_squad_identities.py
-```
-
-This checks the current season's Champions League heatmap files against the pilot's supported clubs, without provider requests. `PD-identities.json` records mapped UEFA/squad IDs, names, baseline and match-detail hashes, counts and any identity conflicts. Unmatched names, duplicate assignments, conflicting UEFA bindings and incomplete starter sets produce a failing exit status. This is a name audit against today's roster, not a historical forecast input.
+The local pilot commands `scripts/compare_lineup_usage.py` (ideal-XI usage per finished La Liga game) and `scripts/check_squad_identities.py` (heatmap name audit) were removed after the daily Squad usage export replaced them; they are at commit `4d9444c`.
 
 On 15 October 2026, all **159 participating-player records, 129 heatmap-player records and 110 starter records** match across ten club-games for Barcelona, Real Madrid, Atlético Madrid, Betis and Villarreal. The remaining 26 heatmap fixtures have no La Liga pilot club and are outside this audit. A source-backed Abde/Abdessamad alias resolves the only initial gap.
 

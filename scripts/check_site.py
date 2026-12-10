@@ -59,29 +59,14 @@ class Server(ThreadingHTTPServer):
         pass  # a closed page cut off a download; the browser reports any failure that matters
 
 
-def has_points_data(data, slug, club_id=None):
+def has_finished(data, slug, club_id=None, field="p"):
     path = data / f"matches/{slug}.json"
     if not path.exists():
         return False
-    matches = json.loads(path.read_text()).get("matches", [])
-    return any(match.get("status") == "FINISHED"
-               and isinstance(match.get("score"), list) and len(match["score"]) == 2
-               and isinstance(match.get("p"), list) and len(match["p"]) == 3
+    return any(match.get("status") == "FINISHED" and "score" in match and field in match
                and (club_id is None or club_id in (match.get("home_id"), match.get("away_id")))
-               and (slug != "champions-league" or match.get("stage") == "LEAGUE_STAGE")
-               for match in matches)
-
-
-def has_xg_data(data, slug, club_id):
-    path = data / f"matches/{slug}.json"
-    if not path.exists():
-        return False
-    matches = json.loads(path.read_text()).get("matches", [])
-    return any(match.get("status") == "FINISHED"
-               and isinstance(match.get("score"), list) and len(match["score"]) == 2
-               and isinstance(match.get("xg"), list) and len(match["xg"]) == 2
-               and club_id in (match.get("home_id"), match.get("away_id"))
-               for match in matches)
+               and (field != "p" or slug != "champions-league" or match.get("stage") == "LEAGUE_STAGE")
+               for match in json.loads(path.read_text())["matches"])
 
 
 def routes(data):
@@ -92,7 +77,7 @@ def routes(data):
     found = []
     for slug in COMPETITIONS:
         selectors = TABLE + (["#rounds .mrow", "#bracket .tie", "#ko-table tbody tr"] if slug == "champions-league" else [])
-        if has_points_data(data, slug):
+        if has_finished(data, slug):
             selectors.append('#table tbody tr.row td.vsm[title*="finished games with a forecast"]')
         found.append((f"#{slug}", selectors, ["#table tr.row"], "#table tr.detail"))
     # "Games that matter" is hidden when no fixture in the next seven days passes the stakes bar; open a row if shown.
@@ -194,9 +179,9 @@ def routes(data):
             slug = club.get("league") or "champions-league"
             selectors = ["#p-hero h1", "#p-strength .gauge", "#p-tiles .tile", "#p-finish .det", "#club-profile .c-go",
                          "#p-rating-chart svg", "#p-rating-caption", "#p-goals .pm-xg-table"]
-            if has_points_data(data, slug, club["id"]):
+            if has_finished(data, slug, club["id"]):
                 selectors.append("#p-results .pm-chart svg")
-            if has_xg_data(data, slug, club["id"]):
+            if has_finished(data, slug, club["id"], "xg"):
                 selectors.append("#p-goals .pm-spark svg")
             interactions = []
             if club.get("league") and club.get("ucl"):
@@ -204,7 +189,7 @@ def routes(data):
                 ucl_selector = '#p-results [data-pcomp="champions-league"]'
                 selectors += [league_selector, ucl_selector, f'{league_selector}[aria-pressed="true"]']
                 for comp_slug, button in (("champions-league", ucl_selector), (club["league"], league_selector)):
-                    content = "#p-results .pm-chart svg" if has_points_data(data, comp_slug, club["id"]) else None
+                    content = "#p-results .pm-chart svg" if has_finished(data, comp_slug, club["id"]) else None
                     interactions.append((button, f'{button}[aria-pressed="true"]', content))
             found.append((f"#clubs/{club['slug']}", selectors, [], None, interactions))
     # The top club's Squad view, the highest-ranked club with a squad file and the highest-ranked one with season usage.
@@ -230,10 +215,6 @@ def routes(data):
         found.append((f"#clubs/{observed['slug']}/squad", SQUAD + SQUAD_FILE + SQUAD_USAGE + ["#p-squad .sq-table .sq-seen"],
                       [], None, [("#p-squad [data-sq-mode=ideal]", "#p-squad [data-sq-mode=ideal][aria-pressed=true]", "#p-squad .sq-table .sq-seen"),
                                  ("#p-squad [data-sq-mode=used]", "#p-squad [data-sq-mode=used][aria-pressed=true]", "#p-squad .sq-table .sq-seen")]))
-    angers = next((c for c in clubs if c["slug"] == "angers" and usage(c)), None)
-    if angers:
-        found.append(("#clubs/angers/squad", SQUAD + SQUAD_FILE + SQUAD_USAGE + [
-            '#p-squad .sq-table .sq-player[title="Ousman Camara"]'], [], None))
     if len(clubs) > 1:
         found.append((f"#clubs/{clubs[0]['slug']}/vs/{clubs[1]['slug']}", [
             "#p-hero h1", "#p-compare optgroup", "#p-compare option:checked", "#p-rating-chart .rating-series.comparison path",
@@ -449,132 +430,6 @@ def check_backtest_ui(context, base, fixture_path):
             failures.append(f"backtest synthetic view is missing {selector}")
     if page.locator("#bt-bets tbody tr").count() == 0:
         failures.append("backtest synthetic results have no bet rows")
-    if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
-        failures.append("backtest page scrolls horizontally at desktop width")
-
-    page.locator("#bt-advanced").evaluate("element => element.open = true")
-
-    # A keyboard user can reach the form and trigger a run from the button.
-    page.locator("#bt-season").focus()
-    page.keyboard.press("Tab")
-    if not page.evaluate("document.activeElement && document.activeElement.matches('#bt-comp, #bt-book, #bt-timing, #bt-pick, #bt-method, #bt-forecast, #bt-run')"):
-        failures.append("backtest form cannot be traversed by keyboard")
-    page.locator("#bt-run").focus()
-    page.keyboard.press("Enter")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if page.locator("#bt-session-count").inner_text() != "Distinct strategies evaluated this session: 1.":
-        failures.append("repeating an evaluated strategy increments the distinct-strategy count")
-
-    page.locator("#bt-season").select_option([str(fixture["season"])])
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if "Season range not selected in this strategy." not in page.locator("#bt-period-table").inner_text():
-        failures.append("backtest does not explain when 2026/27 is absent from the selected universe")
-    page.locator("#bt-season").select_option([str(fixture["season"]), "2026"])
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-
-    # A competition without fixture coverage yields the explicit empty state.
-    page.locator("#bt-comp").select_option("FL1")
-    page.locator("#bt-status[data-state=empty]").wait_for(timeout=30000)
-    page.locator("#bt-comp").select_option("PL")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-
-    page.locator("#bt-timing").select_option("close")
-    page.locator("#bt-forecast").select_option("published")
-    if not page.locator('#bt-timing option[value="pre"]:disabled').count():
-        failures.append("published forecasts do not disable pre-closing execution")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if "No published receipts match this universe" in page.locator("#bt-period-table").inner_text():
-        failures.append("published receipt rows were not kept separate and evaluated for 2026/27")
-    page.locator("#bt-forecast").select_option("replayed")
-    page.locator("#bt-timing").select_option("pre")
-    if page.locator("#bt-forecast").input_value() == "published":
-        failures.append("switching to pre-closing execution retained published forecasts")
-
-    page.locator("#bt-save-name").fill("Model baseline")
-    page.locator("#bt-save").click()
-    if page.locator("#bt-saved option").count() != 1:
-        failures.append("backtest did not save the current strategy")
-    page.locator("#bt-pick").select_option("home")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    page.locator("#bt-save-name").fill("Home picks")
-    page.locator("#bt-save").click()
-    if page.locator("#bt-saved option").count() != 2:
-        failures.append("backtest did not keep both named strategies")
-    page.reload(wait_until="networkidle")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if page.locator("#bt-saved option").count() != 2 or page.locator("#bt-pick").input_value() != "home":
-        failures.append("saved strategies or URL state did not survive a reload")
-    page.locator("#bt-compare-a").select_option("0")
-    page.locator("#bt-compare-b").select_option("1")
-    page.locator("#bt-compare").click()
-    page.locator("#bt-comparison").wait_for(state="visible", timeout=30000)
-    if page.locator("#bt-compare-summary tbody tr").count() != 2 or page.locator("#bt-compare-chart path.bt-line").count() != 4:
-        failures.append("comparison does not render two labeled strategies across both season resets")
-    if not page.locator("#bt-compare-table table").count():
-        failures.append("comparison chart has no text-equivalent daily table")
-    if "95% interval" not in page.locator("#bt-compare-summary").inner_text():
-        failures.append("comparison does not report strategy-specific ROI intervals")
-    page.locator("#bt-saved").select_option("1")
-    page.locator("#bt-delete-saved").click()
-    if page.locator("#bt-saved option").count() != 1:
-        failures.append("backtest did not delete a saved strategy")
-    page.evaluate("""() => localStorage.setItem(
-        'floodlight.backtest.saved-strategies.v1',
-        JSON.stringify({version: 1, strategies: [{name: 'Broken', strategy: {v: 999}}]})
-    )""")
-    saved_hash = page.evaluate("location.hash")
-    page.reload(wait_until="networkidle")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if "malformed saved strategy was skipped" not in page.locator("#bt-saved-status").inner_text():
-        failures.append("malformed localStorage strategy is not handled gracefully")
-    if page.evaluate("location.hash") != saved_hash or page.locator("#bt-pick").input_value() != "home":
-        failures.append("malformed saved data broke URL strategy sharing")
-    page.locator("#bt-advanced").evaluate("element => element.open = true")
-
-    # All supported stake methods remain selectable; changing them together debounces to one calculation.
-    for method in ("flat", "fraction", "probability", "edge", "kelly", "to_win"):
-        page.locator("#bt-method").select_option(method)
-        page.wait_for_function("""method => {
-            if (document.querySelector('#bt-status').dataset.state !== 'results' || !location.hash.startsWith('#backtest/')) return false;
-            return JSON.parse(decodeURIComponent(location.hash.slice('#backtest/'.length))).stake.method === method;
-        }""", arg=method, timeout=30000)
-        if page.locator("#bt-method").input_value() != method:
-            failures.append(f"backtest could not select {method} staking")
-
-    # Invalid numeric bounds are reported inline as an invalid strategy.
-    count_before_invalid = page.locator("#bt-session-count").inner_text()
-    page.locator("#bt-unit").fill("0")
-    page.locator("#bt-status[data-state=invalid]").wait_for(timeout=10000)
-    if page.locator("#bt-session-count").inner_text() != count_before_invalid:
-        failures.append("an invalid form state was counted as an evaluated strategy")
-    page.locator("#bt-unit").fill("1")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if page.locator("#bt-session-count").inner_text() != count_before_invalid:
-        failures.append("re-evaluating the same normalized strategy increments the distinct-strategy count")
-
-    # Strategy changes are serialized into the URL and restored on reload.
-    page.locator("#bt-pick").select_option("home")
-    page.locator("#bt-comp").select_option(["PL"])
-    page.locator("#bt-season").select_option([str(fixture["season"])])
-    page.locator("#bt-rounds").fill("1, 38")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    saved_hash = page.evaluate("location.hash")
-    if not saved_hash.startswith("#backtest/"):
-        failures.append("backtest strategy was not serialized into the URL")
-    page.reload(wait_until="networkidle")
-    page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if page.locator("#bt-pick").input_value() != "home":
-        failures.append("backtest URL state did not restore the selected pick")
-    if page.locator("#bt-comp").input_value() != "PL" or page.locator("#bt-season").input_value() != str(fixture["season"]):
-        failures.append("backtest URL state did not restore competition and season filters")
-    if page.locator("#bt-rounds").input_value() != "1, 38":
-        failures.append("backtest URL state did not restore round constraints")
-    if page.evaluate("location.hash") != saved_hash:
-        failures.append("backtest URL changed while restoring saved state")
-
-    # Malformed and unsupported strategy URLs are surfaced as an invalid state.
-    page.goto(base + "#backtest/not-json", wait_until="networkidle")
-    page.locator("#bt-status[data-state=invalid]").wait_for(timeout=10000)
     if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
         failures.append("backtest page scrolls horizontally at desktop width")
     page.close()

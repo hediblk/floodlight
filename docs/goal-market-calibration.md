@@ -84,7 +84,7 @@ Mean forecast share of each score on the test matches: raking moves mass from go
 
 ## What does not change
 
-1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Whether the simulations should draw from the raked grid is the next step. The miss report (`miss_report.py`) keeps the raw grid, which it describes.
+1X2 does not change. The season simulations still draw scores from the unraked grid: domestic `simulate_season_scores` and the Champions League tournament. So do the What if tie maths (aggregate goal difference, extra time and penalties) and its Play it for ties and finals. Whether the simulations should draw from the raked grid is the next step. The miss report (removed; commit `4d9444c`) used the raw grid.
 
 ## Reproduce
 
