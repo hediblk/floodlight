@@ -155,6 +155,7 @@ def evaluate(frame, first_test):
             "new_vs_published": compare(s["published"], s["new"], sub),
             "new_mapped_vs_published": compare(s["published"], s["new_mapped"], sub),
             "new_vs_raw": compare(s["raw"], s["new"], sub),
+            "published_vs_raw": compare(s["raw"], s["published"], sub),
             "shares": {arm: shares(sub, g) for arm, g in arms.items()},
             "two_leg_vs_raw": two_leg(sub, arms)}
 
