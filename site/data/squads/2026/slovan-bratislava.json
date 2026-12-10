@@ -108,7 +108,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -177,7 +177,30 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
+      "reason": "no_name_match"
+    },
+    {
+      "id": "observed:uefa:250089413",
+      "name": "Aleksandar Popović",
+      "dob": null,
+      "provider_position": null,
+      "status": "observed",
+      "source": "match_sheet",
+      "method": null,
+      "ea": null,
+      "providers": {
+        "uefa": {
+          "ids": [
+            250089413
+          ],
+          "names": [
+            "Aleksandar Popović"
+          ]
+        }
+      },
+      "first_seen": "2026-11-03",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -200,7 +223,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -223,7 +246,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -246,7 +269,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -273,6 +296,29 @@
       "reason": "no_name_match"
     },
     {
+      "id": "observed:uefa:250117638",
+      "name": "Roman Čerepkai",
+      "dob": null,
+      "provider_position": null,
+      "status": "observed",
+      "source": "match_sheet",
+      "method": null,
+      "ea": null,
+      "providers": {
+        "uefa": {
+          "ids": [
+            250117638
+          ],
+          "names": [
+            "Roman Čerepkai"
+          ]
+        }
+      },
+      "first_seen": "2026-10-14",
+      "last_seen": "2026-12-09",
+      "reason": "no_name_match"
+    },
+    {
       "id": "observed:uefa:250131541",
       "name": "César Blackman",
       "dob": null,
@@ -292,7 +338,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -315,7 +361,30 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-10-20",
+      "last_seen": "2026-12-09",
+      "reason": "no_name_match"
+    },
+    {
+      "id": "observed:uefa:250139102",
+      "name": "Adam Griger",
+      "dob": null,
+      "provider_position": null,
+      "status": "observed",
+      "source": "match_sheet",
+      "method": null,
+      "ea": null,
+      "providers": {
+        "uefa": {
+          "ids": [
+            250139102
+          ],
+          "names": [
+            "Adam Griger"
+          ]
+        }
+      },
+      "first_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -361,7 +430,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -384,7 +453,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -407,7 +476,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -453,7 +522,30 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
+      "reason": "no_name_match"
+    },
+    {
+      "id": "observed:uefa:250222222",
+      "name": "Daiki Matsuoka",
+      "dob": null,
+      "provider_position": null,
+      "status": "observed",
+      "source": "match_sheet",
+      "method": null,
+      "ea": null,
+      "providers": {
+        "uefa": {
+          "ids": [
+            250222222
+          ],
+          "names": [
+            "Daiki Matsuoka"
+          ]
+        }
+      },
+      "first_seen": "2026-11-24",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -476,7 +568,7 @@
         }
       },
       "first_seen": "2026-09-09",
-      "last_seen": "2026-11-03",
+      "last_seen": "2026-12-09",
       "reason": "no_name_match"
     },
     {
@@ -520,27 +612,27 @@
   "usage": {
     "champions-league": {
       "source": "uefa",
-      "games": 5,
-      "covered": 5,
-      "fully_mapped": 2,
+      "games": 6,
+      "covered": 6,
+      "fully_mapped": 5,
       "players": {
         "304315": {
           "starts": 0,
           "sub": 0,
           "minutes": 0,
           "share": 0.0,
-          "known_games": 2,
-          "unknown_games": 3,
+          "known_games": 5,
+          "unknown_games": 1,
           "provider_ids": [],
           "avg_x": null,
           "avg_y": null
         },
         "observed:uefa:250013022": {
           "starts": 4,
-          "sub": 1,
-          "minutes": 299.7,
-          "share": 0.666,
-          "known_games": 5,
+          "sub": 2,
+          "minutes": 332.5,
+          "share": 0.615741,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250013022
@@ -552,9 +644,9 @@
           "starts": 1,
           "sub": 2,
           "minutes": 79.0,
-          "share": 0.175556,
-          "known_games": 4,
-          "unknown_games": 1,
+          "share": 0.146296,
+          "known_games": 6,
+          "unknown_games": 0,
           "provider_ids": [
             250043066
           ],
@@ -565,8 +657,8 @@
           "starts": 4,
           "sub": 0,
           "minutes": 314.5,
-          "share": 0.698889,
-          "known_games": 5,
+          "share": 0.582407,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250050391
@@ -575,76 +667,102 @@
           "avg_y": 0.4896
         },
         "observed:uefa:250061721": {
-          "starts": 4,
+          "starts": 5,
           "sub": 0,
-          "minutes": 303.7,
-          "share": 0.674889,
-          "known_games": 4,
+          "minutes": 397.2,
+          "share": 0.735556,
+          "known_games": 5,
           "unknown_games": 1,
           "provider_ids": [
             250061721
           ],
-          "avg_x": 0.2934,
-          "avg_y": 0.585
+          "avg_x": 0.3021,
+          "avg_y": 0.5874
+        },
+        "observed:uefa:250089413": {
+          "starts": 2,
+          "sub": 0,
+          "minutes": 189.7,
+          "share": 0.351296,
+          "known_games": 6,
+          "unknown_games": 0,
+          "provider_ids": [
+            250089413
+          ],
+          "avg_x": 0.0958,
+          "avg_y": 0.5023
         },
         "observed:uefa:250105502": {
-          "starts": 5,
+          "starts": 6,
           "sub": 0,
-          "minutes": 471.5,
-          "share": 1.047778,
-          "known_games": 5,
+          "minutes": 565.0,
+          "share": 1.046296,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250105502
           ],
-          "avg_x": 0.2908,
-          "avg_y": 0.4514
+          "avg_x": 0.2967,
+          "avg_y": 0.4508
         },
         "observed:uefa:250114171": {
-          "starts": 4,
+          "starts": 5,
           "sub": 1,
-          "minutes": 393.5,
-          "share": 0.874444,
-          "known_games": 5,
+          "minutes": 487.0,
+          "share": 0.901852,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250114171
           ],
-          "avg_x": 0.3668,
-          "avg_y": 0.5126
+          "avg_x": 0.3766,
+          "avg_y": 0.5091
         },
         "observed:uefa:250116653": {
-          "starts": 4,
+          "starts": 5,
           "sub": 1,
-          "minutes": 392.5,
-          "share": 0.872222,
-          "known_games": 5,
+          "minutes": 486.0,
+          "share": 0.9,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250116653
           ],
-          "avg_x": 0.3272,
-          "avg_y": 0.2938
+          "avg_x": 0.3358,
+          "avg_y": 0.2892
         },
         "observed:uefa:250116759": {
           "starts": 2,
           "sub": 2,
           "minutes": 248.6,
-          "share": 0.552444,
-          "known_games": 4,
-          "unknown_games": 1,
+          "share": 0.46037,
+          "known_games": 6,
+          "unknown_games": 0,
           "provider_ids": [
             250116759
           ],
           "avg_x": 0.4185,
           "avg_y": 0.475
         },
+        "observed:uefa:250117638": {
+          "starts": 0,
+          "sub": 2,
+          "minutes": 47.0,
+          "share": 0.087037,
+          "known_games": 5,
+          "unknown_games": 1,
+          "provider_ids": [
+            250117638
+          ],
+          "avg_x": null,
+          "avg_y": null
+        },
         "observed:uefa:250131541": {
           "starts": 5,
-          "sub": 0,
-          "minutes": 471.5,
-          "share": 1.047778,
-          "known_games": 5,
+          "sub": 1,
+          "minutes": 504.2,
+          "share": 0.933704,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250131541
@@ -653,24 +771,37 @@
           "avg_y": 0.745
         },
         "observed:uefa:250139101": {
-          "starts": 1,
+          "starts": 2,
           "sub": 2,
-          "minutes": 102.6,
-          "share": 0.228,
-          "known_games": 3,
-          "unknown_games": 2,
+          "minutes": 176.6,
+          "share": 0.327037,
+          "known_games": 5,
+          "unknown_games": 1,
           "provider_ids": [
             250139101
           ],
-          "avg_x": 0.3438,
-          "avg_y": 0.4535
+          "avg_x": 0.3871,
+          "avg_y": 0.458
+        },
+        "observed:uefa:250139102": {
+          "starts": 1,
+          "sub": 1,
+          "minutes": 79.2,
+          "share": 0.146667,
+          "known_games": 5,
+          "unknown_games": 1,
+          "provider_ids": [
+            250139102
+          ],
+          "avg_x": 0.5158,
+          "avg_y": 0.4944
         },
         "observed:uefa:250157134": {
           "starts": 4,
           "sub": 0,
           "minutes": 375.3,
-          "share": 0.834,
-          "known_games": 4,
+          "share": 0.695,
+          "known_games": 5,
           "unknown_games": 1,
           "provider_ids": [
             250157134
@@ -679,25 +810,25 @@
           "avg_y": 0.5063
         },
         "observed:uefa:250183092": {
-          "starts": 2,
+          "starts": 3,
           "sub": 3,
-          "minutes": 270.7,
-          "share": 0.601556,
-          "known_games": 5,
+          "minutes": 351.7,
+          "share": 0.651296,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250183092
           ],
-          "avg_x": 0.482,
-          "avg_y": 0.3483
+          "avg_x": 0.4764,
+          "avg_y": 0.3372
         },
         "observed:uefa:250193070": {
           "starts": 1,
-          "sub": 3,
-          "minutes": 110.9,
-          "share": 0.246444,
-          "known_games": 4,
-          "unknown_games": 1,
+          "sub": 4,
+          "minutes": 123.5,
+          "share": 0.228704,
+          "known_games": 6,
+          "unknown_games": 0,
           "provider_ids": [
             250193070
           ],
@@ -705,24 +836,24 @@
           "avg_y": 0.6042
         },
         "observed:uefa:250210294": {
-          "starts": 3,
+          "starts": 4,
           "sub": 0,
-          "minutes": 199.2,
-          "share": 0.442667,
-          "known_games": 3,
-          "unknown_games": 2,
+          "minutes": 260.1,
+          "share": 0.481667,
+          "known_games": 5,
+          "unknown_games": 1,
           "provider_ids": [
             250210294
           ],
-          "avg_x": 0.4179,
-          "avg_y": 0.4551
+          "avg_x": 0.4301,
+          "avg_y": 0.4807
         },
         "observed:uefa:250210296": {
           "starts": 0,
           "sub": 3,
           "minutes": 76.5,
-          "share": 0.17,
-          "known_games": 4,
+          "share": 0.141667,
+          "known_games": 5,
           "unknown_games": 1,
           "provider_ids": [
             250210296
@@ -732,10 +863,10 @@
         },
         "observed:uefa:250221031": {
           "starts": 3,
-          "sub": 2,
-          "minutes": 280.8,
-          "share": 0.624,
-          "known_games": 5,
+          "sub": 3,
+          "minutes": 300.4,
+          "share": 0.556296,
+          "known_games": 6,
           "unknown_games": 0,
           "provider_ids": [
             250221031
@@ -743,26 +874,39 @@
           "avg_x": 0.4304,
           "avg_y": 0.5221
         },
-        "observed:uefa:250223119": {
-          "starts": 4,
+        "observed:uefa:250222222": {
+          "starts": 2,
           "sub": 0,
-          "minutes": 279.1,
-          "share": 0.620222,
-          "known_games": 4,
+          "minutes": 186.9,
+          "share": 0.346111,
+          "known_games": 5,
           "unknown_games": 1,
+          "provider_ids": [
+            250222222
+          ],
+          "avg_x": 0.4373,
+          "avg_y": 0.6278
+        },
+        "observed:uefa:250223119": {
+          "starts": 5,
+          "sub": 0,
+          "minutes": 339.9,
+          "share": 0.629444,
+          "known_games": 6,
+          "unknown_games": 0,
           "provider_ids": [
             250223119
           ],
-          "avg_x": 0.4763,
-          "avg_y": 0.3385
+          "avg_x": 0.471,
+          "avg_y": 0.3969
         },
         "observed:uefa:250223129": {
           "starts": 1,
           "sub": 1,
           "minutes": 167.9,
-          "share": 0.373111,
-          "known_games": 3,
-          "unknown_games": 2,
+          "share": 0.310926,
+          "known_games": 6,
+          "unknown_games": 0,
           "provider_ids": [
             250223129
           ],
@@ -990,8 +1134,8 @@
           "fixture_id": 575358,
           "kickoff": "2026-10-14T19:00:00+00:00",
           "opponent_id": 10,
-          "status": "partial",
-          "reason": "unmapped_appearances",
+          "status": "complete",
+          "reason": null,
           "sheet_sha256": "5ed00f5158eb0adaada2e5c24caad9b9fc76d02ddd88d8b58313a6b08d9bfd95",
           "appearances": [
             {
@@ -1069,7 +1213,7 @@
               "name": "Roman Čerepkai",
               "minutes": 14.6,
               "starter": false,
-              "player": null
+              "player": "observed:uefa:250117638"
             },
             {
               "source_id": 250131541,
@@ -1144,6 +1288,7 @@
           ],
           "subs": [
             "observed:uefa:250043066",
+            "observed:uefa:250117638",
             "observed:uefa:250139101",
             "observed:uefa:250183092",
             "observed:uefa:250210296"
@@ -1364,7 +1509,7 @@
               "starter": true,
               "avg_x": 0.091,
               "avg_y": 0.5037,
-              "player": null
+              "player": "observed:uefa:250089413"
             },
             {
               "source_id": 250105502,
@@ -1461,6 +1606,7 @@
           "starters": [
             "observed:uefa:250043066",
             "observed:uefa:250050391",
+            "observed:uefa:250089413",
             "observed:uefa:250105502",
             "observed:uefa:250116759",
             "observed:uefa:250131541",
@@ -1481,8 +1627,8 @@
           "fixture_id": 575401,
           "kickoff": "2026-11-24T20:00:00+00:00",
           "opponent_id": 90,
-          "status": "partial",
-          "reason": "unmapped_appearances",
+          "status": "complete",
+          "reason": null,
           "sheet_sha256": "3918eaf8047de9e699913c46d5d8c1e9692897c52c789cba45d038eac558c916",
           "appearances": [
             {
@@ -1553,7 +1699,7 @@
               "name": "Adam Griger",
               "minutes": 18.1,
               "starter": false,
-              "player": null
+              "player": "observed:uefa:250139102"
             },
             {
               "source_id": 250157134,
@@ -1610,7 +1756,7 @@
               "starter": true,
               "avg_x": 0.4585,
               "avg_y": 0.627,
-              "player": null
+              "player": "observed:uefa:250222222"
             }
           ],
           "starters": [
@@ -1623,11 +1769,178 @@
             "observed:uefa:250131541",
             "observed:uefa:250157134",
             "observed:uefa:250183092",
-            "observed:uefa:250210294"
+            "observed:uefa:250210294",
+            "observed:uefa:250222222"
           ],
           "subs": [
+            "observed:uefa:250139102",
             "observed:uefa:250193070",
             "observed:uefa:250210296",
+            "observed:uefa:250221031"
+          ],
+          "ideal_started": null
+        },
+        {
+          "fixture_id": 575423,
+          "kickoff": "2026-12-09T17:45:00+00:00",
+          "opponent_id": 1887,
+          "status": "complete",
+          "reason": null,
+          "sheet_sha256": "465d3a10af55217a96e82ced957ac43b8f9fd21c67e1dfbf7f050b1c54e94cc8",
+          "appearances": [
+            {
+              "source_id": 250013022,
+              "name": "Tigran Barseghyan",
+              "minutes": 32.8,
+              "starter": false,
+              "player": "observed:uefa:250013022"
+            },
+            {
+              "source_id": 250061721,
+              "name": "Kenan Bajrić",
+              "minutes": 93.5,
+              "starter": true,
+              "avg_x": 0.3368,
+              "avg_y": 0.597,
+              "player": "observed:uefa:250061721"
+            },
+            {
+              "source_id": 250089413,
+              "name": "Aleksandar Popović",
+              "minutes": 93.5,
+              "starter": true,
+              "avg_x": 0.1005,
+              "avg_y": 0.5008,
+              "player": "observed:uefa:250089413"
+            },
+            {
+              "source_id": 250105502,
+              "name": "Svetozar Marković",
+              "minutes": 93.5,
+              "starter": true,
+              "avg_x": 0.326,
+              "avg_y": 0.4479,
+              "player": "observed:uefa:250105502"
+            },
+            {
+              "source_id": 250114171,
+              "name": "Peter Pokorný",
+              "minutes": 93.5,
+              "starter": true,
+              "avg_x": 0.4161,
+              "avg_y": 0.495,
+              "player": "observed:uefa:250114171"
+            },
+            {
+              "source_id": 250116653,
+              "name": "Sandro Cruz",
+              "minutes": 93.5,
+              "starter": true,
+              "avg_x": 0.3699,
+              "avg_y": 0.2708,
+              "player": "observed:uefa:250116653"
+            },
+            {
+              "source_id": 250117638,
+              "name": "Roman Čerepkai",
+              "minutes": 32.4,
+              "starter": false,
+              "player": "observed:uefa:250117638"
+            },
+            {
+              "source_id": 250131541,
+              "name": "César Blackman",
+              "minutes": 32.7,
+              "starter": false,
+              "player": "observed:uefa:250131541"
+            },
+            {
+              "source_id": 250139101,
+              "name": "Artur Gajdoš",
+              "minutes": 74.0,
+              "starter": true,
+              "avg_x": 0.4304,
+              "avg_y": 0.4625,
+              "player": "observed:uefa:250139101"
+            },
+            {
+              "source_id": 250139102,
+              "name": "Adam Griger",
+              "minutes": 61.1,
+              "starter": true,
+              "avg_x": 0.5158,
+              "avg_y": 0.4944,
+              "player": "observed:uefa:250139102"
+            },
+            {
+              "source_id": 250183092,
+              "name": "Nino Marcelli",
+              "minutes": 81.0,
+              "starter": true,
+              "avg_x": 0.4652,
+              "avg_y": 0.3148,
+              "player": "observed:uefa:250183092"
+            },
+            {
+              "source_id": 250193070,
+              "name": "Alexej Maroš",
+              "minutes": 12.6,
+              "starter": false,
+              "player": "observed:uefa:250193070"
+            },
+            {
+              "source_id": 250210294,
+              "name": "Rahim Ibrahim",
+              "minutes": 60.9,
+              "starter": true,
+              "avg_x": 0.4666,
+              "avg_y": 0.5575,
+              "player": "observed:uefa:250210294"
+            },
+            {
+              "source_id": 250221031,
+              "name": "Cristian Martínez",
+              "minutes": 19.6,
+              "starter": false,
+              "player": "observed:uefa:250221031"
+            },
+            {
+              "source_id": 250222222,
+              "name": "Daiki Matsuoka",
+              "minutes": 93.5,
+              "starter": true,
+              "avg_x": 0.416,
+              "avg_y": 0.6286,
+              "player": "observed:uefa:250222222"
+            },
+            {
+              "source_id": 250223119,
+              "name": "Suleiman Camara",
+              "minutes": 60.8,
+              "starter": true,
+              "avg_x": 0.4494,
+              "avg_y": 0.6306,
+              "player": "observed:uefa:250223119"
+            }
+          ],
+          "starters": [
+            "observed:uefa:250061721",
+            "observed:uefa:250089413",
+            "observed:uefa:250105502",
+            "observed:uefa:250114171",
+            "observed:uefa:250116653",
+            "observed:uefa:250139101",
+            "observed:uefa:250139102",
+            "observed:uefa:250183092",
+            "observed:uefa:250210294",
+            "observed:uefa:250222222",
+            "observed:uefa:250223119"
+          ],
+          "subs": [
+            "observed:uefa:250013022",
+            "observed:uefa:250117638",
+            "observed:uefa:250131541",
+            "observed:uefa:250193070",
             "observed:uefa:250221031"
           ],
           "ideal_started": null
@@ -1635,5 +1948,5 @@
       ]
     }
   },
-  "usage_generated_at": "2026-12-10T07:33:14.481529+00:00"
+  "usage_generated_at": "2026-12-10T15:28:02.002984+00:00"
 }
