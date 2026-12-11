@@ -13,7 +13,7 @@ CREATE SCHEMA IF NOT EXISTS ask AUTHORIZATION ask_service;
 SET LOCAL ROLE ask_service;
 CREATE TABLE IF NOT EXISTS ask.conversations (
     id uuid PRIMARY KEY,
-    user_id uuid NOT NULL,
+    user_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     revision text
 );

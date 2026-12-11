@@ -15,34 +15,34 @@ Follow [DESIGN.md](../DESIGN.md) throughout: existing tokens only, no new colour
 - Visitors who aren't signed in load nothing new except the footer link and a few lines in `main.js`.
 - `main.js` imports `./ask.js` when a session is stored, when the URL has `?ask=1`, or when "Sign in" is clicked. Use `import("./ask.js")` with double quotes so `scripts/stamp_assets.py` versions it.
 - The CSS goes in `style.css` (stamped with everything else), under a `/* Ask */` heading. All selectors start with `.ask` or `.ask-`.
-- `ask-config.js` exports the hosted `API` URL, `SUPABASE_URL` and `SUPABASE_KEY` (publishable). Public values only.
+- `ask-config.js` exports the hosted `API` URL, Clerk's publishable keys (`CLERK_KEY` for production, `CLERK_DEV_KEY` for local tests) and the pinned `CLERK_SCRIPT` URL. Public values only.
 - `?ask=1&askStub=1` loads `ask-stub.js` instead of calling the service: canned answers, status lines and every error state, so the UI and the browser check don't depend on the backend.
 
 ## Sign-in
 
-Supabase Auth's REST endpoints with `fetch`, no client library. Every call sends `apikey: SUPABASE_KEY`.
+Clerk's browser script ([ADR 0008](adr/0008-clerk-sign-in.md)), added as a script tag by `ask-client.js` only when a stored session or a sign-in needs it. The panel keeps its own form and uses none of Clerk's UI.
 
 | Step | Call |
 | --- | --- |
-| Send code | `POST {SUPABASE_URL}/auth/v1/otp` with `{"email", "create_user": false}` |
-| Verify | `POST {SUPABASE_URL}/auth/v1/verify` with `{"type": "email", "email", "token"}`, which returns `access_token`, `refresh_token`, `expires_at` |
-| Refresh | `POST {SUPABASE_URL}/auth/v1/token?grant_type=refresh_token` with `{"refresh_token"}` |
-| Sign out | `POST {SUPABASE_URL}/auth/v1/logout` with the bearer token, then clear storage |
+| Send code | `Clerk.client.signIn.create({ identifier })`, then `prepareFirstFactor({ strategy: "email_code" })` |
+| Verify | `signIn.attemptFirstFactor({ strategy: "email_code", code })`, then `Clerk.setActive` |
+| Token | `Clerk.session.getToken()` on each request, which Clerk refreshes. On a `401`, fetch a fresh token once before showing the expired state. |
+| Sign out | `Clerk.signOut` with a callback, so the page stays put, then clear storage |
 
-The session is stored in `localStorage` under `floodlight.ask.session`. Refresh 60 seconds before `expires_at`, and once on any `401 signed_out` before showing the expired state. On localhost, `?ask=1` without the stub uses the development token and sends questions to the local service at port 8787.
+`localStorage` keeps only a marker under `floodlight.ask.session` (`{ clerk: true, user: { id } }`), so `main.js` knows to load Ask. Clerk holds the session itself. On localhost, `?ask=1` without the stub uses the development token and sends questions to the local service at port 8787. `?ask=1&askClerk=1` signs in through Clerk's development instance instead.
 
 **Footer:** the Project column gets "Sign in" as its last link. When signed in it reads "Sign out", and the header shows Ask.
 
 **Sign-in screen:** the panel itself, legend "Sign in", no ticket.
 
 1. Email: a ruled input like the Ask box, placeholder "Email", and an outline button "Send code" (signage caps, `--rule` border, amber border on hover). Below, dim: "Accounts are by invitation."
-2. Code: "Code sent to h…@…" in dim mono, a numeric input for Supabase’s 6–10 digit email codes (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Sign in", and a dim "Use a different email" link.
+2. Code: "Code sent to h…@…" in dim mono, a numeric input for Clerk's 6-digit email codes (`inputmode="numeric"`, `autocomplete="one-time-code"`), "Sign in", and a dim "Use a different email" link.
 
 Errors appear as one line under the input in `--red`, plain English:
 
 | Case | Line |
 | --- | --- |
-| Email isn't an account (Supabase refuses because sign-ups are off) | That email has no Floodlight account. |
+| Email isn't an account (Clerk refuses because access is invite-only) | That email has no Floodlight account. |
 | Wrong code | That code doesn't match. Check the latest email. |
 | Expired code | That code has expired. Send a new one. |
 | Too many tries (429) | Too many tries. Wait a minute and send a new code. |

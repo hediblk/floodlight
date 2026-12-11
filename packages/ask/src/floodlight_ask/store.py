@@ -158,7 +158,7 @@ class PostgresStore:
 
     async def count(self, chat):
         # Serialize the day-limit check across this account's different chats.
-        key = int.from_bytes(blake2b(chat.user.bytes, digest_size=8, person=b"floodlight-ask").digest(),
+        key = int.from_bytes(blake2b(chat.user.encode(), digest_size=8, person=b"floodlight-ask").digest(),
                              byteorder="big", signed=True)
         await chat.connection.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
         return await self.day_count(chat.connection, chat.user)

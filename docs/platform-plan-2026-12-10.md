@@ -108,15 +108,14 @@ A Worker on `floodlightstats.com/api/ask`:
    - The risks are compiled dependencies (`jiter`, `pydantic-core`) and PostHog's background thread. Workers have no threads, so PostHog would need its synchronous mode.
    - Pass: the imports work, a turn completes, its trace reaches PostHog, and CPU time fits Workers Paid's limits.
    - On a pass, keep Python. On a fail, port to TypeScript with OpenAI's JS Agents SDK, which supports Workers. Wrangler compiles TypeScript itself, so the site gains no build step. The last resort is Cloudflare Containers running the current app unchanged, which keeps short cold starts.
-2. **Storage.** Recreate the three tables in D1 with an `ask_` prefix. `jsonb` columns become text holding JSON. The daily turn limit currently takes a Postgres advisory lock. D1 applies writes one at a time per database, so one conditional `INSERT ... SELECT ... WHERE (count) < limit` does the same job. Clerk user IDs are strings, not UUIDs, so the user columns change type.
-3. **Clerk.**
-   - Create an application with restricted sign-ups and email codes, the sign-in flow users have now.
-   - The site loads Clerk's browser script from a script tag. `ask-client.js` and `ask-config.js` swap the Supabase calls for Clerk's session token.
-   - The Worker verifies Clerk tokens against Clerk's published signing keys, as Ask does with Supabase now.
-   - Re-invite the current users.
-4. **Secrets.** The OpenAI key, the PostHog key and Clerk's secret key become Worker secrets. Keep the $10 OpenAI project limit.
+2. **Storage.** Recreate the three tables in D1 with an `ask_` prefix. `jsonb` columns become text holding JSON. The daily turn limit currently takes a Postgres advisory lock. D1 applies writes one at a time per database, so one conditional `INSERT ... SELECT ... WHERE (count) < limit` does the same job. User IDs are Clerk strings, already `text` in Postgres.
+3. **Clerk.** Done ahead of the port, on 11 December 2026 ([ADR 0008](adr/0008-clerk-sign-in.md)).
+   - The application "Floodlight" is invite-only with email codes. Its production instance runs on `clerk.floodlightstats.com`, and its DNS records are in Cloudflare.
+   - The site loads Clerk's browser script from a script tag, and the Python service on Render checks Clerk tokens against Clerk's published signing keys. The Worker reuses that check.
+   - The one existing account was re-created in Clerk, and its chats moved to the Clerk ID. `ask.conversations.user_id` is now `text`.
+4. **Secrets.** The OpenAI key and the PostHog key become Worker secrets. Clerk needs none, since its public keys verify tokens. Keep the $10 OpenAI project limit.
 5. **Cutover.** Deploy beside Render. Point `ask-config.js` at `/api/ask`. Check a live turn end to end, including its PostHog trace and the daily limit. Then delete the Render service, export a Supabase backup and delete the Supabase project.
-6. **Docs.** Write an ADR that supersedes [ADR 0005](adr/0005-ask-service.md)'s hosting, storage and sign-in. Rewrite the [service README](../packages/ask/README.md) setup.
+6. **Docs.** Write an ADR that supersedes [ADR 0005](adr/0005-ask-service.md)'s hosting and storage. [ADR 0008](adr/0008-clerk-sign-in.md) already covers sign-in. Rewrite the [service README](../packages/ask/README.md) setup.
 
 ### Spike result
 
@@ -142,7 +141,7 @@ Run on 2026-12-10 with `pywrangler` (Pyodide, Python 3.14) and a throwaway Worke
 5. `import posthog` fails on `urllib3.connection.HTTPConnection.default_socket_options`. Setting that attribute to `[]` first fixes it, and `Posthog(..., sync_mode=True)` then works. Each event is a blocking POST, five per turn, which adds about 1 s of wall time.
 6. `psycopg` and `uvicorn` are dropped. The Postgres store moves to D1 in step 2.
 
-**Still unverified.** Cold-start time and CPU on Paid, the Supabase or Clerk JWT path (`PyJWKClient` fetches keys with `urllib`, which probably needs rewriting on `httpx2`), and D1 from Python.
+**Still unverified.** Cold-start time and CPU on Paid, the Clerk JWT path inside a Worker (`PyJWKClient` fetches keys with `urllib`, which probably needs rewriting on `httpx2`), and D1 from Python.
 
 **Recommendation.** Port Ask as a Python Worker, with TypeScript as the fallback. Enable Workers Paid first, redeploy the spike with the same changes, and run three cold and three warm turns. If a cold turn needs more than about 5 s of CPU, or a cold start is over 3 s, port to TypeScript instead. The rest of Task 3 then takes about 3 days in Python (D1 store and daily limit, Clerk and the key fetch, secrets, cutover, ADR) against about 5 days in TypeScript, where the 740-line `tools.py`, the grounding checks and the PostHog formatting also move over. Containers stay the last resort.
 
@@ -155,7 +154,7 @@ The Ask service has no test suite. Add focused tests for the storage port and th
 | Decision | Lean |
 |---|---|
 | Workers Paid at $5 a month | Yes. The free plan allows 10 ms of CPU per request, and an agent turn that parses forecast JSON will exceed it. The paid plan also raises the static file cap from 20,000 to 100,000, which tennis will need. |
-| Existing conversations | Drop them. Importing means mapping Supabase user IDs to Clerk IDs, for little value. |
+| Existing conversations | Copy them to D1. They already carry Clerk user IDs. |
 | Python or TypeScript if the spike is borderline | Python, so the tools and calculations carry over unchanged |
 
 ## Task 4: tennis

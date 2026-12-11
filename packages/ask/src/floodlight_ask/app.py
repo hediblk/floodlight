@@ -181,10 +181,14 @@ async def resolve_subject(data, subject):
 
 
 def create_app():
-    auth = Auth()
+    origins = os.environ.get("ASK_ALLOWED_ORIGINS", "https://floodlightstats.com")
+    if "RENDER" not in os.environ and "ASK_ALLOWED_ORIGINS" not in os.environ:
+        origins += ",http://localhost:8000,http://localhost:8765"
+    origins = [origin.strip() for origin in origins.split(",")]
+    auth = Auth(origins)
     database = os.environ.get("DATABASE_URL")
-    if ("RENDER" in os.environ or auth.issuer) and not database:
-        raise RuntimeError("Set DATABASE_URL to use Supabase or Render.")
+    if "RENDER" in os.environ and not database:
+        raise RuntimeError("Set DATABASE_URL on Render.")
     store = PostgresStore(database) if database else MemoryStore()
     default_data = "site/data" if os.path.isdir("site/data") else "../../site/data"
     data_root = os.environ.get("ASK_DATA_URL", default_data)
@@ -197,11 +201,8 @@ def create_app():
     model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
-    origins = os.environ.get("ASK_ALLOWED_ORIGINS", "https://floodlightstats.com")
-    if "RENDER" not in os.environ and "ASK_ALLOWED_ORIGINS" not in os.environ:
-        origins += ",http://localhost:8000,http://localhost:8765"
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
-    app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",")],
+    app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
 
     def remaining(n, count):

@@ -2,23 +2,21 @@ import asyncio
 import hmac
 import os
 from urllib.parse import urlsplit
-from uuid import UUID
 
 import jwt
 
-DEV_USER = UUID(int=1)
-ALGORITHMS = ("ES256", "RS256")
+DEV_USER = "dev_user"
 
 
 class Auth:
-    def __init__(self):
+    def __init__(self, origins=()):
         self.dev_token = os.environ.get("ASK_DEV_TOKEN")
         if self.dev_token and "RENDER" in os.environ:
             raise RuntimeError("ASK_DEV_TOKEN is only available for local development.")
-        project = os.environ.get("SUPABASE_URL", "").rstrip("/")
-        if "RENDER" in os.environ and urlsplit(project).scheme != "https":
-            raise RuntimeError("Set an HTTPS SUPABASE_URL on Render.")
-        self.issuer = f"{project}/auth/v1" if project else None
+        self.issuer = os.environ.get("CLERK_ISSUER", "").rstrip("/") or None
+        if "RENDER" in os.environ and urlsplit(self.issuer or "").scheme != "https":
+            raise RuntimeError("Set an HTTPS CLERK_ISSUER on Render.")
+        self.origins = set(origins)
         self.keys = jwt.PyJWKClient(f"{self.issuer}/.well-known/jwks.json", lifespan=300,
                                    timeout=5, cooldown_duration=0) if self.issuer else None
 
@@ -32,14 +30,14 @@ class Auth:
             return None
         try:
             header = jwt.get_unverified_header(token)
-            if header.get("alg") not in ALGORITHMS or not isinstance(header.get("kid"), str):
+            if header.get("alg") != "RS256" or not isinstance(header.get("kid"), str):
                 return None
             key = await asyncio.to_thread(self.keys.get_signing_key, header["kid"])
-            if key.algorithm_name != header["alg"]:
+            claims = jwt.decode(token, key.key, algorithms=["RS256"], issuer=self.issuer, leeway=5,
+                                options={"require": ["exp", "nbf", "iss", "sub", "azp"]})
+            user = claims["sub"]
+            if claims["azp"] not in self.origins or not isinstance(user, str) or not user.startswith("user_"):
                 return None
-            claims = jwt.decode(token, key.key, algorithms=[key.algorithm_name], issuer=self.issuer,
-                                audience="authenticated",
-                                options={"require": ["exp", "aud", "iss", "sub"]})
-            return UUID(claims["sub"])
-        except (jwt.PyJWTError, ValueError, TypeError):
+            return user
+        except (jwt.PyJWTError, KeyError, TypeError):
             return None

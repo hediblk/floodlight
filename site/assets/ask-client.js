@@ -1,31 +1,54 @@
-import { API, SUPABASE_URL, SUPABASE_KEY } from "./ask-config.js";
+import { API, CLERK_DEV_KEY, CLERK_KEY, CLERK_SCRIPT } from "./ask-config.js";
 
 const SESSION = "floodlight.ask.session";
 const query = new URLSearchParams(location.search);
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 export const preview = local && query.get("ask") === "1";
 export const stub = preview && query.get("askStub") === "1";
-export const hosted = !local && Boolean(SUPABASE_URL && SUPABASE_KEY);
-export const development = preview && !stub;
-const endpoint = development ? "http://localhost:8787" : API;
+const localClerk = preview && !stub && query.get("askClerk") === "1";
+export const hosted = (!local && Boolean(CLERK_KEY)) || localClerk;
+export const development = preview && !stub && !localClerk;
+const endpoint = preview && !stub ? "http://localhost:8787" : API;
+const signedOut = () => Object.assign(new Error(), { code: "signed_out" });
+let clerk;
+let signIn;
+const stay = () => {}; // A sign-out callback keeps Clerk from navigating away.
+
+function loadClerk() {
+  clerk ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = CLERK_SCRIPT;
+    script.crossOrigin = "anonymous";
+    script.dataset.clerkPublishableKey = localClerk ? CLERK_DEV_KEY : CLERK_KEY;
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.append(script);
+  }).then(async () => {
+    await window.Clerk.load();
+    return window.Clerk;
+  });
+  clerk.catch(() => { clerk = null; });
+  return clerk;
+}
 
 function readSession() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SESSION));
-    return saved?.access_token ? saved : null;
-  } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(SESSION)); } catch { return null; }
 }
 
-function savedSession() {
+async function savedSession() {
   if (stub) return query.get("askGuest") === "1" ? null : { access_token: "stub" };
   const saved = readSession();
-  if (saved?.development) return development ? saved : null;
-  return hosted ? saved : null;
+  if (development) return saved?.development ? saved : null;
+  if (!hosted || !saved) return null;
+  try {
+    const Clerk = saved.clerk && await loadClerk();
+    if (Clerk?.user) return { clerk: true, user: { id: Clerk.user.id } };
+  } catch { return null; }
+  try { localStorage.removeItem(SESSION); } catch { /* Nothing to forget. */ }
+  return null;
 }
 
-export let session = savedSession();
-let timer;
-let refreshing;
+export let session = await savedSession();
 
 export function setSession(value) {
   session = value;
@@ -35,18 +58,7 @@ export function setSession(value) {
       else localStorage.removeItem(SESSION);
     } catch { /* The current page can still use the session. */ }
   }
-  scheduleRefresh();
 }
-
-function scheduleRefresh() {
-  clearTimeout(timer);
-  if (session?.refresh_token && session.expires_at) {
-    timer = setTimeout(() => refresh(session.access_token).catch(() => {}),
-      Math.max(1000, session.expires_at * 1000 - Date.now() - 60000));
-  }
-}
-
-scheduleRefresh();
 
 function transport(url, options) {
   if (stub) return import("./ask-stub.js").then(({ stubFetch }) => stubFetch(url, options));
@@ -59,61 +71,70 @@ async function failure(response) {
   return Object.assign(new Error(data.message || data.msg || ""), { code, status: response.status });
 }
 
-export async function auth(path, body, token) {
-  const response = await transport(`${SUPABASE_URL}/auth/v1/${path}`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_KEY,
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
-  });
+async function stubAuth(path, body) {
+  const response = await transport(`/auth/${path}`, { method: "POST", body: JSON.stringify(body) });
   if (!response.ok) throw await failure(response);
-  return response.status === 204 ? null : response.json();
+  return response.json();
 }
 
-async function refresh(rejected) {
-  if (session?.access_token && session.access_token !== rejected) return session.access_token;
-  if (!session?.refresh_token) throw Object.assign(new Error(), { code: "signed_out" });
-  const renew = async () => {
-    const original = session;
-    if (!original?.refresh_token) throw Object.assign(new Error(), { code: "signed_out" });
-    const saved = savedSession();
-    if (saved && saved.access_token !== rejected) {
-      session = saved;
-      scheduleRefresh();
-      return saved.access_token;
-    }
-    try {
-      const renewed = await auth("token?grant_type=refresh_token", { refresh_token: original.refresh_token });
-      if (session !== original) return session?.access_token;
-      setSession(renewed);
-      return renewed.access_token;
-    } catch (error) {
-      if (error.status === 400 || error.status === 401 || error.status === 403) error.code = "signed_out";
-      throw error;
-    }
-  };
-  refreshing ||= (navigator.locks ? navigator.locks.request(SESSION, renew) : renew())
-    .finally(() => { refreshing = null; });
-  return refreshing;
+// Clerk API errors carry a status and codes; network failures carry neither.
+async function clerkCall(action) {
+  try {
+    return await action();
+  } catch (error) {
+    const first = error?.errors?.[0];
+    if (!first) throw new Error();
+    const status = first.code === "form_identifier_not_found" ? 422 : error.status || 400;
+    throw Object.assign(new Error(`${first.code} ${first.longMessage || ""}`), { code: first.code, status });
+  }
+}
+
+export async function sendCode(email) {
+  if (stub) return stubAuth("otp", { email });
+  const Clerk = await loadClerk().catch(() => { throw new Error(); });
+  await clerkCall(async () => {
+    if (Clerk.session) await Clerk.signOut(stay);
+    signIn = await Clerk.client.signIn.create({ identifier: email });
+    const factor = signIn.supportedFirstFactors?.find((item) => item.strategy === "email_code");
+    if (!factor) throw { status: 422, errors: [{ code: "form_identifier_not_found" }] };
+    await signIn.prepareFirstFactor({ strategy: "email_code", emailAddressId: factor.emailAddressId });
+  });
+}
+
+export async function verifyCode(email, code) {
+  if (stub) return stubAuth("verify", { email, token: code });
+  const Clerk = await loadClerk().catch(() => { throw new Error(); });
+  return clerkCall(async () => {
+    const result = await signIn.attemptFirstFactor({ strategy: "email_code", code });
+    if (result.status !== "complete") throw { status: 403, errors: [{ code: result.status }] };
+    await Clerk.setActive({ session: result.createdSessionId });
+    return { clerk: true, user: { id: Clerk.user.id } };
+  });
+}
+
+export function signOut() {
+  if (hosted && !stub) loadClerk().then((Clerk) => Clerk.signOut(stay)).catch(() => {});
+}
+
+async function token(fresh) {
+  if (!session?.clerk) return session.access_token;
+  const Clerk = await loadClerk().catch(() => { throw new Error(); });
+  const value = Clerk.session && await Clerk.session.getToken(fresh ? { skipCache: true } : undefined);
+  if (!value) throw signedOut();
+  return value;
 }
 
 export async function request(path, { body, signal }) {
-  if (!session) throw Object.assign(new Error(), { code: "signed_out" });
-  const send = (token) => transport(endpoint + path, {
+  if (!session) throw signedOut();
+  const send = (value) => transport(endpoint + path, {
     method: body ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { Authorization: `Bearer ${value}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body && JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
   });
-  let token = session.access_token;
-  if (session.refresh_token && session.expires_at * 1000 - Date.now() < 60000) token = await refresh(token);
-  let response = await send(token);
+  let response = await send(await token());
   if (response.status === 401) {
-    token = await refresh(token);
-    response = await send(token);
+    if (!session.clerk) throw signedOut();
+    response = await send(await token(true));
   }
   if (!response.ok) throw await failure(response);
   return response;
