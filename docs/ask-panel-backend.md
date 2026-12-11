@@ -17,7 +17,7 @@ packages/ask/
   pyproject.toml          floodlight-ask; Python >= 3.11, run on 3.12
   README.md               run locally, environment variables, deploy
   .env.example            names only, no values
-  sql/schema.sql          tables and row-level security
+  sql/d1-schema.sql       D1 tables
   src/floodlight_ask/
     app.py                routes, CORS, server-sent events
     auth.py               token check
@@ -29,7 +29,7 @@ packages/ask/
     corpus/               method text, one Markdown file per topic
 ```
 
-Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `psycopg[binary]`. Nothing from the root package: `calc.py` carries its own small Dixon–Coles grid (numpy or plain Python), so Render's free 512 MB instance doesn't load pandas and SciPy.
+Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`. Nothing from the root package: `calc.py` carries its own small Dixon–Coles grid (numpy or plain Python), so Render's free 512 MB instance doesn't load pandas and SciPy.
 
 ## Environment
 
@@ -40,7 +40,9 @@ Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `
 | `OPENAI_API_KEY` | Key of the OpenAI project used only by this service |
 | `ASK_MODEL` | Model override. Defaults to `gpt-6-luna`. |
 | `CLERK_ISSUER` | Clerk Frontend API URL, for its signing keys (`/.well-known/jwks.json`) |
-| `DATABASE_URL` | Supabase Postgres connection string (the pooler), for a database role used only by this service |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account that holds the D1 database |
+| `ASK_D1_DATABASE_ID` | ID of the shared D1 database `floodlight` |
+| `ASK_D1_TOKEN` | API token limited to D1 edit on that account, used only by this service |
 | `ASK_DATA_URL` | Published data root: `https://floodlightstats.com/data` when hosted, or a local path such as `../../site/data` |
 | `ASK_ALLOWED_ORIGINS` | Comma-separated CORS origins |
 | `ASK_DEV_TOKEN` | Local development only: a bearer token accepted instead of a Clerk token, with a fixed development user id. The service refuses to start with it set when `RENDER` is set. |
@@ -62,17 +64,19 @@ Verify the Clerk session token against the instance's JWKS (cache the keys, refe
 
 ## Storage
 
-Supabase Postgres, in `sql/schema.sql`:
+Cloudflare D1, in `sql/d1-schema.sql` ([ADR 0009](adr/0009-ask-chats-in-d1.md)):
 
-- `ask.conversations (id uuid primary key, user_id text not null, created_at timestamptz, revision text)`
-- `ask.turns (conversation_id, n int, question text, subject jsonb, answer jsonb, revision text, created_at timestamptz, primary key (conversation_id, n))`: one row per answered question. `answer` is the Answer without `remaining`.
-- The agent's session items (tool calls and results), in whichever table the session implementation needs.
+- `ask_conversations (id text primary key, user_id text, created_at text, revision text)`: `created_at` is ISO UTC.
+- `ask_turns (conversation_id text, n integer, question text, subject text JSON, answer text JSON, revision text, created_at text, primary key (conversation_id, n))`: one row per answered question. `answer` is the Answer without `remaining`.
+- `ask_agent_sessions (conversation_id text primary key, items text JSON, registry text JSON)`: the agent's session items (tool calls and results) and its registry.
 
-Limits are counted from `ask.turns`: the chat count is the conversation's highest `n`; the day count is that user's turns since 00:00 UTC. No separate usage table.
+Each turn's save is one atomic D1 batch. The INSERT into `ask_turns` re-checks the day limit, and the `(conversation_id, n)` key rejects a concurrent duplicate turn.
 
-Put the tables in an `ask` schema that isn't exposed through Supabase's Data API, enable row-level security with no policies, and connect as a role that owns only that schema. The site's publishable key must not be able to read any chat.
+Limits are counted from `ask_turns`: the chat count is the conversation's highest `n`; the day count is that user's turns since 00:00 UTC. No separate usage table.
 
-**Agent memory:** use a small Agents SDK `Session` (`get_items`, `add_items`, `pop_item`, `clear_session`). The SDK's SQLAlchemy session commits its writes independently. The Ask session stages items in memory during the run and saves them in the transaction that saves the answer. This keeps failed and cancelled runs out of the next turn's history. Each agent input starts with an attachment prefix built from the published IDs and names, so later turns can refer back to earlier subjects.
+Only the service's D1 token can reach the tables, and the browser never talks to D1.
+
+**Agent memory:** use a small Agents SDK `Session` (`get_items`, `add_items`, `pop_item`, `clear_session`). The SDK's SQLAlchemy session commits its writes independently. The Ask session stages items in memory during the run and saves them in the same D1 batch that saves the answer. This keeps failed and cancelled runs out of the next turn's history. Each agent input starts with an attachment prefix built from the published IDs and names, so later turns can refer back to earlier subjects.
 
 ## Published data
 

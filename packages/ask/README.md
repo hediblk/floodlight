@@ -1,6 +1,6 @@
 # Floodlight Ask
 
-A FastAPI service that answers questions about Floodlight's published forecasts. It streams tool status lines and sends one answer with evidence and working. See the [API contract](../../docs/ask-panel-plan-2026-12-02.md#api-contract), [ADR 0005](../../docs/adr/0005-ask-service.md) and, for sign-in, [ADR 0008](../../docs/adr/0008-clerk-sign-in.md).
+A FastAPI service that answers questions about Floodlight's published forecasts. It streams tool status lines and sends one answer with evidence and working. See the [API contract](../../docs/ask-panel-plan-2026-12-02.md#api-contract), [ADR 0005](../../docs/adr/0005-ask-service.md), [ADR 0008](../../docs/adr/0008-clerk-sign-in.md) for sign-in and [ADR 0009](../../docs/adr/0009-ask-chats-in-d1.md) for chat storage.
 
 ## Run locally
 
@@ -14,11 +14,11 @@ export ASK_DATA_URL=../../site/data
 PYTHONDONTWRITEBYTECODE=1 uvicorn floodlight_ask.app:app --host localhost --port 8787
 ```
 
-Set `OPENAI_API_KEY` and a random `ASK_DEV_TOKEN` in the environment before starting. Use an environment or secret manager that keeps values out of shell history. Serve the site on `http://localhost:8000` or `http://localhost:8765` and open `?ask=1`, then enter the development token. Without `DATABASE_URL`, chats live in memory and reset on restart.
+Set `OPENAI_API_KEY` and a random `ASK_DEV_TOKEN` in the environment before starting. Use an environment or secret manager that keeps values out of shell history. Serve the site on `http://localhost:8000` or `http://localhost:8765` and open `?ask=1`, then enter the development token. Without the three D1 variables below, chats live in memory and reset on restart.
 
 To test real sign-in locally, also set `CLERK_ISSUER=https://fast-gannet-2856.clerk.accounts.dev` (Clerk's development instance) and open `?ask=1&askClerk=1`. Sign in with an account added to that instance.
 
-The token tests run from `packages/ask` with `pip install -e . pytest` and `python -m pytest -q tests`.
+The token and store tests run from `packages/ask` with `pip install -e . pytest` and `python -m pytest -q tests`.
 
 ## Environment
 
@@ -27,7 +27,8 @@ The token tests run from `packages/ask` with `pip install -e . pytest` and `pyth
 | `OPENAI_API_KEY` | Key of the separate Floodlight OpenAI project |
 | `ASK_MODEL` | Overrides the default OpenAI Responses model, `gpt-6-luna`. |
 | `CLERK_ISSUER` | Clerk Frontend API URL, the token issuer: `https://clerk.floodlightstats.com` hosted. Its public signing keys verify tokens, so no Clerk secret key is needed. |
-| `DATABASE_URL` | Direct Postgres connection string through the Supabase session pooler, with TLS, for `ask_service` |
+| `CLOUDFLARE_ACCOUNT_ID`, `ASK_D1_DATABASE_ID` | The Cloudflare account and the shared D1 database `floodlight` that hold the chats |
+| `ASK_D1_TOKEN` | Cloudflare API token "Floodlight Ask D1", limited to D1 edit on that account |
 | `ASK_DATA_URL` | Published HTTPS JSON root or a local data path. Local default is the checkout's `site/data`. |
 | `ASK_ALLOWED_ORIGINS` | Comma-separated browser origins, for CORS and for the token's `azp` claim. Defaults to `https://floodlightstats.com`, plus `http://localhost:8000` and `http://localhost:8765` in development. |
 | `ASK_DEV_TOKEN` | Local bearer token for the fixed development user. Render startup rejects this variable when it has a value. |
@@ -45,9 +46,9 @@ Unless privacy mode is on, traces include users' questions and answers. PostHog'
 ## Hosted setup
 
 1. In Clerk, the application "Floodlight" allows email verification codes only and is invite-only. Add accounts under **Users → All users → Create user** in the production instance, and in the development instance for local testing. Clerk's DNS records for `floodlightstats.com` are in Cloudflare, set to DNS only. See [ADR 0008](../../docs/adr/0008-clerk-sign-in.md).
-2. As the Supabase project's Postgres administrator, apply [schema.sql](sql/schema.sql). An older database with `uuid` user IDs needs [the Clerk migration](sql/migrations/2026-12-10-clerk-user-ids.up.sql) instead (reverse it with the `.down.sql` file). and set the dedicated `ask_service` password using `psql`'s interactive `\password ask_service` command. Use that role's Supavisor **session** pooler URL in `DATABASE_URL` with `sslmode=require`. Keep `ask` out of the Data API's exposed schemas. The database owner role is used by the backend. The browser uses the publishable key.
+2. Create the chat tables once with `npx wrangler d1 execute floodlight --remote --file packages/ask/sql/d1-schema.sql` from the repository root. In the Cloudflare dashboard, under **Manage account → Account API tokens**, create a token with only the **D1 Edit** permission on this account for `ASK_D1_TOKEN`.
 3. Create the dedicated OpenAI project. Set a $10 monthly project spend limit with hard enforcement enabled, and turn prepaid auto-recharge off if using prepaid billing. OpenAI's tracked spending can overshoot during its enforcement delay. [OpenAI spend settings](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
 4. Create a free native Python Render Web Service. Set the root directory to `packages/ask`, `PYTHON_VERSION` to `3.12.13`, build command to `pip install .`, start command to `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT` and health-check path to `/health`. If enabling autodeploy, include `src/standing_prediction/calibrated_weights.json` in Render's build filters or redeploy manually when it changes. The native runtime can read the calibration artifact from the checkout. [Render monorepo settings](https://render.com/docs/monorepo-support)
-5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://floodlightstats.com/data` and `ASK_ALLOWED_ORIGINS=https://floodlightstats.com`. Set `CLERK_ISSUER=https://clerk.floodlightstats.com`. `site/assets/ask-config.js` holds the Render URL and Clerk's publishable keys.
+5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://floodlightstats.com/data` and `ASK_ALLOWED_ORIGINS=https://floodlightstats.com`. Set `CLERK_ISSUER=https://clerk.floodlightstats.com`, and the three D1 variables. The service refuses to start on Render without them. `site/assets/ask-config.js` holds the Render URL and Clerk's publishable keys.
 
-Keep the database password, OpenAI key and PostHog key in Render's environment.
+Keep the D1 token, OpenAI key and PostHog key in Render's environment.

@@ -25,23 +25,23 @@ The refresh job itself is fine: about 10 minutes a run, and 29 of the last 30 ru
 | Site | An assets-only Cloudflare Worker, deployed from GitHub Actions after validation and browser checks ([ADR 0006](adr/0006-cloudflare-hosting.md)) |
 | Data between runs | One archive in Cloudflare R2, with a query copy in D1 (managed SQLite) |
 | Refresh trigger | A Cloudflare Worker cron trigger that calls GitHub's `workflow_dispatch` API. The job still runs on GitHub Actions, which is free for a public repository. |
-| Ask | A Worker on the same domain at `/api/ask`, with chats in D1 |
+| Ask | Render's free tier, as now, with chats in D1 ([ADR 0009](adr/0009-ask-chats-in-d1.md)). The Worker port is parked. |
 | Sign-in | Clerk, invite-only |
 | Analytics | PostHog for the site and Ask, in the existing EU project |
 
-Vendors after the move: Cloudflare, GitHub, Clerk, OpenAI and PostHog. Render and Supabase go.
+Vendors after the move: Cloudflare, GitHub, Clerk, OpenAI, PostHog and Render, for Ask only. Supabase goes.
 
-**Costs.** The domain costs $10.46 a year. Workers Paid costs $5 a month and is probably needed (see Task 3). D1, Clerk's free tier and PostHog's free tier cover the expected usage. The OpenAI project keeps its $10 monthly limit.
+**Costs.** The domain costs $10.46 a year. Workers Paid at $5 a month is not needed while Ask stays on Render (see Task 3). D1, Clerk's free tier and PostHog's free tier cover the expected usage. The OpenAI project keeps its $10 monthly limit.
 
 ## Order and blockers
 
 1. **Task 1, domain and hosting** is live on Cloudflare ([PR #117](https://github.com/hediblk/floodlight/pull/117)).
-2. **Task 2, data state and scheduling**, and **Task 3, Ask on Cloudflare**, can run in parallel once the Cloudflare account exists. They share one D1 database.
+2. **Task 2, data state and scheduling**, and **Task 3, Ask's chats in D1**, can run in parallel once the Cloudflare account exists. They share one D1 database.
 3. **Task 4, tennis**, builds on both. Its data-source research can start now.
 
 | Blocker | Blocks | Who |
 | --- | --- | --- |
-| Turn on Workers Paid | Task 3 in production, and tennis's file count | User |
+| Turn on Workers Paid | Tennis's file count, and the parked Ask Worker port | User |
 | A fine-grained GitHub token that can trigger Actions on this repository | Task 2's cron trigger | User |
 | A Clerk application | Task 3 | User |
 
@@ -88,7 +88,16 @@ The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:00 U
 | First CI refresh, run from the branch | 1,314 rows written, about 1,100 of them regenerated receipts for unplayed fixtures |
 | Daily changes, replaying 14 refreshes | 144 to 2,044 rows, median about 1,850; D1's free plan allows 100,000 a day |
 
-## Task 3: Ask on Cloudflare with Clerk
+## Task 3: Ask on Render with chats in D1
+
+**Status, 11 December 2026:** Ask stays a FastAPI app on Render's free tier. Its chats moved from Supabase to the D1 database `floodlight`, which it calls over Cloudflare's HTTP API ([ADR 0009](adr/0009-ask-chats-in-d1.md)). The Worker port below is parked, for three reasons:
+
+- Render's free tier costs nothing now, while the port needs Workers Paid at $5 a month.
+- Cold starts are acceptable for an invite-only group.
+- Parking it saves about five days of porting work.
+
+Revisit the port if Ask goes public or Render's free tier changes. The rest of this section is the original Worker plan, kept for that case.
+
 
 Ask is about 1,750 lines of Python: FastAPI, the OpenAI Agents SDK, PostHog tracing, three Postgres tables (conversations, turns and agent sessions) and Supabase email-code sign-in called from `site/assets/ask-client.js`. It reads the published JSON and `calibrated_weights.json`.
 
