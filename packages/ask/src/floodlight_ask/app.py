@@ -24,7 +24,7 @@ from pydantic import (
 from . import agent
 from .auth import Auth
 from .data import Data, UnknownSubject
-from .store import MemoryStore, PostgresStore, UnknownConversation
+from .store import D1Store, MemoryStore, Rejected, UnknownConversation
 from .tools import Registry
 
 
@@ -127,6 +127,8 @@ async def stream_answer(produce, events):
                 response = await produce()
         except agent.Ungrounded:
             events.put_nowait(("error", error_payload("ungrounded")))
+        except Rejected as exc:
+            events.put_nowait(("error", error_payload(exc.code)))
         except APIStatusError as exc:
             code = "spend_limit" if exc.status_code == 402 or exc.code in SPEND_CODES else "unavailable"
             events.put_nowait(("error", error_payload(code)))
@@ -186,10 +188,9 @@ def create_app():
         origins += ",http://localhost:8000,http://localhost:8765"
     origins = [origin.strip() for origin in origins.split(",")]
     auth = Auth(origins)
-    database = os.environ.get("DATABASE_URL")
-    if "RENDER" in os.environ and not database:
-        raise RuntimeError("Set DATABASE_URL on Render.")
-    store = PostgresStore(database) if database else MemoryStore()
+    d1 = [os.environ.get(name) for name in ("CLOUDFLARE_ACCOUNT_ID", "ASK_D1_DATABASE_ID", "ASK_D1_TOKEN")]
+    if "RENDER" in os.environ and not all(d1):
+        raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID, ASK_D1_DATABASE_ID and ASK_D1_TOKEN on Render.")
     default_data = "site/data" if os.path.isdir("site/data") else "../../site/data"
     data_root = os.environ.get("ASK_DATA_URL", default_data)
     if "RENDER" in os.environ and urlsplit(data_root).scheme != "https":
@@ -201,6 +202,7 @@ def create_app():
     model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
+    store = D1Store(*d1, day_limit) if all(d1) else MemoryStore()
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
