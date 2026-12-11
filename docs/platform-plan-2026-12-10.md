@@ -112,7 +112,7 @@ A Worker on `floodlightstats.com/api/ask`:
 3. **Clerk.** Done ahead of the port, on 11 December 2026 ([ADR 0008](adr/0008-clerk-sign-in.md)).
    - The application "Floodlight" is invite-only with email codes. Its production instance runs on `clerk.floodlightstats.com`, and its DNS records are in Cloudflare.
    - The site loads Clerk's browser script from a script tag, and the Python service on Render checks Clerk tokens against Clerk's published signing keys. The Worker reuses that check.
-   - The one existing account was re-created in Clerk, and its chats moved to the Clerk ID. `ask.conversations.user_id` is now `text`.
+   - The one existing account was re-created in Clerk. Its chats were test runs and weren't moved. `ask.conversations.user_id` is now `text`.
 4. **Secrets.** The OpenAI key and the PostHog key become Worker secrets. Clerk needs none, since its public keys verify tokens. Keep the $10 OpenAI project limit.
 5. **Cutover.** Deploy beside Render. Point `ask-config.js` at `/api/ask`. Check a live turn end to end, including its PostHog trace and the daily limit. Then delete the Render service, export a Supabase backup and delete the Supabase project.
 6. **Docs.** Write an ADR that supersedes [ADR 0005](adr/0005-ask-service.md)'s hosting and storage. [ADR 0008](adr/0008-clerk-sign-in.md) already covers sign-in. Rewrite the [service README](../packages/ask/README.md) setup.
@@ -154,7 +154,7 @@ The Ask service has no test suite. Add focused tests for the storage port and th
 | Decision | Lean |
 |---|---|
 | Workers Paid at $5 a month | Yes. The free plan allows 10 ms of CPU per request, and an agent turn that parses forecast JSON will exceed it. The paid plan also raises the static file cap from 20,000 to 100,000, which tennis will need. |
-| Existing conversations | Copy them to D1. They already carry Clerk user IDs. |
+| Existing conversations | Copy only chats made since the Clerk switch. Earlier ones were tests. |
 | Python or TypeScript if the spike is borderline | Python, so the tools and calculations carry over unchanged |
 
 ## Task 4: tennis

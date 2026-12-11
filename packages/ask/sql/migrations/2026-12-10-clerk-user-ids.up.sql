@@ -7,5 +7,5 @@ UPDATE ask.conversations SET supabase_user_id = user_id;
 ALTER TABLE ask.conversations ALTER COLUMN user_id TYPE text USING user_id::text;
 COMMIT;
 
--- Then move each existing account's chats to its Clerk ID, outside version control:
+-- To keep an account's earlier chats, move them to its Clerk ID outside version control:
 -- UPDATE ask.conversations SET user_id = '<clerk user ID>' WHERE supabase_user_id = '<supabase user ID>';
