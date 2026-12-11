@@ -39,11 +39,11 @@ Dependencies: `openai-agents`, `fastapi`, `uvicorn`, `httpx`, `pyjwt[crypto]`, `
 | --- | --- |
 | `OPENAI_API_KEY` | Key of the OpenAI project used only by this service |
 | `ASK_MODEL` | Model override. Defaults to `gpt-6-luna`. |
-| `SUPABASE_URL` | Project URL, for its signing keys (`/auth/v1/.well-known/jwks.json`) |
+| `CLERK_ISSUER` | Clerk Frontend API URL, for its signing keys (`/.well-known/jwks.json`) |
 | `DATABASE_URL` | Supabase Postgres connection string (the pooler), for a database role used only by this service |
 | `ASK_DATA_URL` | Published data root: `https://floodlightstats.com/data` when hosted, or a local path such as `../../site/data` |
 | `ASK_ALLOWED_ORIGINS` | Comma-separated CORS origins |
-| `ASK_DEV_TOKEN` | Local development only: a bearer token accepted instead of a Supabase token, with a fixed development user id. The service refuses to start with it set when `RENDER` is set. |
+| `ASK_DEV_TOKEN` | Local development only: a bearer token accepted instead of a Clerk token, with a fixed development user id. The service refuses to start with it set when `RENDER` is set. |
 | `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Default 5 and 40 |
 
 Keys never appear in code, logs, answers or commits. Don't log `Authorization` headers or tokens. Logging the question text and the tools called is fine.
@@ -58,13 +58,13 @@ Exactly as the contract: `GET /health`, `POST /ask` (server-sent events), `GET /
 
 ## Auth
 
-Verify the Supabase access token against the project's JWKS (cache the keys, refetch on an unknown `kid`): signature, `exp`, `aud = "authenticated"`, issuer `<SUPABASE_URL>/auth/v1`. The user id is `sub`. If the project still uses a shared HS256 secret instead of signing keys, switch the project to signing keys rather than adding the secret to the service.
+Verify the Clerk session token against the instance's JWKS (cache the keys, refetch on an unknown `kid`): RS256 signature, `exp` and `nbf` with 5 s of leeway, issuer `<CLERK_ISSUER>`, and `azp` in the allowed origins. The user id is `sub`, a string starting `user_`. [ADR 0008](adr/0008-clerk-sign-in.md) replaced the Supabase check.
 
 ## Storage
 
 Supabase Postgres, in `sql/schema.sql`:
 
-- `ask.conversations (id uuid primary key, user_id uuid not null, created_at timestamptz, revision text)`
+- `ask.conversations (id uuid primary key, user_id text not null, created_at timestamptz, revision text)`
 - `ask.turns (conversation_id, n int, question text, subject jsonb, answer jsonb, revision text, created_at timestamptz, primary key (conversation_id, n))`: one row per answered question. `answer` is the Answer without `remaining`.
 - The agent's session items (tool calls and results), in whichever table the session implementation needs.
 

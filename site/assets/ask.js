@@ -1,6 +1,6 @@
 import { $, clubCrest, esc } from "./core.js";
 import { chartHTML } from "./ask-chart.js";
-import { auth, development, health, hosted, preview, readAnswer, request, session, setSession, stub } from "./ask-client.js";
+import { development, health, hosted, preview, readAnswer, request, sendCode, session, setSession, signOut, stub, verifyCode } from "./ask-client.js";
 
 const ID = "floodlight.ask.conversation";
 const MAX_QUESTIONS = 5;
@@ -308,14 +308,14 @@ $("ask-auth-form").addEventListener("submit", async (event) => {
   $("ask-auth-error").textContent = "";
   try {
     if (!development && !email) {
-      await auth("otp", { email: value, create_user: false });
+      await sendCode(value);
       email = value;
       showAuth();
       if (!panel.hidden) focusPanel();
       return;
     }
     const valueSession = development ? { access_token: value, development: true }
-      : await auth("verify", { type: "email", email, token: value });
+      : await verifyCode(email, value);
     const saved = reauth;
     if (saved?.userId && saved.userId !== valueSession.user?.id) reset();
     setSession(valueSession);
@@ -346,14 +346,13 @@ export function openAccount() {
     open(account);
     return;
   }
-  const token = session.refresh_token && session.access_token;
   setSession(null);
   dayLimited = "";
   remaining.day = null;
   reset();
   syncAccount();
   hide();
-  if (token) auth("logout?scope=local", null, token).catch(() => {});
+  signOut();
 }
 
 $("ask-auth-change").addEventListener("click", () => { email = ""; showAuth(); focusPanel(); });
