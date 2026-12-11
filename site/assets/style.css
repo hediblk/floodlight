@@ -1514,7 +1514,7 @@ table.mp-stand { min-width: 460px; }
 .ask-launch, .ask-btn, .ask-tag {
   font: 700 13px/1 var(--sign); text-transform: uppercase; letter-spacing: .12em;
 }
-.ask-launch { min-height: 32px; padding: 0 5px; }
+.ask-launch { min-height: 32px; padding: 0 5px; white-space: nowrap; }
 .ask-tag {
   position: absolute; top: -17px; right: 12px; z-index: 2; background: var(--bg);
   padding: 0 8px; min-height: 24px; font-size: 11px; letter-spacing: .18em;

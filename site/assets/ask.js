@@ -5,7 +5,6 @@ import { development, health, hosted, preview, readAnswer, request, sendCode, se
 const ID = "floodlight.ask.conversation";
 const MAX_QUESTIONS = 5;
 const phone = matchMedia("(max-width: 767px)");
-const account = $("ask-account");
 const launch = $("ask-launch");
 const page = document.querySelector(".page");
 const background = [document.querySelector(".top"), page, document.querySelector(".foot")];
@@ -62,6 +61,7 @@ panel.innerHTML = `
         <div class="ask-fine" id="ask-fine"></div>
       </form>
       <div class="ask-limit" id="ask-limit" aria-live="polite" hidden></div>
+      <p class="ask-fine"><button type="button" class="ask-text" id="ask-sign-out">Sign out</button></p>
     </div>
     <div class="ask-sr" id="ask-announcement" aria-live="polite"></div>
   </fieldset>`;
@@ -166,8 +166,7 @@ function markPage() {
 const observer = new MutationObserver(markPage);
 
 function syncAccount() {
-  launch.hidden = !session;
-  account.textContent = session ? "Sign out" : "Sign in";
+  launch.textContent = session ? "Ask" : "Sign in";
   document.body.classList.toggle("ask-signed-in", Boolean(session));
 }
 
@@ -224,7 +223,7 @@ function hide() {
   setPoint(false);
   page.querySelector(".ask-attached")?.classList.remove("ask-attached");
   layout();
-  (opener?.getClientRects().length ? opener : session ? launch : account).focus({ preventScroll: true });
+  (opener?.getClientRects().length ? opener : launch).focus({ preventScroll: true });
 }
 
 function close(after) {
@@ -341,11 +340,12 @@ $("ask-auth-form").addEventListener("submit", async (event) => {
   }
 });
 
-export function openAccount() {
-  if (!session) {
-    open(account);
-    return;
-  }
+export function toggle() {
+  if (panel.hidden) open(launch, true);
+  else close();
+}
+
+$("ask-sign-out").addEventListener("click", () => {
   setSession(null);
   dayLimited = "";
   remaining.day = null;
@@ -353,7 +353,7 @@ export function openAccount() {
   syncAccount();
   hide();
   signOut();
-}
+});
 
 $("ask-auth-change").addEventListener("click", () => { email = ""; showAuth(); focusPanel(); });
 
@@ -747,7 +747,6 @@ document.addEventListener("keydown", (event) => {
     }
   }
 }, true);
-launch.addEventListener("click", () => { if (panel.hidden) open(launch, true); else close(); });
 $("ask-close").addEventListener("click", () => close());
 $("ask-point").addEventListener("click", (event) => {
   setPoint(!pointing);
@@ -777,4 +776,4 @@ input.addEventListener("keydown", (event) => {
 });
 
 syncAccount();
-if (mobileEntry || (preview && history.state?.askPanel !== false)) open(session ? launch : account, true);
+if (mobileEntry || (preview && history.state?.askPanel !== false)) open(launch, true);

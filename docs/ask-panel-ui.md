@@ -12,8 +12,8 @@ Follow [DESIGN.md](../DESIGN.md) throughout: existing tokens only, no new colour
 
 ## Loading
 
-- Visitors who aren't signed in load nothing new except the footer link and a few lines in `main.js`.
-- `main.js` imports `./ask.js` when a session is stored, when the URL has `?ask=1`, or when "Sign in" is clicked. Use `import("./ask.js")` with double quotes so `scripts/stamp_assets.py` versions it.
+- Visitors who aren't signed in load nothing new except the header button and a few lines in `main.js`.
+- `main.js` imports `./ask.js` when a session is stored, when the URL has `?ask=1`, or when the header button is clicked. Use `import("./ask.js")` with double quotes so `scripts/stamp_assets.py` versions it.
 - The CSS goes in `style.css` (stamped with everything else), under a `/* Ask */` heading. All selectors start with `.ask` or `.ask-`.
 - `ask-config.js` exports the hosted `API` URL, Clerk's publishable keys (`CLERK_KEY` for production, `CLERK_DEV_KEY` for local tests) and the pinned `CLERK_SCRIPT` URL. Public values only.
 - `?ask=1&askStub=1` loads `ask-stub.js` instead of calling the service: canned answers, status lines and every error state, so the UI and the browser check don't depend on the backend.
@@ -31,7 +31,7 @@ Clerk's browser script ([ADR 0008](adr/0008-clerk-sign-in.md)), added as a scrip
 
 `localStorage` keeps only a marker under `floodlight.ask.session` (`{ clerk: true, user: { id } }`), so `main.js` knows to load Ask. Clerk holds the session itself. On localhost, `?ask=1` without the stub uses the development token and sends questions to the local service at port 8787. `?ask=1&askClerk=1` signs in through Clerk's development instance instead.
 
-**Footer:** the Project column gets "Sign in" as its last link. When signed in it reads "Sign out", and the header shows Ask.
+**Header:** one button beside the theme toggle. It reads "Sign in" when signed out and "Ask" when signed in, and opens the panel either way. "Sign out" is a dim text button at the bottom of the chat.
 
 **Sign-in screen:** the panel itself, legend "Sign in", no ticket.
 
@@ -161,7 +161,7 @@ Use the local stub to exercise these states without calling the Ask service.
 
 | State | What shows |
 | --- | --- |
-| Signed out | Only the footer "Sign in". No header Ask, no frame tags. |
+| Signed out | The header button reads "Sign in". No frame tags. |
 | Signing in | The sign-in screen and its errors (above). |
 | Waking | If `/health` hasn't answered in 1.5 s: working line "Waking the service · up to a minute". The input works; a question sent meanwhile waits and goes once the service answers. After 90 s: "The service didn't wake. Try again in a minute." with Retry. |
 | Empty, nothing attached | A dashed `--rule` ticket: "Nothing attached" and the dim line "⌖ Point at a number, or ask about the method". Three method suggestions. |
@@ -200,7 +200,7 @@ Questions over 500 characters can't be sent; a dim counter appears in the fine l
 
 ## Checks
 
-- Run `scripts/check_site.py --site site` and `scripts/validate_site_data.py --data site/data` for the public site. Signed-out pages load the chat module only when the footer link is used.
+- Run `scripts/check_site.py --site site` and `scripts/validate_site_data.py --data site/data` for the public site. Signed-out pages load the chat module only when the header button is used.
 - Serve `site/` on localhost and open `?ask=1&askStub=1#match/premier-league/560631` for the sample evidence board. Check the docked, overlay and full-screen layouts in both themes.
 - Add `&askGuest=1` to preview email-code sign-in. Any sample email works except those starting with `uninvited`. Use `12345678` to sign in or `00000000` to show an expired code.
 - With nothing attached, a question containing "moved", "since" or "over the season" returns the sample line chart; the fixture 560631 answer carries the sample bar chart.

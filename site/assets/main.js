@@ -44,10 +44,7 @@ $("tabs").querySelector('[data-view="backtest"]').hidden = !BACKTEST_ENABLED;
 const askPreview = ["localhost", "127.0.0.1"].includes(location.hostname)
   && new URLSearchParams(location.search).get("ask") === "1";
 const loadAsk = () => import("./ask.js");
-$("ask-account").addEventListener("click", (event) => {
-  event.preventDefault();
-  loadAsk().then(({ openAccount }) => openAccount());
-});
+$("ask-launch").addEventListener("click", () => loadAsk().then(({ toggle }) => toggle()));
 try {
   if (askPreview || localStorage.getItem("floodlight.ask.session")) loadAsk();
 } catch {
