@@ -12,7 +12,7 @@ Both cases run with `seed = 7`, `n_sim = 10,000`, actual production defaults (`d
 
 - **`domestic.json`:** 8 clubs, 2 prior seasons + partially played round-robin, missing xG gaps, 8 quoted + 16 unquoted remaining fixtures (exercising both odds-blended and standalone goal/xG/Elo paths).
 - **`ucl.json`:** 36 clubs in 3 connected leagues, 144-match league-phase schedule (4 rounds played, 8 opponents and 4H/4A each), 12 archived fitting quotes (no direct fixture odds), frozen coefficients.
-- **`*_baseline.json`:** Reviewed raw probabilities, goal rates, position/stage distributions, expected points/positions, effective configuration, input hashes, dependency versions and generating revision.
+- **`*_baseline.json`:** Reviewed raw probabilities, goal rates, position/stage distributions, expected points/positions, effective configuration, input hashes and dependency versions.
 
 ## Absolute drift tolerances
 

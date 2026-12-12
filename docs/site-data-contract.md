@@ -39,7 +39,7 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests/test_site_contract.py tests/
 
 ## Consistency checks and rounding budgets
 
-Reject nonfinite numbers, malformed dates, wrong tuple lengths, duplicate IDs/slugs, broken index/crest references, invalid ranges and files ≥60 KB (`match/`).
+`scripts/validate_site_data.py` enforces types, ranges, date/URI formats, tuple lengths, unique IDs/slugs, index/crest/squad cross-references, `sum(p) == 1` within `0.0002`, `at < kickoff` / `generated_at < kickoff`, and `<60 KB` match files. The remaining bullets below document exporter and model invariants (checked by model/exporter tests where noted):
 
 - **Tables:** `len(probs) == len(teams)`; row/column sums = 100% within `N × 0.005` (+ upstream rounding); domestic `title == probs[0]`, zones match position slices (`(m+1) × 0.005`); `exp_pos` matches weighted `probs` (`0.005 × sum(1..N)/100 + 0.005`); `p10 <= p90`.
 - **UCL:** `r16 + playoff + out == 100%`; sums conserve `8 / 16 / 12` (league phase) and `16 / 8 / 4 / 2 / 1` (R16 → title); nested `title <= final <= sf <= qf <= round16 <= top24` and `r16 <= round16`; valid bracket participants and champion.

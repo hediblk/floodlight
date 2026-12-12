@@ -4,6 +4,6 @@ Team xG for every completed match in the five domestic leagues, from [Understat]
 
 Columns: `understat_id`, `utcDate` (provider kickoff, UTC), `homeTeam`, `awayTeam` (Understat names), `homeGoals`, `awayGoals`, `home_xg`, `away_xg`. Values are Understat's, parsed as numbers. Output is deterministic gzip.
 
-`standing_prediction.xg.fetch_understat_matches` reads only these files and never calls Understat, which has been offline since 2 November 2026; ESPN fills later games (see the [README](../../README.md#data-quirks)).
+`standing_prediction.xg.fetch_understat_matches` reads only these files and never calls Understat, which has been offline since 2 November 2026; ESPN fills later games (see the [README](../../README.md#data-quirks-and-limits)).
 
 Archived on 3 November 2026 from saved responses: 2014/15–2025/26 complete, and 2026/27 through 12 October 2026 (the latest saved response). Understat went offline on 2 November 2026; newer 2026/27 games use ESPN team xG.

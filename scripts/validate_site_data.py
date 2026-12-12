@@ -138,10 +138,10 @@ def arr(item, lo=0, hi=None, uniq=False):
     def check(v, c):
         require(isinstance(v, list), f"{c}: expected array")
         require(len(v) >= lo and (hi is None or len(v) <= hi), f"{c}: invalid array length {len(v)}")
-        if uniq:
-            require(len(v) == len(set(v)), f"{c}: duplicate array items")
         for i, el in enumerate(v):
             item(el, f"{c}.{i}")
+        if uniq:
+            require(len(v) == len(set(v)), f"{c}: duplicate array items")
     return check
 
 
@@ -564,6 +564,7 @@ def validate_matches(data):
     for match in data["matches"]:
         validate_forecast(match, f"match {match['id']}")
         if match.get("published"):
+            require("at" in match, f"match {match['id']}: published forecast requires at")
             require(datetime.fromisoformat(match["at"]) < datetime.fromisoformat(match["kickoff"]),
                     f"match {match['id']}: published forecast must precede kickoff")
 

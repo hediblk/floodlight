@@ -87,8 +87,13 @@ def effective_configuration(name):
     dom_base = {k: v for k, v in dom_calls[0].items() if k != "competition"}
     assert all({k: v for k, v in c.items() if k != "competition"} == dom_base for c in dom_calls)
     assert len(ucl_calls) == 1
-    settings["daily_domestic"] = dom_base
-    settings["daily_ucl"] = ucl_calls[0]
+    def bound_options(fn, kwargs, skip=()):
+        bound = inspect.signature(fn).bind(**kwargs)
+        bound.apply_defaults()
+        return {k: str(v) if isinstance(v, Path) else v for k, v in bound.arguments.items() if k not in skip}
+
+    settings["daily_domestic"] = bound_options(domestic.run_prediction, dom_calls[0], skip=("competition",))
+    settings["daily_ucl"] = bound_options(ucl_cli.run_forecast, ucl_calls[0])
     if name == "ucl":
         del settings["goal_shape_sha256"]
         settings.update(goal_shape=defaults.POISSON, goal_calibration=defaults.POISSON_GOAL_CALIBRATION_ARTIFACT["markets"],

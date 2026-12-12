@@ -64,7 +64,7 @@ button { font: inherit; color: inherit; }
 :root[data-theme="dark"] .theme-icon.moon, :root[data-theme="light"] .theme-icon.sun { display: none; }
 .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 6px var(--amber); flex: none; }
 .lamp.stale { background: var(--rule); box-shadow: none; }
-:root[data-theme="light"] :is(.lamp, .m-verdict::before, .mp-note-bulb, .ask-budget .ask-on) { box-shadow: none; }
+:root[data-theme="light"] :is(.lamp, .mp-note-bulb, .ask-budget .ask-on), :root[data-theme="light"] .m-verdict::before { box-shadow: none; }
 
 .page { max-width: 1320px; margin: 0 auto; padding: 0 16px 24px; }
 .frame { border: 1px solid var(--rule); margin: 24px 0 0; padding: 16px 16px 18px; min-width: 0; position: relative; }
@@ -418,7 +418,7 @@ table.stats td, table.stats th { padding-left: 6px; padding-right: 6px; }
 table.stats td.l { font: 700 15px/1 var(--sign); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 table.stats td.lit { color: var(--amber); font-weight: 700; }
 h3.sub { margin: 4px 0 0; font: 800 13px/1 var(--sign); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
-h3.sub + .scroll { margin: 8px 0 14px; }
+h3.sub + .scroll { margin-top: 8px; margin-bottom: 14px; }
 .note + h3.sub { margin-top: 28px; }
 .formline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 16px 0 0; }
 .formline .lbl { font-size: 10.5px; color: var(--dim); letter-spacing: .06em; text-transform: uppercase; margin: 0 6px; }
