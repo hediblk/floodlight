@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How many goals guarantee a win? · Floodlight</title>
+<style>
+@font-face{font-family:Display;src:url(big-shoulders-display.woff2);font-weight:600 900}
+@font-face{font-family:Jet;src:url(jetbrains-mono.woff2);font-weight:400 700}
+body{background:#070707;color:#fff;margin:0;display:grid;place-items:center;min-height:100dvh}
+main{width:min(100%,50dvh)}
+canvas{width:100%;display:block}
+footer{display:flex;align-items:center;gap:12px;padding:12px;font:13px Jet}
+input{flex:1;min-width:0;accent-color:#ffb457}
+button{background:#ffb457;color:#111;border:none;border-radius:4px;padding:6px 12px;font:bold 13px Arial;cursor:pointer}
+</style>
+<main>
+<canvas width="1080" height="1920" aria-label="How often did teams win after scoring one, two, three, four or at least five goals?"></canvas>
+<footer><button>Play</button><input aria-label="Seek" type="range" min="0" value="0" step=".01"><output></output></footer>
+</main>
+<script>
+const data=/*DATA*/null;
+let duration=48;
+const cues=[
+  [0,'How many goals','goals'],
+  [1.15,'guarantee a win?','win?'],
+  [2.65,'We checked nearly'],
+  [3.55,'eighteen thousand matches','18,000 matches'],
+  [5.05,'across Europe’s top five leagues.','top five'],
+  [6.8,'Score once,','once,'],
+  [7.7,'and you win just'],
+  [8.55,'twenty-four percent of the time.','24%'],
+  [10.15,'Twice?','Twice?'],
+  [10.95,'Sixty-one percent.','61%.'],
+  [12.25,'Three?','Three?'],
+  [13,'Eighty-five.','85%.'],
+  [14.1,'Surely four is enough.','four'],
+  [15.55,'How often did teams score four?','four?'],
+  [17.1,'One thousand five hundred and twelve times.','1,512'],
+  [19.6,'How many lost?','lost?'],
+  [20.9,'Eleven.','Eleven.'],
+  [22.1,'Now look at the dates.','dates.'],
+  [23.85,'May the thirteenth, twenty eighteen.','13 May 2018.'],
+  [26.0,'Leicester lost five-four to Spurs.','5–4'],
+  [28.2,'That same day,','same day,'],
+  [29.3,'Barcelona lost five-four to Levante.','5–4'],
+  [31.8,'Their only league defeat all season.','only'],
+  [34.05,'Go back exactly one year.','one year.'],
+  [36.25,'Leipzig.','Leipzig.'],
+  [37.05,'Bayern.','Bayern.'],
+  [37.85,'Five-four. Again.','5–4.'],
+  [39.35,'So what did it take?'],
+  [40.75,'Five goals or more.','Five'],
+  [42.15,'Seven hundred and fifty-one games.','751'],
+  [43.8,'Seven hundred and fifty-one wins.','751'],
+  [45.45,'Even on May the thirteenth.','13 May.']
+]
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d',{alpha:false})
+const ink='#f6f3ec', amber='#ffb759', red='#ff6846', grey='#aca9a3', dim='#726f6a', bg='#121211'
+const clamp=v=>Math.max(0,Math.min(1,v)), mix=(a,b,p)=>a+(b-a)*p
+const ease=x=>clamp(x)**2*(3-2*clamp(x)), out=x=>1-(1-clamp(x))**3
+const rnd=i=>{let n=Math.sin(i*32.718+8.92)*9543.27;return n-Math.floor(n)}
+const minute=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+const fmt=x=>x.toLocaleString('en-US')
+const images={}
+function layer(opacity,fn){
+  if(opacity<=0)return
+  c.save();c.globalAlpha*=opacity;fn();c.restore()
+}
+function box(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
+function dot(x,y,r,col){
+  c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill()
+}
+function font(size,family='Jet',weight=700){
+  c.font=weight+' '+size+'px '+family
+}
+function text(str,x,y,size,col=ink,align='left',family='Jet',weight=700){
+  font(size,family,weight);c.fillStyle=col;c.textAlign=align;c.fillText(str,x,y)
+}
+function crest(id,x,y,s){
+  const img=images[id], k=s/Math.max(img.width,img.height)
+  c.save()
+  if(id===338){c.beginPath();c.arc(x,y,s/2,0,2*Math.PI);c.clip()}
+  c.drawImage(img,x-img.width*k/2,y-img.height*k/2,img.width*k,img.height*k)
+  c.restore()
+}
+function branding(){
+  for(let i=0;i<9;i++)dot(40+i%3*6,83+Math.floor(i/3)*6,2.3,[0,1,2,5,7].includes(i)?amber:'#554537')
+  text('FLOODLIGHT',63,94,14,ink,'left','Jet',700)
+  text('5 LEAGUES  /  10 SEASONS',479,94,12,grey,'right')
+  box(37,109,443,1,'#383634')
+  text('UNDERSTAT   /   2016/17 – 2025/26',258,678,12,'#96928b','center','Jet',500)
+}
+const titles=[
+  [0,'How many goals','guarantee a win?'],
+  [6.65,'How often','do you win?'],
+  [14.05,'Four goals.','Enough to win?'],
+  [20.85,'They scored four','and still lost.'],
+  [23.8,'The first','of two.'],
+  [28.15,'Same day.','Same score.'],
+  [34,'Exactly','one year earlier.'],
+  [39.3,'So how many','did it take?'],
+  [40.75,'Five goals','or more.']
+]
+function heading(t){
+  let i=titles.findLastIndex(([at])=>at<=t)
+  let [start,a,b]=titles[i], next=titles[i+1]?.[0]||100
+  let p=i?out((t-start)/.35):1
+  layer(p*(1-ease((t-next+.2)/.2)),()=>{
+    let dy=13*(1-p)
+    text(a,36,173+dy,62,ink,'left','Display',850)
+    text(b,36,237+dy,62,i===3?red:amber,'left','Display',850)
+  })
+}
+const numeric=[
+  [3.55,'18,000 matches'],[8.55,'24% of the time.'],[10.95,'61%.'],[13,'85%.'],
+  [17.1,'1,512 times.'],[23.85,'13 May 2018.'],[26,'Leicester lost 5–4 to Spurs.'],
+  [29.3,'Barcelona lost 5–4 to Levante.'],[37.85,'5–4. Again.'],[42.15,'751 games.'],
+  [43.8,'751 wins.'],[45.45,'Even on 13 May.']
+]
+// Hartley's phrase starts, adjusted against the waveform. Keep the original animation clock.
+const speech=[
+  0,.90,2.29,3.07,4.50,6.46,7.32,8.06,9.87,10.56,11.83,12.52,13.51,15.39,17.40,20.23,
+  21.75,22.79,24.57,27.00,29.40,30.29,32.60,35.20,37.06,37.88,38.46,40.62,41.78,43.32,45.21,47.40
+]
+let voiced=false, pickup=0
+function syncVoice(length=0){
+  voiced=true
+  pickup=length
+  duration=49.5+length
+}
+function animationTime(seconds){
+  const i=speech.findLastIndex(at=>seconds>=at)
+  const next=speech[i+1]??duration
+  return mix(cues[i][0],cues[i+1]?.[0]??48,(seconds-speech[i])/(next-speech[i]))
+}
+function caption(t,seconds){
+  let i=voiced?speech.findLastIndex(at=>seconds>=at):cues.findLastIndex(([at])=>at<=t)
+  let [start,line,key]=cues[i]
+  line=numeric.find(([at])=>start===at)?.[1]||line
+  if(voiced){
+    start=speech[i]
+    // Delay each highlight until the stressed word. Hold back the punchline in the pause.
+    const accent={0:.44,1:1.48,4:5.14,5:6.84,12:14.16,13:16.64,15:20.58,17:23.37,
+                  19:27.77,20:29.61,21:31.13,22:32.92,23:36.09,31:47.94}
+    if(seconds<accent[i])key=null
+    if(i===26){
+      if(seconds<39.58)line='5–4.'
+      else key='Again.'
+    }
+  }
+  captionLine(line,key,seconds-start)
+}
+function captionLine(line,key,elapsed){
+  font(26,'Arial',700)
+  let size=Math.min(26,26*442/c.measureText(line).width)
+  font(size,'Arial',700)
+  let x=258-c.measureText(line).width/2, y=744+5*(1-out(elapsed/.14))
+  let at=key?line.indexOf(key):-1
+  if(at<0)return text(line,x,y,size,ink,'left','Arial')
+  let left=line.slice(0,at),right=line.slice(at+key.length)
+  let kx=x+c.measureText(left).width,w=c.measureText(key).width
+  box(kx-3,y-size*.91,w+6,size*1.16,amber)
+  text(left,x,y,size,ink,'left','Arial')
+  text(key,kx,y,size,bg,'left','Arial')
+  text(right,kx+w,y,size,ink,'left','Arial')
+}
+
+// Reveal one point per fixture, distributed within its season and total-goals band.
+const points=data.matches.map(([season,g],i)=>[
+  71+(season+rnd(i))*398/10,590-27.8*g+(rnd(i+30000)-.5)*22
+]).sort((a,b)=>a[0]-b[0])
+const plot=document.createElement('canvas')
+plot.width=1080;plot.height=1920
+const pc=plot.getContext('2d')
+pc.scale(2,2);pc.fillStyle='rgba(247,232,207,.52)'
+for(const [x,y] of points){pc.beginPath();pc.arc(x,y,1.02,0,Math.PI*2);pc.fill()}
+function opening(t){
+  let p=.045+.955*(1-(1-clamp(t/5.4))**1.5)
+  let edge=points[Math.ceil(p*points.length)-1][0]
+  text('TOTAL GOALS',37,278,13,grey)
+  text(fmt(Math.ceil(p*points.length))+' MATCHES',479,278,15,amber,'right')
+  for(let n=0;n<=10;n+=2){
+    let y=590-n*27.8
+    text(n,55,y+4,12,grey,'right');box(66,y,410,.8,'#373633')
+  }
+  for(let j=0;j<10;j++)text('’'+(16+j),91+j*39.8,630,12,grey,'center')
+  c.save();c.beginPath();c.rect(0,292,edge+1,320);c.clip()
+  c.drawImage(plot,0,0,540,960);c.restore()
+  layer(1-ease((t-5.15)/.35),()=>{
+    let g=c.createLinearGradient(edge-46,0,edge,0)
+    g.addColorStop(0,'#ffb75900');g.addColorStop(1,'#ffb75933')
+    box(edge-46,298,46,306,g);box(edge,298,1.5,306,amber)
+    for(let i=Math.ceil(p*points.length)-1;i>=0&&points[i][0]>edge-7;i--)
+      dot(...points[i],1.35,amber)
+  })
+}
+function rates(t){
+  text('GOALS',38,279,13,grey)
+  text('WINS PER 100',250,279,13,grey,'center')
+  text('WIN RATE',480,279,13,grey,'right')
+  const starts=[6.8,10.15,12.25,14.1],finish=[8.7,11.15,13.25]
+  starts.forEach((s,i)=>{
+    let y=336+83*i, active=out((t-s)/.28)
+    let progress=i===3?0:ease((t-s-.08)/(finish[i]-s-.08))
+    let value=Math.round(data.rates[i+1]*progress)
+    let prior=t>=starts[i+1]
+    layer(.38+.62*active,()=>{
+      box(37,y-39,442,1,'#353531')
+      text(i+1,63,y+19,51,prior?ink:amber,'center','Display',900)
+      for(let k=0;k<100;k++){
+        let x=112+(k%20)*14.3, yy=y-26+Math.floor(k/20)*13
+        dot(x,yy,4.9,k<value?(prior?'#e2dbcd':amber):'#393834')
+      }
+      text(t<s+.12||i===3?'?':value+'%',480,y+13,35,prior?ink:amber,'right','Jet')
+    })
+  })
+}
+const losingSpots=data.fours.flatMap((g,i)=>g>4?[i]:[])
+function gridSpot(i){return [44+(i%42)*10.45,304+Math.floor(i/42)*8.42]}
+function four(t){
+  let start=clamp((t-15.23)/1.48), reveal=ease((t-(voiced?20.9:20.76))/.37)
+  layer(1-ease((t-21.35)/.4),()=>{
+    text('SCORED EXACTLY FOUR',37,276,13,grey)
+    text(fmt(Math.round(1512*start))+' TIMES',479,276,15,amber,'right')
+    for(let i=0;i<data.fours.length;i++){
+      let [x,y]=gridSpot(i), p=out((t-15.23-i/1512*1.48)/.56)
+      if(p===0||data.fours[i]>4)continue
+      let u=mix(112+i%20*14.3,x,p), v=mix(559+Math.floor(i%100/20)*13,y,p)
+      dot(u,v,3.25*p,data.fours[i]===4?'#726d63':ink)
+    }
+    for(let [x,n,title,col,when] of [[39,'1,459','WON',ink,17.3],[215,'42','DREW',grey,18.15],[362,'11','LOST',red,voiced?20.9:20.86]]){
+      let on=out((t-when)/.3)
+      text((on?n:'?')+' '+title,x,638,16,on?col:dim)
+    }
+  })
+  if(t>20.76&&t<21.75){
+    layer(.87*reveal*(1-ease((t-21.35)/.4)),()=>box(26,290,460,325,bg))
+  }
+  losingSpots.forEach((i,k)=>{
+    let [x,y]=gridSpot(i), show=out((t-15.23-i/1512*1.48)/.56)
+    let p=ease((t-21.48-.022*k)/.65)
+    if(show>0&&p<1){
+      if(reveal>0&&p===0)layer(1-reveal,()=>dot(x,y,8+reveal*17,red))
+      dot(mix(x,45,p),mix(y,300+32*k,p),show*mix(3.25,5.7,reveal),reveal?red:ink)
+    }
+  })
+}
+function defeats(t){
+  layer(ease((t-21.75)/.46)*(1-ease((t-23.65)/.24)),()=>{
+    text('11 DEFEATS',37,271,13,red)
+    text('MONTH / YEAR',479,271,12,grey,'right')
+  })
+  data.losses.forEach(([date,loser,winner,ga],i)=>{
+    let big=ease((t-23.83)/.67),focus=i>=3&&i<=5
+    let p=out((t-22.08-i*.022)/.3)
+    let pop=i===3?ease((t-34.1)/.6):i===5?ease((t-28.1)/.55):1
+    let opacity=i===4?1:Math.max(1-ease((t-23.65)/.24),focus?pop:0)
+    let pair=ease((t-28.1)/.56), trio=ease((t-34.13)/.72)
+    let hero=big*(1-trio)
+    let y=mix(300+i*32,320+(i-3)*122,big)
+    if(i===4) y+=hero*(46-77*pair)
+    if(i===5) y+=hero*4
+    let hi=i===4||i===5?ease((t-22.86)/.22):0
+    layer(opacity,()=>{
+      if(t>=22.13+i*.022)layer(1-hero,()=>dot(45,y,5.7,red))
+      layer(p,()=>{
+        let left=72+big*5+hero*26, right=375+big*76-hero*39
+        let size=23+big*21+hero*(20+41*(1-pair))
+        layer(1-hero,()=>box(37,y+16+big*46,442,.9,'#383633'))
+        layer(hi*(1-ease(big/.24))*.13,()=>box(56,y-15,424,30,amber))
+        crest(loser[0],left,y,size)
+        crest(winner[0],right,y,size)
+        let s=16+big*4
+        font(s,'Arial')
+        let lx=mix(91+big*14,left-c.measureText(loser[1]).width/2,hero)
+        let rx=mix(354+big*66,right+c.measureText(winner[1]).width/2,hero)
+        let baseline=y+s*.35+hero*(size/2+20)
+        layer(1-ease((hero-.08)/.11)+ease((hero-.86)/.14),()=>{
+          text(loser[1],lx,baseline,s,ink,'left','Arial')
+          text(winner[1],rx,baseline,s,ink,'right','Arial')
+        })
+        let x=222+big*36
+        text('4–'+ga,x,y+6+big*4+hero*(13+6*(1-pair)),19+big*10+hero*(34+15*(1-pair)),red,'center','Jet')
+        layer(1-ease(big/.24),()=>{
+          let month=['','JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][+date.slice(5,7)]
+          text(month+' ’'+date.slice(2,4),479,y+5,14,hi?amber:grey,'right')
+        })
+        if(focus)layer(ease((trio-.86)/.14),()=>{
+          text('13 MAY '+date.slice(0,4),260,y+43,17,amber,'center')
+        })
+      })
+    })
+  })
+  let banner=ease((t-24.24)/.34)*(1-ease((t-34)/.38))
+  layer(banner,()=>{
+    let pair=ease((t-28.1)/.56)
+    text('13 MAY 2018',259,333-24*pair,50,amber,'center','Display',850)
+    text(t<28.1?'PREMIER LEAGUE':'PREMIER LEAGUE  +  LA LIGA',259,361-24*pair,13,grey,'center')
+    box(38,389-35*pair,440,1,'#44423d')
+    layer(pair,()=>box(38,490,440,1,'#44423d'))
+  })
+  layer(ease((t-31.62)/.32)*(1-ease((t-33.8)/.32)),()=>{
+    text('BARÇA   /   28 WINS    9 DRAWS    1 LOSS',259,659,13,ink,'center')
+  })
+  layer(ease((t-37.8)/.34),()=>{
+    text('3 OF 11 DEFEATS   /   13 MAY',258,655,15,red,'center')
+  })
+}
+function answer(t,seconds){
+  let enter=ease((t-39.24)/.75)
+  let fill=voiced?ease((seconds-41.9)/3.35):ease((t-40.87)/2.99)
+  let n=Math.round(fill*751)
+  const start=40.7, extra=voiced?ease((seconds-46.32)/.38):ease((t-44)/.46)
+  for(let i=0;i<751;i++){
+    let x=258+((i%31)-15)*14.1
+    let y=298+Math.floor(i/31)*13.65
+    if(i>=744)x+=12*14.1
+    let p=out((t-39.25-.3*rnd(i))/.86)
+    let lit=i<n
+    let col=lit?amber:'#383630'
+    let radius=lit?4.85+1.95*(1-clamp((n-i)/42)):4
+    if(extra>0&&i>=31*7&&i<31*18)radius*=1-.9*extra
+    dot(mix(258+(rnd(i)-.5)*360,x,p),mix(461+(rnd(i+741)-.5)*240,y,p),radius*enter,col)
+  }
+  text(t<start?'GOALS NEEDED':'5+ GOALS',37,272,13,grey)
+  text(t<start?'?':n+' / 751 WINS',478,272,15,amber,'right')
+  layer(ease((t-(voiced?46.02:45.45))/.4),()=>text('13 MAY    /    8 GAMES    8 WINS',258,651,14,ink,'center'))
+  layer(extra,()=>{
+    let size=91+extra*20
+    text('100%',258,489,size,amber,'center','Display',900)
+    text('751 WINS IN 751 GAMES',258,520,16,ink,'center')
+  })
+}
+function sunday(t){
+  text('Two 5–4s on',36,173,62,ink,'left','Display',850)
+  text('13 May 2018?',36,237,62,amber,'left','Display',850)
+  text('SUNDAY',38,276,13,grey)
+  text('20 MATCHES',478,276,13,grey,'right')
+  data.sunday.forEach((score,i)=>{
+    const x=38+i%5*89, y=295+Math.floor(i/5)*44
+    const hit=score==='5–4', on=hit&&t>(i===6?.55:1.08)
+    const p=out((t-.019*i)/.27)
+    layer(p,()=>{
+      box(x,y+8*(1-p),83,38,on?red:'#282724')
+      text(score,x+41.5,y+27+8*(1-p),23,on?bg:ink,'center')
+    })
+  })
+  text('SHUFFLE NINE 5–4s ACROSS 17,937 FIXTURES',258,501,13,grey,'center')
+  text('2+ ON THIS DATE, CHOSEN IN ADVANCE',258,527,14,ink,'center')
+  let p=out((t-3.97)/.48)
+  layer(p,()=>text('1 IN '+fmt(data.oneIn),258,622+18*(1-p),89,amber,'center','Display',900))
+  const [line,key]=t<1.30?['Two on that particular','Two']:
+    t<3.05?['20-game Sunday?','20-game']:t<4.21?['About one in…','one']:['About one in 24,000.','24,000.']
+  captionLine(line,key,t)
+}
+function draw(seconds){
+  c.setTransform(2,0,0,2,0,0)
+  box(0,0,540,960,bg)
+  branding()
+  if(pickup&&seconds>=34.94){
+    if(seconds<35.20+pickup)return sunday(seconds-34.94)
+    seconds-=pickup
+  }
+  const t=voiced?animationTime(seconds):seconds
+  layer(1-ease((t-6.23)/.53),()=>opening(t))
+  layer(ease((t-6.68)/.31)*(1-ease((t-15.12)/.24)),()=>rates(t))
+  if(t<22.46)layer(ease((t-15.25)/.56),()=>four(t))
+  if(t>21.7)layer(1-ease((t-38.99)/.49),()=>defeats(t))
+  if(t>=39.25)answer(t,seconds)
+  heading(t);caption(t,seconds)
+}
+const button=document.querySelector('button'),seek=document.querySelector('input'),clock=document.querySelector('output')
+seek.max=duration
+let last=0,raf,playhead=0
+function show(t){
+  playhead=t;seek.value=t;clock.value=minute(t)+' / '+minute(duration);draw(t)
+}
+function pause(){cancelAnimationFrame(raf);raf=0;button.textContent='Play'}
+function step(now){
+  const t=Math.min(duration,playhead+(now-last)/1000)
+  show(t);last=now
+  if(t>=duration)pause()
+  else raf=requestAnimationFrame(step)
+}
+const ready=Promise.all([
+  document.fonts.load('850 62px Display'),document.fonts.load('700 16px Jet'),
+  document.fonts.load('500 12px Jet'),
+  ...Object.entries(data.crests).map(([id,src])=>{
+    const img=images[id]=new Image()
+    img.src=src;return img.decode()
+  })
+]).then(()=>{
+  show(0)
+  seek.oninput=()=>show(+seek.value)
+  button.onclick=()=>{
+    if(raf)return pause()
+    if(+seek.value>=duration)show(0)
+    last=performance.now();button.textContent='Pause';raf=requestAnimationFrame(step)
+  }
+})
+</script>
+</html>

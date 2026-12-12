@@ -32,6 +32,44 @@ PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with playwright==1
 
 Use `table-animation.mp4` in place of the last PNG for a mixed-media carousel. Both show the same scenario. The browser version can replay the motion. The HTML and PNGs need only Playwright with Chromium.
 
+## Make a narrated Reel
+
+Use [`$floodlight-reel`](../.agents/skills/floodlight-reel/SKILL.md) in the Floodlight checkout. Choose the starting point in your request.
+
+- `$floodlight-reel Let's discuss whether Barcelona would still be first if every opponent started one goal up. Check the data and pitch two scripts.`
+- `$floodlight-reel Produce a narrated Reel from this script. Use Hartley and save the MP4 to my Desktop.`
+- `$floodlight-reel Add this sentence after the second result. Keep the existing take and export a new version.`
+
+For a new episode, make the chart and caption animation in HTML Canvas. Expose a 1080 × 1920 `canvas`, a `ready` promise that resolves after assets load, `duration` in seconds and a function `draw(seconds)` that draws the requested frame independently of playback history. Use a classic script so Playwright can reach those names. Include the cue timing in the scene before rendering. The exporter uses the canvas duration, so it can cut off longer audio.
+
+With Chromium installed as above, replace the paths below with the new episode's files. Omit `--audio` to render a silent preview. Use a new output name for each cut.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with playwright==1.57.0 --with imageio-ffmpeg==0.6.0 python social/render_reel.py out/social/episode/index.html out/social/episode/final.mp4 --audio out/social/episode/voice/take.mp3
+```
+
+The [exporter](render_reel.py) asks Chromium for one frame at a time and pipes the images to FFmpeg at 60 fps. Keep the spoken script, the tagged ElevenLabs input and the visible captions separate. For the first Reel we used Hartley, Curious British Explainer, with `eleven_v4`. This was the exact prompt for the extra line.
+
+> [conversational] [curious] Two on that particular twenty-game Sunday? [short pause] About one in twenty-four thousand.
+
+Check the recorded words against the timestamps. In the first take, “Again” started about 0.4 seconds before its supplied timestamp. We moved the highlight to the audible onset. For the extra line, we cut at a pause, inserted 5.6 seconds of audio and animation, then resumed the original timeline. The [example](four-goals/render.py) shows how the renderer handles that edit.
+
+## Four-goal Reel
+
+[How many goals guarantee a win?](four-goals/reel.html) is a 48-second silent review cut. It uses the archived Understat results for the five leagues from 2016/17 through 2025/26. The opening plot shows one dot per match, grouped by season and total goals. The win rates count each team's final score separately. The last group includes every team that scored at least five.
+
+With Chromium installed as above, run this from the repository root. The first render fetches the Leicester, Swansea and Montpellier crests from football-data.org into the output folder. Check crest permissions before publishing.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with playwright==1.57.0 --with imageio-ffmpeg==0.6.0 python social/four-goals/render.py
+```
+
+Open `out/social/four-goals/index.html` to scrub through the silent animation. The same folder contains `four-goals.mp4` (1080 × 1920, 60 fps) and `narration.txt`.
+
+For the narrated cut, append `--voice` to the command above. It reads Hartley's recording from `out/social/four-goals/voice/four-goals-narration.mp3` and writes `four-goals-voiced.mp4` separately. The recording is local. The speech timings in `reel.html` match this take and need updating if the recording changes.
+
+Use `--sunday` for the narrated version with the extra line from `voice/sunday.mp3`. It writes `four-goals-sunday.mp4` and leaves both earlier videos intact. The estimate assumes the nine 5–4 results are randomly distributed across 17,937 fixtures without replacement. The chance that at least two fall among the 20 fixtures on a date chosen in advance is about 1 in 23,628, rounded to 1 in 24,000. Looking for a shared date anywhere in the ten seasons gives a different probability.
+
 ## Make a new edition
 
 1. Open the current `site/data/` exports and check each relevant competition's forecast timestamp and fixture status. Preview posts use a saved forecast from before kickoff. For a historical post, record a Git revision from the intended forecast date.
