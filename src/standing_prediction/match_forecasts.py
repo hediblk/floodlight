@@ -1,13 +1,3 @@
-"""Per-fixture forecasts: outcome chances, expected goals and the likeliest scores.
-
-A forecast starts from the season simulation's scoreline law: the blended home/draw/away
-probabilities, with the score drawn from the goal model's distribution within that
-outcome. The displayed grid is then raked so over 2.5 and both-teams-score match their
-saved recalibration; the season simulation keeps the unraked grid. Played matches are
-forecast from a model fitted at 00:00 UTC on their match day, so each one only uses
-results known before kickoff.
-"""
-
 from __future__ import annotations
 
 import json
@@ -17,13 +7,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from standing_prediction.defaults import GOAL_CALIBRATION
+from standing_prediction.defaults import GOAL_CALIBRATION, goal_map
+from standing_prediction.dixon_coles import blend_probabilities, outcome_probs_from_matrix
+from standing_prediction.odds import match_odds
 
 TOP_SCORELINES = 4
+PLAYED_FORECAST_RULE = "Played matches are forecast from models fitted at 00:00 UTC on match day, using only earlier results."
+GOAL_CELL_GROUPS = ([c for c in range(12) if c & 2], [c for c in range(12) if not c & 2],
+                    [c for c in range(12) if c & 1], [c for c in range(12) if not c & 1])
+RAKE_SWEEPS, RAKE_TOLERANCE = 1000, 1e-12
 
 
 def scoreline_distribution(matrix, p_outcome):
-    """Rescale a home-by-away goal matrix so its home-win, draw and away-win mass equals `p_outcome`."""
     matrix = np.asarray(matrix, dtype=float)
     home, away = np.indices(matrix.shape)
     out = np.zeros_like(matrix)
@@ -43,20 +38,11 @@ def calibrate_goal_market(p, coefficients):
     return float(1 / (1 + math.exp(-(intercept + slope * math.log(p / (1 - p))))))
 
 
-# Each score's cell: 4 · outcome (home win, draw, away win) + 2 · over 2.5 + both teams score.
 def goal_cells(shape):
     home, away = np.indices(shape)
     return 4 * (np.sign(away - home) + 1) + 2 * (home + away >= 3) + ((home > 0) & (away > 0))
 
 
-GOAL_CELL_GROUPS = ([c for c in range(12) if c & 2], [c for c in range(12) if not c & 2],
-                    [c for c in range(12) if c & 1], [c for c in range(12) if not c & 1])
-RAKE_SWEEPS, RAKE_TOLERANCE = 1000, 1e-12
-
-
-# The smallest change to `dist` (minimum KL divergence) that keeps its home/draw/away masses and moves its
-# over 2.5 and both-teams-score masses to their recalibrated values: iterative proportional fitting over the
-# 12 cells, outcomes fitted last so they always hold. site/assets/matchup-engine.js `rake` mirrors it step for step.
 def rake_goal_markets(dist, goal_calibration):
     dist = np.asarray(dist, dtype=float)
     cells = goal_cells(dist.shape)
@@ -65,7 +51,7 @@ def rake_goal_markets(dist, goal_calibration):
     over = calibrate_goal_market(sum(mass[c] for c in over_cells), goal_calibration.get("over_2_5"))
     both = calibrate_goal_market(sum(mass[c] for c in both_cells), goal_calibration.get("btts"))
     steps = [(over_cells, over), (under_cells, 1 - over), (both_cells, both), (not_both_cells, 1 - both)]
-    steps += [(group, sum(mass[c] for c in group)) for group in ([0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11])]
+    steps += [(g, sum(mass[c] for c in g)) for g in ([0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11])]
     q = list(mass)
     for _ in range(RAKE_SWEEPS):
         for group, target in steps:
@@ -80,29 +66,18 @@ def rake_goal_markets(dist, goal_calibration):
     return out / out.sum()
 
 
-# The displayed score grid: the goal model matched to the blended outcomes, then raked to the recalibrated goal markets.
 def forecast_grid(matrix, p_outcome, goal_calibration=GOAL_CALIBRATION):
     dist = scoreline_distribution(matrix, p_outcome)
     return rake_goal_markets(dist, goal_calibration) if goal_calibration else dist
 
 
 def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES, goal_calibration=GOAL_CALIBRATION):
-    """Outcome chances, expected goals, likeliest scorelines and goal markets for one fixture.
-
-    `pick_score` is the likeliest scoreline within the likeliest outcome, so the predicted
-    score never contradicts the predicted result (the overall likeliest score is often a draw
-    even when a win is the likelier outcome, because draws spread over fewer scorelines).
-    With `score` (home, away goals), also the probability the model gave that exact score.
-    Every field comes from one grid, raked so both-teams-score and over 2.5 match `goal_calibration`;
-    None keeps the goal model's raw grid.
-    """
     dist = forecast_grid(matrix, p_outcome, goal_calibration)
     goals = np.arange(dist.shape[0])
     best = np.argsort(-dist, axis=None, kind="stable")[:top]
     p_home, p_draw, p_away = (float(p) for p in p_outcome)
     home, away = np.indices(dist.shape)
-    favourite = int(np.argmax(p_outcome))
-    within = np.where((home > away, home == away, home < away)[favourite], dist, -1.0)
+    within = np.where((home > away, home == away, home < away)[int(np.argmax(p_outcome))], dist, -1.0)
     ph, pa = np.unravel_index(int(np.argmax(within)), dist.shape)
     out = {
         "p_home": p_home, "p_draw": p_draw, "p_away": p_away,
@@ -112,23 +87,33 @@ def describe_match(matrix, p_outcome, *, score=None, top=TOP_SCORELINES, goal_ca
         "pick_score": [int(ph), int(pa), float(dist[ph, pa])],
     }
     if score is not None:
-        hg, ag = (int(value) for value in score)
+        hg, ag = (int(v) for v in score)
         out["p_score"] = float(dist[hg, ag]) if hg < dist.shape[0] and ag < dist.shape[1] else 0.0
     return out
 
 
+def score_fixtures(fixtures, *, model, elo_fn, forecast_at, weights, odds=None, max_goals=10,
+                   goal_calibration=GOAL_CALIBRATION, score_fn=None, neutral_fn=None):
+    lookup = match_odds(fixtures, odds, as_of=forecast_at) if odds is not None else {}
+    iso = pd.Timestamp(forecast_at).isoformat()
+    forecasts = []
+    for row in fixtures.to_dict("records"):
+        home, away = str(row["homeTeam"]), str(row["awayTeam"])
+        neutral = neutral_fn(row) if neutral_fn is not None else False
+        kwargs = {"neutral": neutral} if neutral_fn is not None else {}
+        _, matrix = model.score_matrix(home, away, max_goals=max_goals, **kwargs)
+        p_elo = elo_fn(home, away, neutral=neutral) if neutral_fn is not None else elo_fn(home, away)
+        p = blend_probabilities(outcome_probs_from_matrix(matrix), p_elo=p_elo, p_odds=lookup.get((home, away)), weights=weights)
+        score = score_fn(row) if score_fn is not None else ((row["homeGoals"], row["awayGoals"]) if row.get("status") == "FINISHED" else None)
+        forecasts.append({"forecast_at": iso, "elo": list(p_elo), **describe_match(matrix, p, score=score, goal_calibration=goal_calibration)})
+    return forecasts
+
+
 def match_days(fixtures):
-    """Forecast origins for played fixtures: 00:00 UTC on each kickoff's day."""
     return pd.to_datetime(fixtures["utcDate"], utc=True).dt.floor("D")
 
 
 def forecast_played(played, fit, forecast):
-    """Forecast each played fixture from a model fitted at 00:00 UTC on its match day.
-
-    `fit(origin)` returns a model fitted only on results before `origin`, or None when
-    there is nothing to fit. `forecast(model, fixtures, origin)` returns one forecast per
-    fixture, in order. Returns forecasts keyed by the fixtures' index labels.
-    """
     out = {}
     if played.empty:
         return out
@@ -140,18 +125,12 @@ def forecast_played(played, fit, forecast):
 
 
 def match_records(fixtures, forecasts, columns):
-    """JSON-ready rows for every fixture, each with its forecast fields (missing values become None)."""
-    rows = []
-    for index, row in fixtures.iterrows():
-        record = {column: _plain(row.get(column)) for column in columns if column in fixtures.columns}
-        record.update(forecasts.get(index, {}))
-        rows.append(record)
-    return rows
+    cols = [c for c in columns if c in fixtures.columns]
+    return [{**{c: _plain(row.get(c)) for c in cols}, **forecasts.get(i, {})} for i, row in fixtures.iterrows()]
 
 
 def write_match_forecasts(path, records, metadata):
-    payload = {**metadata, "matches": records}
-    Path(path).write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False, default=_plain) + "\n")
+    Path(path).write_text(json.dumps({**metadata, "matches": records}, ensure_ascii=False, allow_nan=False, default=_plain) + "\n")
 
 
 def _plain(value):
@@ -161,7 +140,7 @@ def _plain(value):
         return None if pd.isna(value) else value.isoformat()
     if isinstance(value, (np.bool_, bool)):
         return bool(value)
-    if isinstance(value, (np.integer,)):
+    if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, (float, np.floating)):
         return None if not math.isfinite(value) else float(value)
@@ -171,3 +150,36 @@ def _plain(value):
     except (TypeError, ValueError):
         pass
     return value
+
+
+def matchup_params(dc, elo, weights, *, teams, generated_at, as_of, rate_bounds=None, max_goals=10):
+    main, elo_w = float(weights.get("main", 0.0)), float(weights.get("elo", 0.0))
+    return {
+        "generated_at": generated_at, "as_of": as_of, "max_goals": max_goals,
+        "rate_bounds": list(rate_bounds) if rate_bounds is not None else None,
+        "intercept": float(dc.intercept), "home_advantage": float(dc.home_advantage), "rho": float(dc.rho),
+        "goal_shape": dc.shape, "goal_calibration": goal_map(dc.shape)[0].get("markets", {}),
+        "elo": {"home_advantage": float(elo.home_advantage), "draw_base": float(elo.draw_base), "draw_scale": float(elo.draw_scale)},
+        "weights": {"main": main / (main + elo_w), "elo": elo_w / (main + elo_w)},
+        "teams": {t: {"attack": float(dc.attack[dc.team_index[t]]), "defense": float(dc.defense[dc.team_index[t]]),
+                      "elo": float(elo.ratings.get(t, 1500.0))} for t in teams if t in dc.team_index},
+        "reference": [],
+    }
+
+
+def single_reference(model, elo, weights, home, away, *, neutral=False, max_goals=10):
+    kwargs = {"neutral": neutral} if neutral else {}
+    _, matrix = model.score_matrix(home, away, max_goals=max_goals, **kwargs)
+    p = blend_probabilities(outcome_probs_from_matrix(matrix), p_elo=elo(home, away), weights=weights)
+    gc = goal_map(model.shape)[1]
+    dist, grid = scoreline_distribution(matrix, p), forecast_grid(matrix, p, gc)
+    shown = describe_match(matrix, p, goal_calibration=gc)
+    return {"kind": "single", "home": home, "away": away, "neutral": neutral, "p": list(p),
+            "rates": list(model.expected_goals(home, away, **kwargs)), "score_1_1": float(dist[1, 1]),
+            "over_2_5": shown["over_2_5"], "btts": shown["btts"], "raked_1_1": float(grid[1, 1]),
+            "exp_goals": [shown["exp_home_goals"], shown["exp_away_goals"]],
+            "clean_sheets": [float(grid[:, 0].sum()), float(grid[0].sum())]}
+
+
+def write_matchup_params(path, params):
+    Path(path).write_text(json.dumps(params, ensure_ascii=False, allow_nan=False) + "\n")

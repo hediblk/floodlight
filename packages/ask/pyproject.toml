@@ -16,6 +16,3 @@ dependencies = [
 
 [project.optional-dependencies]
 tracing = ["posthog>=8.14,<9"]
-
-[tool.setuptools.package-data]
-floodlight_ask = ["corpus/*.md"]

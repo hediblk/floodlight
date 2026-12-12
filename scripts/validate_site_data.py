@@ -1,19 +1,40 @@
 import argparse
+from datetime import date, datetime
 import json
 import math
-from datetime import datetime
-from functools import lru_cache
 from pathlib import Path
-
-from jsonschema import Draft202012Validator, FormatChecker
-
+import re
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPETITIONS = {
     "premier-league": "PL", "la-liga": "PD", "bundesliga": "BL1",
     "serie-a": "SA", "ligue-1": "FL1", "champions-league": "CL",
 }
+LEAGUE_SLUGS = tuple(s for s in COMPETITIONS if s != "champions-league")
+COMP_CODES = ("PL", "PD", "BL1", "SA", "FL1")
 INDEX_FIELDS = ("slug", "code", "name", "country", "season", "generated_at")
+PROFILE_METRICS = frozenset({
+    "chances", "chances_against", "finishing", "saving", "set_pieces", "set_pieces_against",
+    "headers", "headers_against", "long_shots", "crosses", "crosses_against", "through_balls",
+    "through_balls_against", "dribbles", "dribbles_against", "cards", "offsides", "possession",
+    "fouls", "offside_trap", "long_shot_share", "cross_share",
+})
+ROLES = frozenset({"GK", "LB", "CB", "RB", "CDM", "CM", "CAM", "LW", "LM", "RW", "RM", "ST"})
+FORMATIONS = frozenset({"4-3-3", "4-2-3-1", "4-4-2"})
+RE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+RE_SEASON = re.compile(r"^\d{4}/\d{2}$")
+RE_DT = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$")
+RE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RE_POS_INT = re.compile(r"^[1-9]\d*$")
+RE_MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+RE_HEX16 = re.compile(r"^[0-9a-f]{16}$")
+RE_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+RE_OBS_ID = re.compile(r"^observed:(understat|uefa):[1-9]\d*$")
+RE_CREST = re.compile(r"^assets/crests/[a-zA-Z0-9_-]+\.(svg|png)$")
+RE_ROSTER = re.compile(r"^data/players/rosters/\d{4}-\d{2}-\d{2}/(PL|PD|BL1|SA|FL1|CL)\.json$")
+RE_CLOCK = re.compile(r"^\d+(?:\+\d+)?$")
+RE_USAGE_KEY = re.compile(r"^(\d+|observed:(understat|uefa):[1-9]\d*)$")
 
 
 def require(condition, message):
@@ -22,12 +43,10 @@ def require(condition, message):
 
 
 def close(actual, expected, tolerance, message):
-    require(abs(actual - expected) <= tolerance + 1e-9,
-            f"{message}: expected {expected}, got {actual}")
+    require(abs(actual - expected) <= tolerance + 1e-9, f"{message}: expected {expected}, got {actual}")
 
 
 def rounding(count):
-    # Published cells lose 0.005 pp; intermediate domestic CSV cells lose 0.00005 pp.
     return count * 0.0051
 
 
@@ -47,15 +66,475 @@ def finite(value):
             finite(item)
 
 
-@lru_cache
-def validator(family):
-    schema = json.loads((ROOT / "schemas/site/data.schema.json").read_text())
-    require(family in schema["$defs"], f"unknown schema family {family}")
-    formats = FormatChecker()
-    require({"date", "date-time", "uri"} <= formats.checkers.keys(),
-            "date/URI validators unavailable; install requirements-lock.txt")
-    return Draft202012Validator({"$ref": f"#/$defs/{family}", "$defs": schema["$defs"]},
-                               format_checker=formats)
+def opt(check):
+    return lambda v, c: None if v is None else check(v, c)
+
+
+def is_bool(v, c):
+    require(isinstance(v, bool), f"{c}: expected boolean")
+
+
+def num(lo=None, hi=None, gt=None, integer=False, mul=None):
+    def check(v, c):
+        ok = (isinstance(v, int) or (isinstance(v, float) and v.is_integer())) if integer else isinstance(v, (int, float))
+        require(ok and not isinstance(v, bool), f"{c}: expected {'integer' if integer else 'number'}")
+        if lo is not None:
+            require(v >= lo, f"{c}: {v} is less than {lo}")
+        if gt is not None:
+            require(v > gt, f"{c}: {v} is not greater than {gt}")
+        if hi is not None:
+            require(v <= hi, f"{c}: {v} is greater than {hi}")
+        if mul is not None:
+            require(v % mul == 0, f"{c}: {v} is not a multiple of {mul}")
+    return check
+
+
+def text(pat=None, min_len=1):
+    def check(v, c):
+        require(isinstance(v, str) and len(v) >= min_len, f"{c}: expected string")
+        if pat is not None:
+            require(pat.fullmatch(v), f"{c}: string {v!r} failed pattern")
+    return check
+
+
+def enum(*vals):
+    allowed = set(vals)
+    def check(v, c):
+        require(not isinstance(v, bool) and v in allowed if not any(isinstance(x, bool) for x in allowed) else v in allowed,
+                f"{c}: unexpected value {v!r}")
+    return check
+
+
+def const(val):
+    def check(v, c):
+        require(v == val and type(v) is type(val), f"{c}: expected {val!r}")
+    return check
+
+
+def ts(v, c):
+    require(isinstance(v, str) and RE_DT.fullmatch(v), f"{c}: invalid date-time {v!r}")
+    try:
+        datetime.fromisoformat(v)
+    except ValueError as exc:
+        raise ValueError(f"{c}: invalid date-time {v!r}") from exc
+
+
+def day(v, c):
+    require(isinstance(v, str) and RE_DATE.fullmatch(v), f"{c}: invalid date {v!r}")
+    try:
+        date.fromisoformat(v)
+    except ValueError as exc:
+        raise ValueError(f"{c}: invalid date {v!r}") from exc
+
+
+def uri(v, c):
+    require(isinstance(v, str) and bool(v), f"{c}: invalid uri")
+    parts = urlsplit(v)
+    require(bool(parts.scheme and (parts.netloc or parts.path)), f"{c}: invalid uri {v!r}")
+
+
+def arr(item, lo=0, hi=None, uniq=False):
+    def check(v, c):
+        require(isinstance(v, list), f"{c}: expected array")
+        require(len(v) >= lo and (hi is None or len(v) <= hi), f"{c}: invalid array length {len(v)}")
+        if uniq:
+            require(len(v) == len(set(v)), f"{c}: duplicate array items")
+        for i, el in enumerate(v):
+            item(el, f"{c}.{i}")
+    return check
+
+
+def tup(*items, lo=None):
+    lo = len(items) if lo is None else lo
+    def check(v, c):
+        require(isinstance(v, list) and lo <= len(v) <= len(items), f"{c}: invalid tuple length")
+        for i, (el, fn) in enumerate(zip(v, items)):
+            fn(el, f"{c}.{i}")
+    return check
+
+
+def mapping(key_check, val_check, lo=0):
+    def check(v, c):
+        require(isinstance(v, dict) and len(v) >= lo, f"{c}: expected object")
+        for k, val in v.items():
+            key_check(k, f"{c}.{k}")
+            val_check(val, f"{c}.{k}")
+    return check
+
+
+def obj(req=None, opt_fields=None, strict=False, extra=None):
+    req = req or {}
+    opt_fields = opt_fields or {}
+    known = set(req) | set(opt_fields)
+    def check(v, c):
+        require(isinstance(v, dict), f"{c}: expected object")
+        for k, fn in req.items():
+            require(k in v, f"{c}: missing required property '{k}'")
+            fn(v[k], f"{c}.{k}")
+        for k, fn in opt_fields.items():
+            if k in v:
+                fn(v[k], f"{c}.{k}")
+        if strict:
+            bad = set(v) - known
+            require(not bad, f"{c}: unexpected properties {sorted(bad)}")
+        if extra:
+            extra(v, c)
+    return check
+
+
+ANY = lambda v, c: None
+ANY_DICT = lambda v, c: require(isinstance(v, dict), f"{c}: expected object")
+STR = text()
+OPT_STR = opt(STR)
+SLUG = text(RE_SLUG)
+COMP_SLUG = enum(*COMPETITIONS)
+LEAGUE_SLUG = enum(*LEAGUE_SLUGS)
+SEASON = text(RE_SEASON)
+OPT_TS = opt(ts)
+POS_INT = num(lo=1, integer=True)
+NONNEG_INT = num(lo=0, integer=True)
+INT = num(integer=True)
+NUM = num()
+NONNEG = num(lo=0)
+OPT_NONNEG = opt(NONNEG)
+ID = opt(POS_INT)
+PROB = num(lo=0, hi=1)
+OPT_PROB = opt(PROB)
+PCT = num(lo=0, hi=100)
+OPT_PCT = opt(PCT)
+PROB3 = tup(PROB, PROB, PROB)
+SCORE = tup(NONNEG_INT, NONNEG_INT)
+GOAL2 = tup(NONNEG, NONNEG)
+SCORE_P = tup(NONNEG_INT, NONNEG_INT, PROB)
+STAKES3 = tup(OPT_PCT, OPT_PCT, OPT_PCT)
+COUNT2 = tup(NONNEG_INT, NONNEG_INT)
+COUNT3 = tup(NONNEG_INT, NONNEG_INT, NONNEG_INT)
+PCT_PAIR = tup(PCT, PCT)
+HEAT_GRID = arr(NONNEG_INT, 294, 294)
+POS_KEY = text(RE_POS_INT)
+RATING = opt(num(lo=0, hi=99, integer=True))
+SQUAD_PID = lambda v, c: (None if v is None else POS_INT(v, c) if isinstance(v, int) else text(RE_OBS_ID)(v, c))
+CLUB_MAP = mapping(POS_KEY, STAKES3)
+
+SCORE_METRICS = obj({"n": NONNEG_INT, "log_loss": OPT_NONNEG, "brier": OPT_NONNEG, "rps": OPT_NONNEG})
+SCORE_BASE = obj({"n": NONNEG_INT, "log_loss": OPT_NONNEG, "brier": OPT_NONNEG, "rps": OPT_NONNEG, "model": SCORE_METRICS})
+FREQ_BASE = obj({"seasons": arr(INT, 0, 5, uniq=True), "requested_seasons": arr(INT, 5, 5), "n": NONNEG_INT, "p": opt(PROB3)})
+CAL_BIN = obj({"lo": PROB, "hi": PROB, "n": NONNEG_INT, "probability": OPT_PROB, "observed": OPT_PROB})
+SCORE_WEEK = obj({"week": day, "model": SCORE_METRICS, "frequency": SCORE_METRICS, "elo": SCORE_METRICS})
+XG_COUNTS = obj({"xg": obj({k: NONNEG_INT for k in ("won", "level", "lost", "unknown")}, strict=True)})
+XG_SCORE = obj({"n": NONNEG_INT, "log_loss": OPT_NONNEG, "real_log_loss": OPT_NONNEG})
+MISSES = obj({
+    "confusion": arr(COUNT3, 3, 3),
+    "outcomes": obj({"actual": COUNT3, "expected": tup(NONNEG, NONNEG, NONNEG)}),
+    "kinds": obj({k: XG_COUNTS for k in ("draw", "upset", "called", "missed_draw_call")}, strict=True),
+    "goals": obj({"team_games": num(lo=0, integer=True, mul=2), "predicted": OPT_NONNEG,
+                  "goals": OPT_NONNEG, "xg": OPT_NONNEG, "mae_goals": OPT_NONNEG, "mae_xg": OPT_NONNEG}),
+    "xg_scored": obj({"model": XG_SCORE, "elo": XG_SCORE, "frequency": XG_SCORE}),
+})
+SCORE_REC_FIELDS = {
+    "n": NONNEG_INT, "n_published": NONNEG_INT, "model": SCORE_METRICS,
+    "baselines": obj({"frequency": SCORE_BASE, "elo": SCORE_BASE}),
+    "called": NONNEG_INT, "exact": NONNEG_INT, "avg_chance_given": OPT_PROB,
+    "calibration": arr(CAL_BIN, 10, 10), "weekly": arr(SCORE_WEEK),
+    "market": lambda v, c: require(v is None, f"{c}: expected null"), "misses": MISSES,
+}
+SCORE_REC = obj(SCORE_REC_FIELDS)
+SCORE_ENTRY_FIELDS = {**SCORE_REC_FIELDS, "published": SCORE_REC, "reconstructed": SCORE_REC}
+SCORE_ENTRY = obj(SCORE_ENTRY_FIELDS)
+
+IDENTITY = {"id": ID, "slug": SLUG, "name": STR, "full": STR}
+COMP_BASE = {
+    "slug": COMP_SLUG, "kind": enum("league", "ucl"), "code": STR, "name": STR, "country": STR,
+    "season": SEASON, "generated_at": ts, "as_of": ts, "data_cutoff": OPT_TS, "n_sim": POS_INT,
+    "played_fixtures": NONNEG_INT, "remaining_fixtures": NONNEG_INT,
+    "zones": arr(obj({"key": SLUG, "label": STR, "from": POS_INT, "to": POS_INT}), 1),
+}
+TEAM_BASE = {
+    **IDENTITY, "position": POS_INT, "played": NONNEG_INT, "points": INT, "gd": INT,
+    "xpts": NUM, "p10": INT, "p90": INT, "xpos": num(lo=1), "title": PCT, "probs": arr(PCT, 1),
+}
+LEAGUE_TEAM = obj({**TEAM_BASE, "ucl": PCT, "europe": PCT, "releg": PCT})
+UCL_TEAM = obj({
+    **TEAM_BASE, "key": STR, "r16": PCT, "playoff": PCT, "out": PCT,
+    "stages": obj({k: PCT for k in ("round16", "quarterfinal", "semifinal", "final")}),
+})
+FIXTURE_NOTE = obj({"home": STR, "away": STR, "kickoff": OPT_TS, "reported_status": STR,
+                    "used_status": STR, "score": OPT_STR, "reason": STR})
+TIE = obj({"team1": STR, "team2": STR, "winner": STR, "team1_id": ID, "team2_id": ID, "winner_id": ID,
+           "advance": num(lo=50, hi=100), "observed": is_bool})
+BRACKET = obj({
+    "stages": obj({k: arr(TIE, n, n) for k, n in (("playoffs", 8), ("round16", 8), ("quarterfinal", 4), ("semifinal", 2), ("final", 1))}),
+    "champion": STR, "champion_id": ID, "note": STR,
+}, {"seeds": arr(STR)})
+STAKES_OBJ = obj({
+    "n": COUNT3,
+    "teams": arr(obj({"id": ID, "name": STR}, {k: STAKES3 for k in ("title", "ucl", "releg", "top8", "top24")}), 1),
+})
+MISS_OBJ = obj({"kind": enum("called", "draw", "upset", "missed_draw_call"), "xg": enum("won", "level", "lost", "unknown")})
+
+
+def check_match_conds(v, c):
+    if "p" in v:
+        for k in ("exp", "top", "btts", "o25", "at"):
+            require(k in v, f"{c}: missing required property '{k}'")
+    if v["status"] == "FINISHED":
+        require("score" in v, f"{c}: missing required property 'score'")
+        if "p" in v:
+            require("miss" in v, f"{c}: missing required property 'miss'")
+        if "xg" in v:
+            require("xg_p" in v, f"{c}: missing required property 'xg_p'")
+
+
+MATCH_OBJ = obj(
+    {"id": POS_INT, "kickoff": ts, "status": STR, "md": ID, "home": STR, "away": STR, "home_id": ID, "away_id": ID},
+    {"elo": PROB3, "score": SCORE, "xg": GOAL2, "xg_source": const("espn"), "miss": MISS_OBJ, "xg_p": PROB3,
+     "p": PROB3, "exp": GOAL2, "top": arr(SCORE_P, 1), "btts": PROB, "o25": PROB, "at": ts, "call": SCORE_P,
+     "p_score": PROB, "reported": STR, "stage": STR, "neutral": is_bool, "published": is_bool, "stakes": STAKES_OBJ},
+    extra=check_match_conds,
+)
+MATCH_SRC = obj({"id": POS_INT, "fetched_at": ts, "score": GOAL2})
+PHYS_TEAM = obj({"distance": NONNEG, "sprints": NONNEG_INT, "top_speed": NONNEG,
+                 "players": arr(obj({"id": POS_INT, "player": STR, "minutes": num(gt=0, hi=150),
+                                     "distance": NONNEG, "top_speed": NONNEG}), 1)})
+HEAT_TEAM = obj({"team": HEAT_GRID, "players": arr(obj({"id": POS_INT, "grid": HEAT_GRID}))})
+AVG_POS = obj({"id": POS_INT, "player": STR, "number": num(lo=1, hi=99, integer=True), "x": PROB, "y": PROB})
+MATCH_EVENT = obj({"minute": NONNEG_INT, "clock": text(RE_CLOCK),
+                   "type": enum("goal", "own_goal", "penalty_goal", "missed_penalty", "yellow", "red", "substitution"),
+                   "side": enum("h", "a"), "players": arr(STR, 1)})
+SHOT = tup(NONNEG_INT, enum("h", "a"), PROB, PROB, PROB, STR, STR, STR, STR, OPT_STR, OPT_STR, lo=10)
+MATCH_PLAYER = obj({"id": POS_INT, "player": STR, "minutes": NONNEG_INT, "position": STR, "shots": NONNEG_INT,
+                    "goals": NONNEG_INT, "own_goals": NONNEG_INT, "xg": NONNEG, "xa": NONNEG,
+                    "key_passes": NONNEG_INT, "yellow": NONNEG_INT, "red": NONNEG_INT})
+GOAL_CAL = mapping(enum("over_2_5", "btts"), obj({"intercept": NUM, "slope": num(gt=0)}, strict=True))
+
+
+def check_club_conds(v, c):
+    if v["league"] is None:
+        for k in ("country", "country_code"):
+            require(k in v, f"{c}: missing required property '{k}'")
+        require(v["league_rank"] is None and v["ucl"] is True, f"{c}: non-league club must be in UCL with null league_rank")
+    else:
+        POS_INT(v["league_rank"], f"{c}.league_rank")
+
+
+CLUB_OBJ = obj(
+    {**IDENTITY, "rating": PCT, "attack": PCT, "defense": PCT, "home": PCT, "away": PCT, "league_rating": PCT,
+     "rating_rank": POS_INT, "attack_rank": POS_INT, "defense_rank": POS_INT, "league_rank": ID,
+     "league": opt(LEAGUE_SLUG), "ucl": is_bool, "gf": NONNEG, "ga": NONNEG},
+    {"country": STR, "country_code": STR}, extra=check_club_conds,
+)
+
+
+def check_crest_conds(v, c):
+    if v["path"].endswith(".png"):
+        for k in ("width", "height"):
+            require(k in v, f"{c}: missing required property '{k}'")
+
+
+PROFILE_METRIC = tup(NUM, POS_INT, num(lo=-2, hi=2, integer=True), POS_INT)
+PROFILE_OBJ = obj({
+    "league": LEAGUE_SLUG, "games": POS_INT, "seasons": arr(num(lo=2000, integer=True), 1), "from": day, "to": day,
+    "metrics": mapping(enum(*PROFILE_METRICS), PROFILE_METRIC),
+    "form": obj({"games": COUNT2, "xgd": tup(NUM, NUM), "ppg": tup(num(lo=0, hi=3), num(lo=0, hi=3))}),
+    "state": obj({"minutes": PROB3, "late": COUNT2, "led": COUNT2, "trailed": COUNT2, "first": COUNT2}),
+    "run_in": obj({"played": OPT_PCT, "left": OPT_PCT, "games": NONNEG_INT, "rank": ID}),
+})
+PROV_ID = obj({"ids": arr(ID, 1, uniq=True), "names": arr(STR, 1, uniq=True)}, strict=True)
+SQUAD_EA = obj({"id": POS_INT, "overall": opt(num(lo=1, hi=99, integer=True)), "positions": arr(STR),
+                **{k: RATING for k in ("pace", "shooting", "passing", "dribbling", "defending", "physical")}})
+SQUAD_SLOT = obj({"role": enum(*ROLES), "player": SQUAD_PID})
+
+
+def check_squad_player(v, c):
+    if v["status"] == "observed":
+        for k in ("source", "providers", "first_seen", "last_seen"):
+            require(k in v, f"{c}: missing required property '{k}'")
+        require(isinstance(v["id"], str) and v["dob"] is None and v["provider_position"] is None, f"{c}: invalid observed player")
+        require(v["method"] in ("name_and_club", "unique_name", None), f"{c}: invalid observed method")
+    else:
+        ID(v["id"], f"{c}.id")
+        require(v["method"] in ("verified_override", "name_and_birth_date", None), f"{c}: invalid squad method")
+
+
+SQUAD_PLAYER = obj(
+    {"id": SQUAD_PID, "name": STR, "dob": opt(day), "provider_position": OPT_STR,
+     "status": enum("matched", "unmatched", "ambiguous", "observed"),
+     "method": enum("verified_override", "name_and_birth_date", "name_and_club", "unique_name", None),
+     "ea": opt(SQUAD_EA)},
+    {"reason": STR, "source": const("match_sheet"),
+     "providers": obj(opt_fields={"understat": PROV_ID, "uefa": PROV_ID}, strict=True,
+                      extra=lambda d, p: require(len(d) >= 1, f"{p}: empty providers")),
+     "first_seen": day, "last_seen": day},
+    extra=check_squad_player,
+)
+SQUAD_USAGE = obj({
+    "source": enum("understat", "uefa"), "games": NONNEG_INT, "covered": NONNEG_INT, "fully_mapped": NONNEG_INT,
+    "players": mapping(text(RE_USAGE_KEY), obj({
+        "starts": opt(NONNEG_INT), "sub": opt(NONNEG_INT), "minutes": OPT_NONNEG, "share": OPT_NONNEG,
+        "known_games": NONNEG_INT, "unknown_games": NONNEG_INT, "provider_ids": arr(POS_INT, uniq=True),
+    }, {"xg": OPT_NONNEG, "xa": OPT_NONNEG, "avg_x": OPT_PROB, "avg_y": OPT_PROB}, strict=True)),
+    "most_used_xi": obj({"formation": enum(*FORMATIONS), "status": enum("complete", "provisional", "insufficient_coverage"),
+                         "slots": arr(SQUAD_SLOT, 11, 11)}, strict=True),
+    "games_list": arr(obj({
+        "fixture_id": POS_INT, "kickoff": ts, "opponent_id": POS_INT,
+        "status": enum("complete", "partial", "missing"),
+        "reason": enum(None, "missing_match_sheet", "invalid_match_sheet", "unmapped_appearances"),
+        "sheet_sha256": opt(text(RE_HEX64)),
+        "appearances": arr(obj({"source_id": POS_INT, "name": STR, "player": SQUAD_PID,
+                                "minutes": num(lo=0, hi=130), "starter": is_bool},
+                               {"avg_x": PROB, "avg_y": PROB, "xg": NONNEG, "xa": NONNEG}, strict=True)),
+        "starters": arr(SQUAD_PID, uniq=True), "subs": arr(SQUAD_PID, uniq=True),
+        "ideal_started": opt(num(lo=0, hi=11, integer=True)),
+    }, strict=True)),
+}, strict=True)
+
+
+def check_matchup_ref(v, c):
+    require(isinstance(v, dict) and "kind" in v, f"{c}: missing required property 'kind'")
+    if v["kind"] == "single":
+        obj({"kind": const("single"), "home": SLUG, "away": SLUG, "neutral": is_bool,
+             "p": PROB3, "rates": GOAL2, "score_1_1": PROB},
+            {"over_2_5": PROB, "btts": PROB, "raked_1_1": PROB, "exp_goals": GOAL2, "clean_sheets": tup(PROB, PROB)},
+            strict=True, extra=lambda d, p: require(
+                ("over_2_5" in d) == ("btts" in d) and
+                (not ({"raked_1_1", "exp_goals", "clean_sheets"} & d.keys()) or
+                 {"raked_1_1", "exp_goals", "clean_sheets", "over_2_5"} <= d.keys()),
+                f"{p}: incomplete raked reference"))(v, c)
+    elif v["kind"] == "two_legs":
+        obj({"kind": const("two_legs"), "team1": SLUG, "team2": SLUG, "second_home": SLUG,
+             "first_leg": opt(SCORE), "p": PROB}, strict=True)(v, c)
+    elif v["kind"] == "final":
+        obj({"kind": const("final"), "team1": SLUG, "team2": SLUG, "p": PROB}, strict=True)(v, c)
+    else:
+        raise ValueError(f"{c}: unknown reference kind {v['kind']!r}")
+
+
+MATCHUP_ENGINE = obj({
+    "generated_at": ts, "as_of": ts, "max_goals": num(lo=1, hi=20, integer=True),
+    "rate_bounds": opt(GOAL2), "intercept": NUM, "home_advantage": NUM, "rho": NUM,
+    "elo": obj({"home_advantage": NUM, "draw_base": NONNEG, "draw_scale": num(gt=0)}, strict=True),
+    "weights": obj({"main": PROB, "elo": PROB}, strict=True),
+    "clubs": mapping(SLUG, obj({"attack": NUM, "defense": NUM, "elo": NUM}, strict=True), lo=2),
+    "reference": arr(check_matchup_ref),
+}, {"goal_shape": obj({"shrink": num(gt=0, hi=1), "trials": opt(num(lo=11, integer=True))}, strict=True),
+    "goal_calibration": GOAL_CAL}, strict=True)
+
+PRICE3 = tup(num(gt=1), num(gt=1), num(gt=1))
+BT_COLS = obj({
+    "id": arr(ID), "comp": arr(enum(*COMP_CODES)), "kickoff": arr(ts), "home": arr(STR), "away": arr(STR),
+    "home_key": arr(STR), "away_key": arr(STR), "home_id": arr(ID), "away_id": arr(ID), "matchday": arr(ID),
+    "forecast": arr(enum("replayed", "published")), "at": arr(ts), "score": arr(SCORE),
+    "xg": arr(opt(GOAL2)), "p": arr(PROB3), "elo": arr(opt(PROB3)), "exp": arr(opt(GOAL2)),
+    "stakes": arr(opt(is_bool)), "rating_gap": arr(opt(NUM)),
+    "prices": arr(mapping(STR, obj({"pre": opt(PRICE3), "close": opt(PRICE3)}))),
+})
+
+FAMILIES = {
+    "index": arr(obj({"slug": COMP_SLUG, "code": STR, "name": STR, "country": STR, "season": SEASON, "generated_at": ts}), 1),
+    "league": obj({**COMP_BASE, "kind": const("league"), "teams": arr(LEAGUE_TEAM, 1)}, {"fixture_notes": arr(FIXTURE_NOTE)}),
+    "ucl": obj({**COMP_BASE, "kind": const("ucl"), "slug": const("champions-league"), "data_cutoff": ts,
+                "teams": arr(UCL_TEAM, 36, 36), "bracket": BRACKET}),
+    "matches": obj({"slug": COMP_SLUG, "generated_at": ts, "rule": OPT_STR, "matches": arr(MATCH_OBJ)},
+                   extra=lambda d, c: require(d["slug"] != "champions-league" or len(d["matches"]) >= 1, f"{c}: empty UCL matches")),
+    "match_events": obj(
+        {"id": POS_INT, "competition": COMP_SLUG, "kickoff": ts,
+         "sources": obj(opt_fields={"uefa": MATCH_SRC, "espn": MATCH_SRC, "understat": obj({"id": POS_INT, "fetched_at": ts})})},
+        {"physical": obj({"h": PHYS_TEAM, "a": PHYS_TEAM}), "heat": obj({"h": HEAT_TEAM, "a": HEAT_TEAM}),
+         "positions": obj({"h": arr(AVG_POS, 0, 11), "a": arr(AVG_POS, 0, 11)}),
+         "box": obj(opt_fields={"possession": PCT_PAIR, "pass_accuracy": PCT_PAIR,
+                                **{k: COUNT2 for k in ("shots", "shots_on_target", "corners", "fouls", "offsides", "saves", "yellow", "red")}},
+                    extra=lambda d, c: require(len(d) >= 1, f"{c}: empty box")),
+         "events": arr(MATCH_EVENT), "shots": arr(SHOT),
+         "players": obj({"h": arr(MATCH_PLAYER), "a": arr(MATCH_PLAYER)}), "retro": PROB3},
+    ),
+    "forecast_receipts": obj({
+        "slug": COMP_SLUG, "season": SEASON,
+        "fixtures": mapping(POS_KEY, obj({"kickoff": ts, "generated_at": ts, "p": PROB3, "exp": GOAL2,
+                                          "top": arr(SCORE_P, 1), "call": SCORE_P, "btts": PROB, "o25": PROB},
+                                         {"elo": PROB3, "stakes": STAKES_OBJ})),
+    }),
+    "notes": obj({
+        "generated_at": ts, "as_of": ts, "first_season": SEASON, "seasons": arr(SEASON, 1, uniq=True),
+        "fixtures": mapping(POS_KEY, obj({
+            "pre": arr(obj({"kind": enum("winning", "unbeaten", "winless", "scoring", "clean_sheet", "head_to_head", "record", "upset"), "text": STR}), 0, 8),
+            "post": arr(obj({"kind": enum("winning", "unbeaten", "winless", "scoring", "clean_sheet", "head_to_head", "record", "upset"), "text": STR}), 0, 8),
+            "meetings": arr(obj({"date": day, "venue": STR, "home": STR, "away": STR, "score": GOAL2}), 0, 6),
+        })),
+    }),
+    "clubs": obj({
+        "generated_at": ts, "season": SEASON,
+        "scale": obj({"reference": STR, "clubs": POS_INT, "leagues": POS_INT}),
+        "league_averages": obj({k: PCT for k in LEAGUE_SLUGS}),
+        "featured": arr(POS_INT), "clubs": arr(CLUB_OBJ, 1),
+    }, {"window": obj({"from": day, "to": day}, strict=True)}),
+    "crests": mapping(POS_KEY, obj({"name": STR, "source": uri, "path": text(RE_CREST)},
+                                   {"width": POS_INT, "height": POS_INT}, extra=check_crest_conds)),
+    "scorecard": obj({
+        "generated_at": ts, "all": SCORE_ENTRY,
+        "competitions": mapping(COMP_SLUG, obj({**SCORE_ENTRY_FIELDS,
+                                                "season": SEASON, "generated_at": ts, "frequency_baseline": opt(FREQ_BASE)})),
+    }),
+    "profiles": obj({
+        "generated_at": ts, "season": SEASON, "window": POS_INT, "form": POS_INT,
+        "leagues": mapping(LEAGUE_SLUG, mapping(enum(*PROFILE_METRICS), NUM)),
+        "clubs": mapping(POS_KEY, PROFILE_OBJ),
+    }),
+    "highlights": obj({
+        "generated_at": ts, "season": SEASON, "late_from": POS_INT,
+        "scorers": arr(obj({"player": STR, "club_id": POS_INT, "club": text(min_len=0),
+                            "league": NONNEG_INT, "ucl": NONNEG_INT, "pens": NONNEG_INT}, strict=True)),
+        "late_points": arr(obj({"club_id": POS_INT, "club": text(min_len=0), "points": INT}, strict=True)),
+        "late_games": arr(obj({"competition": COMP_SLUG, "id": POS_INT, "kickoff": ts, "clock": STR,
+                               "player": OPT_STR, "own_goal": is_bool, "at_85": GOAL2, "score": GOAL2}, strict=True)),
+    }),
+    "history": obj({
+        "slug": COMP_SLUG, "season": SEASON, "metrics": lambda v, c: require(isinstance(v, list), f"{c}: expected array"),
+        "dates": arr(day), "cutoff": OPT_TS,
+        "teams": arr(obj({"id": lambda v, c: POS_INT(v, c) if isinstance(v, int) else SLUG(v, c), "name": STR},
+                         {k: arr(OPT_PCT) for k in ("title", "ucl", "releg", "top8", "top24", "last16", "qf", "sf", "final")})),
+    }, extra=lambda d, c: require(
+        d["metrics"] == (["top8", "top24", "last16", "qf", "sf", "final", "title"] if d["slug"] == "champions-league" else ["title", "ucl", "releg"]),
+        f"{c}: unexpected history metrics")),
+    "club_history": obj({
+        "season": SEASON, "fields": const(["rating", "attack", "defense"]),
+        "weeks": arr(obj({"date": day, "cutoff": OPT_TS, "clubs": CLUB_MAP})),
+    }),
+    "rating_runs": obj({
+        "season": SEASON, "month": text(RE_MONTH), "fields": const(["rating", "attack", "defense"]),
+        "runs": arr(obj({"as_of": ts, "cutoff": OPT_TS, "leagues": mapping(LEAGUE_SLUG, PCT), "clubs": CLUB_MAP}), 1),
+    }),
+    "squad": obj({
+        "slug": SLUG, "club_id": POS_INT, "name": STR, "season": text(re.compile(r"^\d{4}$")),
+        "baseline_id": text(RE_HEX16), "generated_at": ts, "method": const("ea-position-assignment-v1"),
+        "identity_overrides_sha256": text(RE_HEX64),
+        "ratings": obj({"source": const("EA SPORTS FC"), "edition": STR, "snapshot_date": day, "url": uri,
+                        "sha256": text(RE_HEX64), "file": STR, "rows": POS_INT}),
+        "roster": obj({"source": const("football-data.org"), "status": enum("available", "unavailable"),
+                       "observed_at": ts, "url": uri, "sha256": text(RE_HEX64), "snapshot": text(RE_ROSTER)}),
+        "coverage": obj({"players": NONNEG_INT, "matched": NONNEG_INT}),
+        "ideal_xi": obj({"formation": enum(*FORMATIONS), "status": enum("complete", "provisional", "insufficient_coverage"),
+                         "mean_overall": opt(num(lo=1, hi=99)), "slots": arr(SQUAD_SLOT, 11, 11)}),
+        "players": arr(SQUAD_PLAYER),
+    }, {"usage": obj(opt_fields={s: SQUAD_USAGE for s in COMPETITIONS}, strict=True), "usage_generated_at": ts}),
+    "matchups": obj({
+        "generated_at": ts,
+        "engines": obj({"europe": MATCHUP_ENGINE}, {s: MATCHUP_ENGINE for s in LEAGUE_SLUGS}, strict=True),
+    }, {"goal_calibration": GOAL_CAL}, strict=True),
+    "backtest": obj({
+        "version": const(1), "season": num(lo=1900, hi=2200, integer=True), "generated_at": ts,
+        "calibration_version": STR, "columns": BT_COLS,
+        "coverage": obj({
+            "rows": NONNEG_INT, "replayed": NONNEG_INT, "published": NONNEG_INT,
+            "by_comp": mapping(enum(*COMP_CODES), obj({k: NONNEG_INT for k in (
+                "replayed", "published", "missing_ids", "missing_xg", "missing_exp",
+                "missing_stakes", "missing_matchday", "missing_rating")})),
+            "prices": mapping(STR, obj({"pre": NONNEG_INT, "close": NONNEG_INT})),
+        }),
+        "provenance": ANY_DICT,
+        "parity": arr(obj({"strategy": ANY_DICT, "options": ANY_DICT, "summary": opt(ANY_DICT)})),
+    }),
+    "backtest_index": obj({"version": const(1), "seasons": arr(num(lo=1900, hi=2200, integer=True), uniq=True)}, strict=True),
+}
 
 
 def validate_competition(data):
@@ -122,13 +601,14 @@ def validate_history(data):
                     f"history team {team['id']}: {metric} series length differs from dates")
 
 
+CHECKS = {"matches": validate_matches, "forecast_receipts": validate_forecast_receipts,
+          "match_events": validate_match_events, "history": validate_history}
+
+
 def validate_payload(data, family):
     finite(data)
-    errors = list(validator(family).iter_errors(data))
-    if errors:
-        error = errors[0]
-        location = ".".join(str(part) for part in error.absolute_path) or "root"
-        raise ValueError(f"{location}: {error.message}")
+    require(family in FAMILIES, f"unknown schema family {family}")
+    FAMILIES[family](data, "root")
     if family in ("league", "ucl"):
         validate_competition(data)
     elif family == "index":
@@ -137,10 +617,6 @@ def validate_payload(data, family):
         unique(data["clubs"], "id")
     elif family in CHECKS:
         CHECKS[family](data)
-
-
-CHECKS = {"matches": validate_matches, "forecast_receipts": validate_forecast_receipts,
-          "match_events": validate_match_events, "history": validate_history}
 
 
 def file_family(path):
@@ -154,10 +630,8 @@ def file_family(path):
             return "ucl" if path.stem == "champions-league" else "league"
     if len(parts) == 2 and parts[0] == "backtest" and path.stem.isdigit():
         return "backtest"
-    if len(parts) == 2 and parts[0] == "matches" and path.stem in COMPETITIONS:
-        return "matches"
-    if len(parts) == 2 and parts[0] == "notes" and path.stem in COMPETITIONS:
-        return "notes"
+    if len(parts) == 2 and parts[0] in ("matches", "notes") and path.stem in COMPETITIONS:
+        return parts[0]
     if (len(parts) == 4 and parts[0] == "match" and parts[1].isdigit()
             and parts[2] in COMPETITIONS and path.stem.isdigit() and int(path.stem) > 0):
         return "match_events"
@@ -168,11 +642,11 @@ def file_family(path):
             return "club_history"
         if path.stem in COMPETITIONS:
             return "history"
-    if (len(parts) == 4 and parts[0] == "history" and parts[1].isdigit()
-            and parts[2] == "forecasts" and path.stem in COMPETITIONS):
-        return "forecast_receipts"
-    if len(parts) == 4 and parts[0] == "history" and parts[1].isdigit() and parts[2] == "ratings":
-        return "rating_runs"
+    if len(parts) == 4 and parts[0] == "history" and parts[1].isdigit():
+        if parts[2] == "forecasts" and path.stem in COMPETITIONS:
+            return "forecast_receipts"
+        if parts[2] == "ratings":
+            return "rating_runs"
     raise ValueError("unknown JSON file family")
 
 
@@ -209,8 +683,7 @@ def validate_site_data(data_dir, *, site_dir=None):
             files[relative.as_posix()] = data
         except (OSError, ValueError) as exc:
             errors.append(f"{relative}: {exc}")
-    required = {"index.json", "clubs.json",
-                *(f"{slug}.json" for slug in COMPETITIONS)}
+    required = {"index.json", "clubs.json", *(f"{slug}.json" for slug in COMPETITIONS)}
     errors.extend(f"{name}: required valid file missing" for name in sorted(required - files.keys()))
     for season in files.get("backtest/index.json", {}).get("seasons", []):
         if f"backtest/{season}.json" not in files:
@@ -225,17 +698,14 @@ def validate_site_data(data_dir, *, site_dir=None):
         if Path(name).parts[0] != "notes":
             continue
         slug = Path(name).stem
-        matches = files.get(f"matches/{slug}.json")
-        table = files.get(f"{slug}.json")
+        matches, table = files.get(f"matches/{slug}.json"), files.get(f"{slug}.json")
         if table is not None:
             if data["as_of"] != table["as_of"]:
                 errors.append(f"{name}: forecast origin differs from competition")
             if data["generated_at"] != table["generated_at"]:
                 errors.append(f"{name}: generation time differs from competition")
-        if matches is not None:
-            fixture_ids = {str(row["id"]) for row in matches["matches"]}
-            if not set(data["fixtures"]) <= fixture_ids:
-                errors.append(f"{name}: note references an unknown fixture")
+        if matches is not None and not set(data["fixtures"]) <= {str(row["id"]) for row in matches["matches"]}:
+            errors.append(f"{name}: note references an unknown fixture")
     for club in files.get("clubs.json", {}).get("clubs", []):
         if club["league"] is not None and f"{club['league']}.json" not in files:
             errors.append(f"clubs.json: unresolved league {club['league']}")

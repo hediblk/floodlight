@@ -1,30 +1,22 @@
 import asyncio
+from datetime import date
 import json
 import logging
 import os
-from contextlib import AsyncExitStack
-from datetime import date
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from openai import APIStatusError
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    StringConstraints,
-    ValidationError,
-    field_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
 from . import agent
 from .auth import Auth
 from .data import Data, UnknownSubject
-from .store import D1Store, MemoryStore, Rejected, UnknownConversation
+from .store import D1Store, Rejected, UnknownConversation
 from .tools import Registry
 
 
@@ -70,10 +62,7 @@ class ChampionsLeagueTie(Ticket):
     team2_id: int
 
 
-Subject = Annotated[
-    Match | Ranking | ChampionsLeague | ChampionsLeagueClub | ChampionsLeagueTie,
-    Field(discriminator="kind"),
-]
+Subject = Annotated[Match | Ranking | ChampionsLeague | ChampionsLeagueClub | ChampionsLeagueTie, Field(discriminator="kind")]
 
 
 class Ask(BaseModel):
@@ -155,11 +144,6 @@ async def stream_answer(produce, events):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def response_lifetime():
-    async with AsyncExitStack() as stack:
-        yield stack
-
-
 async def resolve_subject(data, subject):
     if subject is None:
         return None
@@ -168,8 +152,7 @@ async def resolve_subject(data, subject):
         row = await data.match(subject.competition, subject.fixture_id)
         attached["match"] = f"{row['home']} v {row['away']}"
     elif isinstance(subject, Ranking):
-        club = await data.club(subject.club_id)
-        attached["club"] = club["name"]
+        attached["club"] = (await data.club(subject.club_id))["name"]
         if subject.baseline is not None:
             await data.week(subject.baseline)
     elif isinstance(subject, ChampionsLeagueClub):
@@ -186,13 +169,12 @@ def create_app():
     origins = os.environ.get("ASK_ALLOWED_ORIGINS", "https://floodlightstats.com")
     if "RENDER" not in os.environ and "ASK_ALLOWED_ORIGINS" not in os.environ:
         origins += ",http://localhost:8000,http://localhost:8765"
-    origins = [origin.strip() for origin in origins.split(",")]
+    origins = [o.strip() for o in origins.split(",")]
     auth = Auth(origins)
-    d1 = [os.environ.get(name) for name in ("CLOUDFLARE_ACCOUNT_ID", "ASK_D1_DATABASE_ID", "ASK_D1_TOKEN")]
+    d1 = [os.environ.get(n) for n in ("CLOUDFLARE_ACCOUNT_ID", "ASK_D1_DATABASE_ID", "ASK_D1_TOKEN")]
     if "RENDER" in os.environ and not all(d1):
         raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID, ASK_D1_DATABASE_ID and ASK_D1_TOKEN on Render.")
-    default_data = "site/data" if os.path.isdir("site/data") else "../../site/data"
-    data_root = os.environ.get("ASK_DATA_URL", default_data)
+    data_root = os.environ.get("ASK_DATA_URL", "site/data" if os.path.isdir("site/data") else "../../site/data")
     if "RENDER" in os.environ and urlsplit(data_root).scheme != "https":
         raise RuntimeError("Set a published HTTPS ASK_DATA_URL on Render.")
     data = Data(data_root)
@@ -202,13 +184,12 @@ def create_app():
     model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
-    store = D1Store(*d1, day_limit) if all(d1) else MemoryStore()
+    store = D1Store(*d1, day_limit) if all(d1) else D1Store.local(day_limit)
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
-    app.add_middleware(CORSMiddleware, allow_origins=origins,
-                       allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
+                       allow_headers=["Authorization", "Content-Type"])
 
-    def remaining(n, count):
-        return {"chat": max(0, chat_limit - n), "day": max(0, day_limit - count)}
+    remaining = lambda n, count: {"chat": max(0, chat_limit - n), "day": max(0, day_limit - count)}
 
     @app.get("/health")
     async def health():
@@ -226,12 +207,11 @@ def create_app():
         except Exception as exc:  # noqa: BLE001
             LOGGER.warning("Ask restore failed (%s)", type(exc).__name__)
             return error("unavailable", 503)
-        turns = [{key: turn[key] for key in ("question", "subject", "answer")} for turn in chat.turns]
-        return {"conversation_id": str(chat.id), "turns": turns,
-                "remaining": remaining(len(turns), count)}
+        turns = [{k: t[k] for k in ("question", "subject", "answer")} for t in chat.turns]
+        return {"conversation_id": str(chat.id), "turns": turns, "remaining": remaining(len(turns), count)}
 
     @app.post("/ask")
-    async def ask(request: Request, lifetime: Annotated[AsyncExitStack, Depends(response_lifetime)]):
+    async def ask(request: Request):
         user = await auth.user(request.headers.get("Authorization"))
         if user is None:
             return error("signed_out", 401)
@@ -240,14 +220,13 @@ def create_app():
         except (ValidationError, ValueError, RecursionError):
             return error("bad_request", 400)
         try:
-            chat = await lifetime.enter_async_context(store.open(user, body.conversation_id))
+            chat = await store.open(user, body.conversation_id)
             published, revision = await data.snapshot()
             attached = await resolve_subject(published, body.subject)
             n = len(chat.turns)
             if n >= chat_limit:
                 return error("chat_limit", 429)
-            count = await store.count(chat)
-            if count >= day_limit:
+            if chat.day >= day_limit:
                 return error("day_limit", 429)
         except UnknownConversation:
             return error("unknown_conversation", 404)
@@ -260,15 +239,13 @@ def create_app():
         events = asyncio.Queue()
         registry = Registry(published, data.weights, lambda text: events.put_nowait(("status", {"text": text})),
                             namespace=f"turn-{n + 1}", facts=chat.registry.get("facts", {}).copy(),
-                            steps=chat.registry.get("steps", {}).copy(),
                             charts=chat.registry.get("charts", {}).copy())
 
         async def produce():
-            response, items = await agent.answer(model_agent, body, attached, chat, registry,
-                                                 n + 1 < chat_limit)
+            response, items = await agent.answer(model_agent, body, attached, chat, registry, n + 1 < chat_limit)
             answer = {"conversation_id": str(chat.id), "turn": n + 1,
                       "data_refreshed": n > 0 and chat.revision != revision, **response}
-            remembered = {"facts": registry.facts, "steps": registry.steps, "charts": registry.charts}
+            remembered = {"facts": registry.facts, "charts": registry.charts}
             subject = body.subject.model_dump(mode="json") if body.subject else None
             count_after = await store.save(chat, body.question, subject, answer, revision, items, remembered)
             return {**answer, "remaining": remaining(n + 1, count_after)}

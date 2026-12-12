@@ -1,6 +1,6 @@
 # Tennis plan, 10 December 2026
 
-This plan adds ATP and WTA singles forecasts to Floodlight: match chances, tournament odds from the draw, and player ratings. It is Task 4 of the [platform plan](platform-plan-2026-12-10.md#task-4-tennis). It covers sources, the model, evaluation, launch scope, the data shape and nine tasks, each sized for one agent session and one PR, in the style of the [feature plan](feature-plan-2026-10-14.md) and the [backtest plan](backtest-plan-2026-10-24.md).
+This plan adds ATP and WTA singles forecasts to Floodlight: match chances, tournament odds from the draw, and player ratings. It is Task 4 of the [platform plan](platform-plan-2026-12-10.md#task-4-tennis). It covers sources, the model, evaluation, launch scope, the data shape and nine tasks, each sized for one agent session and one PR.
 
 Nothing here changes football forecasts, `calibrated_weights.json` or the football data contract. Every source and number below was checked on 10 December 2026. The measurement scripts were throwaway; Task 2 reproduces the numbers in the repository.
 
@@ -206,7 +206,7 @@ DESIGN.md's scoreboard rules apply unchanged: amber as the single lit accent, re
 
 ## Rules for every task
 
-Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), ADRs 0001, 0002 and 0006, the [platform plan](platform-plan-2026-12-10.md) and the feature plan's [rules for every task](feature-plan-2026-10-14.md#rules-for-every-task). In addition:
+Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), ADRs 0001, 0002, 0006 and 0010, and the [platform plan](platform-plan-2026-12-10.md). In addition:
 
 - **New package.** Tennis code lives in `packages/tennis/` with its own README and CLI (`tennis-forecast`). It shares nothing with `standing_prediction` beyond small utilities, and never changes football outputs.
 - **Sources and credit.** ESPN for live data; ESPN, tennis-data.co.uk and the Sackmann mirror for history; tennis-data.co.uk for prices. Credit tennis-data.co.uk and Jeff Sackmann (CC BY-NC-SA 4.0) in the footer and on the Model page. Ratings that use the mirror's data are published under CC BY-NC-SA.

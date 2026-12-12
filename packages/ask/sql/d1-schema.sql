@@ -3,7 +3,9 @@ CREATE TABLE IF NOT EXISTS ask_conversations (
     id text PRIMARY KEY,
     user_id text NOT NULL,
     created_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    revision text
+    revision text,
+    items text NOT NULL DEFAULT '[]',
+    registry text NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS ask_turns (
@@ -15,12 +17,6 @@ CREATE TABLE IF NOT EXISTS ask_turns (
     revision text NOT NULL,
     created_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     PRIMARY KEY (conversation_id, n)
-);
-
-CREATE TABLE IF NOT EXISTS ask_agent_sessions (
-    conversation_id text PRIMARY KEY,
-    items text NOT NULL,
-    registry text NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS ask_conversations_user_id_idx ON ask_conversations (user_id);

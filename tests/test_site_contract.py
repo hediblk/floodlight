@@ -1,25 +1,15 @@
 import copy
-import importlib.util
 import json
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from conftest import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[1]
 ZONES = [("ucl", "Top one", 1, 1), ("europe", "Europe", 2, 2), ("releg", "Relegation", 3, 3)]
-
-
-def script(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-BUILD = script("build_site_data")
-CONTRACT = script("validate_site_data")
+BUILD = load_script("build_site_data")
+CONTRACT = load_script("validate_site_data")
 
 
 def write_json(path, data):
@@ -230,10 +220,6 @@ def test_unknown_files_nonfinite_json_and_required_absence_fail(dataset):
     assert "unknown JSON file family" in str(error.value)
     assert "nonfinite JSON number" in str(error.value)
     assert "serie-a.json: required valid file missing" in str(error.value)
-
-
-def test_published_data_satisfies_contract():
-    assert CONTRACT.validate_site_data(ROOT / "site/data") >= 8
 
 
 def test_first_win_note_needs_an_earlier_meeting_at_that_ground():

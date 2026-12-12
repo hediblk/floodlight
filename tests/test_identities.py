@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from champions_league.data import matches_from_api, merge_refresh, repeated_fixtures
-from champions_league.identities import canonical_team
+from standing_prediction.utils import canonical_team
 
 # (football-data.org or openfootball name, football-data.co.uk name) for one club. The first block split
 # into two clubs in the 11 October 2026 history, so their current-season games counted twice.

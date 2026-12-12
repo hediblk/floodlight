@@ -1,61 +1,43 @@
 import { decodeSeason, normalizeStrategy, runBacktest, universeMatch } from "./backtest-engine.js";
 
-// Replayed and published rows of one game share this key, so overlap counts fixtures, not forecast rows.
-const fixtureKey = (row) => [row.comp, row.kickoff, row.home_key ?? row.home, row.away_key ?? row.away].join("|");
-const day = (time) => new Date(time).toISOString().slice(0, 10);
+const fixtureKey = (r) => [r.comp, r.kickoff, r.home_key ?? r.home, r.away_key ?? r.away].join("|");
+const day = (t) => new Date(t).toISOString().slice(0, 10);
+const overlap = (a, b) => { let both = 0; for (const k of a) if (b.has(k)) both++; return { both, only_a: a.size - both, only_b: b.size - both }; };
 
 function population(rows, strategy, result) {
-  const universe = rows.filter((row) => universeMatch(row, strategy.universe));
-  const times = universe.map((row) => Date.parse(row.kickoff));
+  const u = rows.filter((r) => universeMatch(r, strategy.universe)), ts = u.map((r) => Date.parse(r.kickoff));
   return {
-    keys: new Set(universe.map(fixtureKey)), bets: new Set(result.bets.map(fixtureKey)),
-    comps: [...new Set(universe.map((row) => row.comp))].sort(),
-    seasons: [...new Set(universe.map((row) => row.season))].sort((a, b) => a - b),
-    first: times.length ? day(times.reduce((a, b) => Math.min(a, b))) : null,
-    last: times.length ? day(times.reduce((a, b) => Math.max(a, b))) : null,
+    keys: new Set(u.map(fixtureKey)), bets: new Set(result.bets.map(fixtureKey)),
+    comps: [...new Set(u.map((r) => r.comp))].sort(), seasons: [...new Set(u.map((r) => r.season))].sort((a, b) => a - b),
+    first: ts.length ? day(ts.reduce((a, b) => Math.min(a, b))) : null, last: ts.length ? day(ts.reduce((a, b) => Math.max(a, b))) : null,
   };
-}
-function overlap(a, b) {
-  let both = 0;
-  for (const key of a) if (b.has(key)) both += 1;
-  return { both, only_a: a.size - both, only_b: b.size - both };
 }
 
 self.onmessage = ({ data: { files, strategy, comparisons = [] } }) => {
   let rows;
-  try { rows = files.flatMap(decodeSeason); } catch (error) { self.postMessage({ error: error.message }); return; }
-  const message = {};
-  // The editor strategy and the saved comparison fail independently.
+  try { rows = files.flatMap(decodeSeason); } catch (err) { return self.postMessage({ error: err.message }); }
+  const msg = {};
   if (strategy) {
     try {
       const result = runBacktest(rows, strategy);
       self.postMessage({ progress: "Calculating market-favourite reference…" });
-      message.reference = runBacktest(rows, {
-        ...strategy, rule: { pick: "market_favourite", conditions: [] },
-        universe: { ...strategy.universe, team_side: false },
-        stake: { method: "flat", unit: strategy.stake.unit },
-      }, { breakdowns: false });
-      message.result = result;
-    } catch (error) { message.error = error.message; delete message.reference; }
+      msg.reference = runBacktest(rows, { ...strategy, rule: { pick: "market_favourite", conditions: [] }, universe: { ...strategy.universe, team_side: false }, stake: { method: "flat", unit: strategy.stake.unit } }, { breakdowns: false });
+      msg.result = result;
+    } catch (err) { msg.error = err.message; delete msg.reference; }
   }
   if (comparisons.length) {
     let name = "";
     try {
-      const populations = [];
-      message.comparisons = comparisons.map(({ name: label, strategy: input }, index) => {
-        name = label;
-        self.postMessage({ progress: `Comparing saved strategy ${index + 1} of ${comparisons.length}…` });
-        const normalized = normalizeStrategy(input);
-        const result = runBacktest(rows, normalized, { breakdowns: false });
-        const p = population(rows, normalized, result);
-        populations.push(p);
-        return { name: label, strategy: normalized, result, population: { comps: p.comps, seasons: p.seasons, first: p.first, last: p.last, fixtures: p.keys.size, bet_fixtures: p.bets.size } };
+      const pops = [];
+      msg.comparisons = comparisons.map(({ name: lbl, strategy: input }, i) => {
+        name = lbl;
+        self.postMessage({ progress: `Comparing saved strategy ${i + 1} of ${comparisons.length}…` });
+        const norm = normalizeStrategy(input), result = runBacktest(rows, norm, { breakdowns: false }), p = population(rows, norm, result);
+        pops.push(p);
+        return { name: lbl, strategy: norm, result, population: { comps: p.comps, seasons: p.seasons, first: p.first, last: p.last, fixtures: p.keys.size, bet_fixtures: p.bets.size } };
       });
-      message.overlap = { fixtures: overlap(populations[0].keys, populations[1].keys), bets: overlap(populations[0].bets, populations[1].bets) };
-    } catch (error) {
-      delete message.comparisons;
-      message.comparisonError = `${name}: ${error.message}`;
-    }
+      msg.overlap = { fixtures: overlap(pops[0].keys, pops[1].keys), bets: overlap(pops[0].bets, pops[1].bets) };
+    } catch (err) { delete msg.comparisons; msg.comparisonError = `${name}: ${err.message}`; }
   }
-  self.postMessage(message);
+  self.postMessage(msg);
 };

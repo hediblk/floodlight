@@ -1,24 +1,8 @@
-"""Backfill the website's history files by rerunning the forecasts at past dates.
-
-Usage: python scripts/backfill_history.py [--season 2026] [--end YYYY-MM-DD] [--dest site/data]
-                                          [--only PL PD BL1 SA FL1 CL clubs] [--n-sim 10000]
-
-Each day's forecast origin is the daily refresh time, 05:30 UTC, and only results available then
-count (`football-predict --as-of`, `football-ucl --as-of`). Leagues are rerun on the morning of their
-first match and on every later day that brings new results. The Champions League is rerun daily from
-a week before its first league-phase match, and on every Monday from the first league weekend so the
-weekly club ranking (history/<season>/clubs.json) starts with the season.
-
-Progress is kept in `--work` (default out/backfill) after every day, so an interrupted run resumes
-and a later run only adds the new days. At the end the backfill is merged into `--dest`, keeping any
-points the daily refresh added after the backfilled range. Requires FOOTBALL_DATA_API_KEY.
-"""
-
 import argparse
+from datetime import date, datetime, timedelta, timezone
 import json
 import logging
 from pathlib import Path
-import shutil
 import sys
 
 import pandas as pd
@@ -39,38 +23,35 @@ def origin(day):
 
 
 def days_between(first, last):
-    return [day.date().isoformat() for day in pd.date_range(first, last, freq="D")]
+    d, end, out = date.fromisoformat(first), date.fromisoformat(last), []
+    while d <= end:
+        out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
 
 
 def result_days(kickoffs, end):
-    """The first match day, plus every day whose refresh is the first to see a new result."""
     kickoffs = pd.to_datetime(pd.Series(kickoffs), utc=True).dropna().sort_values()
     if kickoffs.empty:
         return []
     days = {kickoffs.iloc[0].date().isoformat()}
-    for available in kickoffs + RESULT_DELAY:
-        day = available.normalize() if available <= available.normalize() + pd.Timedelta(REFRESH + ":00") else \
-            available.normalize() + pd.Timedelta(days=1)
-        days.add(day.date().isoformat())
-    return sorted(day for day in days if day <= end)
+    for avail in kickoffs + RESULT_DELAY:
+        d = avail.normalize() if avail <= avail.normalize() + pd.Timedelta(REFRESH + ":00") else avail.normalize() + pd.Timedelta(days=1)
+        days.add(d.date().isoformat())
+    return sorted(d for d in days if d <= end)
 
 
 def mondays(first, last):
-    return [day for day in days_between(first, last) if pd.Timestamp(day).weekday() == 0]
-
-
-def load(path):
-    return json.loads(path.read_text()) if path.exists() else None
+    return [d for d in days_between(first, last) if date.fromisoformat(d).weekday() == 0]
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Backfill the website's history files by rerunning forecasts at past dates.")
     parser.add_argument("--season", type=int, default=2026)
-    parser.add_argument("--end", default=pd.Timestamp.now(tz="UTC").date().isoformat(),
-                        help="Last day to backfill (default: today; its 05:30 UTC refresh must have passed)")
+    parser.add_argument("--end", default=datetime.now(timezone.utc).date().isoformat())
     parser.add_argument("--dest", type=Path, default=Path("site/data"))
     parser.add_argument("--work", type=Path, default=Path("out/backfill"))
-    parser.add_argument("--only", nargs="+", default=[league[1] for league in site.LEAGUES] + ["CL", CLUBS])
+    parser.add_argument("--only", nargs="+", default=[lg[1] for lg in site.LEAGUES] + ["CL", CLUBS])
     parser.add_argument("--n-sim", type=int, default=10000)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
@@ -80,16 +61,13 @@ def main(argv=None):
 
     if origin(args.end) > pd.Timestamp.now(tz="UTC"):
         parser.error(f"The {REFRESH} UTC refresh of {args.end} has not happened yet.")
-    # Reuse downloads for half a day: a backfill takes longer than the usual one-hour cache.
     client = FootballDataClient(max_age=12 * 3600)
-    leagues = [league for league in site.LEAGUES if league[1] in args.only]
-    current = {league[0]: load(args.dest / f"{league[0]}.json") for league in site.LEAGUES}
+    leagues = [lg for lg in site.LEAGUES if lg[1] in args.only]
+    current = {lg[0]: site.read_json(args.dest / f"{lg[0]}.json") for lg in site.LEAGUES}
     season_label = f"{args.season}/{str(args.season + 1)[-2:]}"
     history_dir = args.work / "history" / str(args.season)
-    runs = args.work / "runs"
 
-    schedule = {}
-    first_league_day = None
+    schedule, first_league_day = {}, None
     for slug, code, *_ in site.LEAGUES:
         matches = fetch_matches(client, competition=code, season=args.season, status=None)
         kickoffs = matches.loc[matches["status"].eq("FINISHED"), "utcDate"]
@@ -104,46 +82,42 @@ def main(argv=None):
     if CLUBS in args.only:
         schedule[CLUBS] = mondays(first_league_day, args.end)
 
-    histories = {slug: load(history_dir / f"{slug}.json") for slug in schedule}
-    done = {slug: (history or {}).get("dates", [""])[-1] if slug != CLUBS else
-            ((history or {}).get("weeks") or [{"date": ""}])[-1]["date"] for slug, history in histories.items()}
-    days = sorted({day for slug, days in schedule.items() for day in days if day > done[slug]})
-    print(f"Backfilling {len(days)} days: " + ", ".join(f"{slug} {sum(d > done[slug] for d in schedule[slug])}"
-                                                       for slug in schedule))
+    histories = {slug: site.read_json(history_dir / f"{slug}.json") for slug in schedule}
+    done = {slug: (h or {}).get("dates", [""])[-1] if slug != CLUBS else ((h or {}).get("weeks") or [{"date": ""}])[-1]["date"]
+            for slug, h in histories.items()}
+    days = sorted({d for slug, ds in schedule.items() for d in ds if d > done[slug]})
+    print(f"Backfilling {len(days)} days: " + ", ".join(f"{s} {sum(d > done[s] for d in schedule[s])}" for s in schedule))
 
     def save(slug, history):
         histories[slug] = history
-        history_dir.mkdir(parents=True, exist_ok=True)
         site.write_json(history_dir / f"{slug}.json", history)
 
     for day in days:
         when = origin(day)
         for slug, code, *rest in leagues:
             if day in schedule[slug] and day > done[slug]:
-                run_prediction(competition=code, season=args.season, n_sim=args.n_sim, use_odds=False,
-                               match_forecasts=False, as_of=when, client=client, out_dir=runs)
-                save(slug, site_history.add_point(histories[slug], site.export_league(runs, slug, code, *rest), day))
+                res = run_prediction(competition=code, season=args.season, n_sim=args.n_sim, use_odds=False,
+                                     match_forecasts=False, as_of=when, client=client, write_files=False)
+                save(slug, site_history.add_point(histories[slug], site.export_league({code.lower(): res}, slug, code, *rest), day))
         ucl_day = day in schedule.get("champions-league", []) and day > done["champions-league"]
         club_day = day in schedule.get(CLUBS, []) and day > done[CLUBS]
         if ucl_day or club_day:
-            run_forecast(season=args.season, as_of=when, n_sim=args.n_sim, out_dir=runs, sensitivity=False,
-                         match_forecasts=False, client=client)
-            ucl = site.export_ucl(runs)
+            res = run_forecast(season=args.season, as_of=when, n_sim=args.n_sim, sensitivity=False,
+                               match_forecasts=False, client=client, write_files=False)
+            ucl = site.export_ucl({"cl": res})
             if ucl_day:
                 save("champions-league", site_history.add_point(histories["champions-league"], ucl, day))
             if club_day:
-                ratings = site.rated_clubs(runs, [data for data in current.values() if data], ucl)
-                history, _ = site_history.freeze_week(histories[CLUBS], ratings, as_of=when, season=season_label,
-                                                      cutoff=ucl["data_cutoff"])
+                ratings = site.rated_clubs({"cl": res}, [d for d in current.values() if d], ucl)
+                history, _ = site_history.freeze_week(histories[CLUBS], ratings, as_of=when, season=season_label, cutoff=ucl["data_cutoff"])
                 save(CLUBS, history)
-        shutil.rmtree(runs / "snapshots", ignore_errors=True)
         print(f"{day} done", flush=True)
 
     for slug, history in histories.items():
         if not history:
             continue
         path = args.dest / "history" / str(args.season) / f"{slug}.json"
-        existing = load(path)
+        existing = site.read_json(path)
         merged = site_history.merge_weeks(history, existing) if slug == CLUBS else site_history.merge_points(history, existing)
         site.write_json(path, merged)
         print(f"Wrote {path} ({path.stat().st_size // 1024} KB)")

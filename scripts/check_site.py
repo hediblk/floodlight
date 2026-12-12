@@ -1,45 +1,23 @@
-# Open every view of the static site in headless Chromium and fail on a script error or an empty view.
-#
-# Usage: python scripts/check_site.py [--site site] [--backtest-data out/backtest]
-# Backtest preset summaries are checked against a synthetic Python fixture and optional local season files.
-#
-# The What if engine must reproduce the reference cases exported with matchups.json to 1e-9.
-#
-# Serves the directory on a local port with the data it ships, stops the browser clock at the newest forecast so
-# "today" is the forecast day, and loads each competition table, two match days, the clubs ranking, two club pages,
-# an upcoming match page, finished ones in After and Before mode (one with a shot report), club Squad views (with a squad file, with season usage and
-# without one), and the model page, at desktop and phone widths, expanding a match (which must
-# link its match page) and a table row. It clicks every "Download card" chip (match preview, full time, the day's
-# round, the race), which must save a PNG of the chip's size. With the scorecard's miss breakdown it opens "How we miss"
-# for every competition and checks each finished match page's verdict tag and on-chances row. Any console error, uncaught
-# exception, failed same-origin request or missing content fails the check. Other origins (web fonts) get empty
-# responses, so the check runs offline and the cards are drawn with the wider fallback fonts. Needs `pip install playwright` and `python -m playwright install chromium`.
-
 import argparse
-import json
-import threading
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
+import threading
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 COMPETITIONS = ["la-liga", "premier-league", "bundesliga", "ligue-1", "serie-a", "champions-league"]
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ["#hero-in h1", "#table tbody tr.row", "#table th.vsm", "#table tbody tr.row td.vsm",
-         # Race movers: a mover or the "no change" line; hidden without a frozen Monday before this week to compare with.
          "#race-moves li, #race-moves[hidden]", "#race-card [data-card=race], #race-frame[hidden]"]
 CARD = "#view-match .mp-hero [data-card=match]"
 MATCH = ["#view-match .mp-hero h1", "#view-match .mp-hero .numeral", "#view-match .mp-fc .scores li", "#view-match .mp-sides tbody tr", CARD]
-# A finished fixture opens in After mode; pressing Before must bring back the pre-game forecast.
 AFTER = ["#view-match .mp-hero h1", "#view-match .mp-modes [data-mode=after][aria-pressed=true]", "#view-match .mp-said", "#view-match .mp-vs tbody tr", CARD]
-# A finished league game with Understat shots adds "Chances": the shot map, the xG timeline and an openable shot list.
 CHANCES = AFTER + ["#view-match .mp-shots .mp-pitch circle.shot", "#view-match .mp-xgline svg path.xh"]
-# A club's Squad view: the ideal XI on its pitch, its text list and the squad table; without a squad file, one note.
 SQUAD = ["#p-hero h1", "#p-overview[hidden]", "#p-views [data-club-view=squad][aria-current=page]"]
 SQUAD_FILE = ["#p-squad .sq-pitch .sq-dot", "#p-squad .sq-list li", "#p-squad .sq-table tbody tr"]
-# With season usage: competition chips with covered-game counts, minutes rings and the XI history.
 SQUAD_USAGE = ["#p-squad .sq-ctl [data-sq-comp][aria-pressed=true]", "#p-squad .sq-dot.used", "#p-squad .sq-hist tbody tr"]
 VIEWPORTS = {"desktop": {"width": 1280, "height": 900}, "phone": {"width": 375, "height": 844}}
 CARD_SIZES = {"portrait": (1080, 1350), "landscape": (1200, 675)}
@@ -52,177 +30,156 @@ class Quiet(SimpleHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    # A page loads about a hundred crests at once; the default backlog of 5 resets some connections.
     request_queue_size = 256
 
     def handle_error(self, request, client_address):
-        pass  # a closed page cut off a download; the browser reports any failure that matters
+        pass
 
 
-def has_finished(data, slug, club_id=None, field="p"):
-    path = data / f"matches/{slug}.json"
-    if not path.exists():
-        return False
-    return any(match.get("status") == "FINISHED" and "score" in match and field in match
-               and (club_id is None or club_id in (match.get("home_id"), match.get("away_id")))
-               and (field != "p" or slug != "champions-league" or match.get("stage") == "LEAGUE_STAGE")
-               for match in json.loads(path.read_text())["matches"])
+def attach_listeners(page, problems, *, prefix="", optional=None):
+    is_opt = optional or (lambda _url: False)
+    page.on("console", lambda msg: msg.type == "error" and not is_opt(msg.location.get("url", ""))
+            and problems.append(f"{prefix}console: {msg.text}"))
+    page.on("pageerror", lambda exc: problems.append(f"{prefix}exception: {exc}"))
+    page.on("requestfailed", lambda req: problems.append(f"{prefix}request failed: {req.url}"))
+    page.on("response", lambda res: res.status >= 400 and not (res.status == 404 and is_opt(res.url))
+            and problems.append(f"{prefix}HTTP {res.status}: {res.url}"))
+
+
+def mock_backtest(page, enabled, seasons=None):
+    page.route("**/assets/features.js*", lambda r: r.fulfill(
+        status=200, content_type="text/javascript", body=f"export const BACKTEST_ENABLED = {'true' if enabled else 'false'};"))
+    if seasons is not None:
+        page.route("**/data/backtest/index.json", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": list(seasons)})))
+        for year, payload in seasons.items():
+            page.route(f"**/data/backtest/{year}.json", (lambda b: lambda r: r.fulfill(
+                status=200, content_type="application/json", body=b))(json.dumps(payload)))
 
 
 def routes(data):
-    # (hash, selectors that must each match something, rows to try opening in turn, what an opened row shows)
-    index = json.loads((data / "index.json").read_text())
-    clubs = json.loads((data / "clubs.json").read_text())["clubs"]
-    origin = max(entry["generated_at"] for entry in index)
-    # Home: the six races, the power ranking and the strength map always have data.
+    cache = {}
+    def load(rel):
+        if rel not in cache:
+            p = data / rel
+            cache[rel] = json.loads(p.read_text()) if p.exists() else None
+        return cache[rel]
+
+    def has_finished(slug, club_id=None, field="p"):
+        mf = load(f"matches/{slug}.json")
+        return bool(mf) and any(
+            m.get("status") == "FINISHED" and "score" in m and field in m
+            and (club_id is None or club_id in (m.get("home_id"), m.get("away_id")))
+            and (field != "p" or slug != "champions-league" or m.get("stage") == "LEAGUE_STAGE")
+            for m in mf["matches"])
+
+    index, clubs_data = load("index.json"), load("clubs.json")
+    clubs, season, origin = clubs_data["clubs"], clubs_data["season"][:4], max(e["generated_at"] for e in index)
     found = [("#home", ["#view-home .h-races-list li", "#view-home .h-power tbody tr", "#view-home .h-plot .h-pt"], [], None)]
     for slug in COMPETITIONS:
-        selectors = TABLE + (["#rounds .mrow", "#bracket .tie", "#ko-table tbody tr"] if slug == "champions-league" else [])
-        if has_finished(data, slug):
-            selectors.append('#table tbody tr.row td.vsm[title*="finished games with a forecast"]')
-        found.append((f"#{slug}", selectors, ["#table tr.row"], "#table tr.detail"))
-    # "Games that matter" is hidden when no fixture in the next seven days passes the stakes bar; open a row if shown.
-    scorecard = json.loads((data / "scorecard.json").read_text()) if (data / "scorecard.json").exists() else None
+        sels = TABLE + (["#rounds .mrow", "#bracket .tie", "#ko-table tbody tr"] if slug == "champions-league" else [])
+        if has_finished(slug):
+            sels.append('#table tbody tr.row td.vsm[title*="finished games with a forecast"]')
+        found.append((f"#{slug}", sels, ["#table tr.row"], "#table tr.detail"))
+    scorecard = load("scorecard.json")
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
-               ["#m-matter:not([hidden]) .mrow"],
-               "#m-matter .panel a[href^='#match/']"),
+               ["#m-matter:not([hidden]) .mrow"], "#m-matter .panel a[href^='#match/']"),
               ("#clubs", ["#c-hero h1", "#c-rank tbody tr", "#c-scatter svg"], [], None),
               ("#model/ratings", ["#c-factors b"], [], None)]
-    # The first day from the forecast on with fixtures, opening a game with something at stake if there is one.
-    fixtures = [(slug, match) for slug in COMPETITIONS if (data / f"matches/{slug}.json").exists()
-                for match in json.loads((data / f"matches/{slug}.json").read_text())["matches"]]
-    days = sorted({match["kickoff"][:10] for _, match in fixtures})
+    fixtures = [(slug, m) for slug in COMPETITIONS if (mf := load(f"matches/{slug}.json")) for m in mf["matches"]]
+    days = sorted({m["kickoff"][:10] for _, m in fixtures})
     if days:
         day = next((d for d in days if d >= origin[:10]), days[-1])
         found.append((f"#matches/{day}", ["#m-day .mrow"], ["#m-day .mrow:has(.m-stake)", "#m-day .mrow"], "#m-day .panel a[href^='#match/']"))
-    # A finished game with a reconstructed forecast and one with a published receipt, checking the origin label.
     for published in (False, True):
-        played = next(((slug, match) for slug, match in fixtures
-                       if match.get("score") and match.get("p") and bool(match.get("published")) == published), None)
+        played = next(((s, m) for s, m in fixtures if m.get("score") and m.get("p") and bool(m.get("published")) == published), None)
         if played:
             slug, match = played
             label = "Published before kickoff" if published else "Reconstructed:"
             found.append((f"#matches/{match['kickoff'][:10]}", ["#m-day .mrow", "#m-day .day-head [data-card=round]"],
                           [f'#m-day .mrow[data-c="{slug}"][data-id="{match["id"]}"]'],
                           f'#m-day .panel .call .dim:has-text("{label}")'))
-    def note_entry(slug, match):
-        path = data / f"notes/{slug}.json"
-        if not path.exists():
-            return None
-        return json.loads(path.read_text()).get("fixtures", {}).get(str(match["id"]))
-
-    # Match pages: the next forecast fixture (one with stakes if there is one), then in After mode the latest finished
-    # league game, Champions League game and published fixture. When notes are published, check their rendered frame.
+    note_entry = lambda s, m: (load(f"notes/{s}.json") or {}).get("fixtures", {}).get(str(m["id"]))
     ahead = sorted((f for f in fixtures if "p" in f[1] and "score" not in f[1] and f[1]["kickoff"] >= origin), key=lambda f: f[1]["kickoff"])
-    upcoming = next((f for f in ahead if f[1].get("stakes")), ahead[0] if ahead else None)
-    if upcoming:
+    if upcoming := next((f for f in ahead if f[1].get("stakes")), ahead[0] if ahead else None):
         slug, match = upcoming
         notes = note_entry(slug, match)
-        selectors = MATCH + (["#view-match .mp-notes h4:has-text('On the line')"]
-                             if notes and (notes.get("pre") or notes.get("meetings")) else [])
-        found.append((f"#match/{slug}/{match['id']}", selectors, [], None))
+        found.append((f"#match/{slug}/{match['id']}", MATCH + (["#view-match .mp-notes h4:has-text('On the line')"] if notes and (notes.get("pre") or notes.get("meetings")) else []), [], None))
     done = sorted((f for f in fixtures if "p" in f[1] and "score" in f[1]), key=lambda f: f[1]["kickoff"])
     finished = [next((f for f in reversed(done) if test(f)), None) for test in
                 (lambda f: f[0] != "champions-league", lambda f: f[0] == "champions-league", lambda f: f[1].get("published"))]
-    for slug, fixture_id in dict.fromkeys((f[0], f[1]["id"]) for f in finished if f):
-        match = next(row for c, row in fixtures if c == slug and row["id"] == fixture_id)
+    for slug, fid in dict.fromkeys((f[0], f[1]["id"]) for f in finished if f):
+        match = next(r for c, r in fixtures if c == slug and r["id"] == fid)
         notes = note_entry(slug, match)
-        selectors = AFTER + (["#view-match .mp-notes h4:has-text('What it meant')"] if notes and notes.get("post") else [])
+        sels = AFTER + (["#view-match .mp-notes h4:has-text('What it meant')"] if notes and notes.get("post") else [])
         if match.get("miss"):
-            # Task 4: the verdict tag, and the on-chances bulbs (or the no-xG line) beside the forecast
-            selectors += ["#view-match .mp-verdict .m-verdict",
-                          "#view-match .mp-rows .m-probs" + (":not(.none)" if match.get("xg_p") else ".none")]
-        before_checks = ["#view-match .mp-fc .scores li"]
+            sels += ["#view-match .mp-verdict .m-verdict", "#view-match .mp-rows .m-probs" + (":not(.none)" if match.get("xg_p") else ".none")]
+        before = ["#view-match .mp-fc .scores li"]
         if notes and (notes.get("pre") or notes.get("meetings")):
-            before_checks.append("#view-match .mp-notes h4:has-text('On the line')")
+            before.append("#view-match .mp-notes h4:has-text('On the line')")
         if notes and notes.get("meetings"):
-            before_checks.append("#view-match .mp-meeting-chips .mp-meeting")
-        found.append((f"#match/{slug}/{fixture_id}", selectors, ["#view-match .mp-modes [data-mode=before]"], before_checks))
-    # The latest finished league game with a shot file, opening its shot list.
-    def detail(slug, match):
-        path = data / f"match/{json.loads((data / f'{slug}.json').read_text())['season'][:4]}/{slug}/{match['id']}.json"
-        return json.loads(path.read_text()) if path.exists() else {}
-    charted = next((f for f in reversed(done) if f[0] != "champions-league" and detail(*f).get("shots")), None)
-    if charted:
+            before.append("#view-match .mp-meeting-chips .mp-meeting")
+        found.append((f"#match/{slug}/{fid}", sels, ["#view-match .mp-modes [data-mode=before]"], before))
+    detail = lambda s, m: load(f"match/{load(f'{s}.json')['season'][:4]}/{s}/{m['id']}.json") or {}
+    if charted := next((f for f in reversed(done) if f[0] != "champions-league" and detail(*f).get("shots")), None):
         found.append((f"#match/{charted[0]}/{charted[1]['id']}", CHANCES, ["#view-match .mp-list summary"], "#view-match .mp-list[open] tbody tr"))
-    # ESPN adds the paired board in both competitions, marks on the xG line or a no-shots ruler,
-    # and the event feed with substitutions.
     for ucl in (False, True):
-        game = next((f for f in reversed(done) if (f[0] == "champions-league") == ucl and detail(*f).get("box")), None)
-        if not game:
-            continue
-        slug, match = game
-        extra = detail(*game)
-        selectors = AFTER + ["#view-match .mp-stats .mp-stat-row"]
-        if extra.get("events"):
-            selectors.append("#view-match .mp-feed .mp-feed-row")
-            if not extra.get("shots"):
-                selectors.append("#view-match .mp-ruler")
-            elif any(e["type"] == "red" for e in extra["events"]):
-                selectors.append("#view-match .mp-xgline rect.card")
-        found.append((f"#match/{slug}/{match['id']}", selectors, [], None))
-    # UEFA: a finished Champions League page with physical rows, continuous heatmap and numbered starters.
+        if game := next((f for f in reversed(done) if (f[0] == "champions-league") == ucl and detail(*f).get("box")), None):
+            extra = detail(*game)
+            sels = AFTER + ["#view-match .mp-stats .mp-stat-row"]
+            if extra.get("events"):
+                sels.append("#view-match .mp-feed .mp-feed-row")
+                if not extra.get("shots"):
+                    sels.append("#view-match .mp-ruler")
+                elif any(e["type"] == "red" for e in extra["events"]):
+                    sels.append("#view-match .mp-xgline rect.card")
+            found.append((f"#match/{game[0]}/{game[1]['id']}", sels, [], None))
     mapped = [f for f in reversed(done) if f[0] == "champions-league" and detail(*f).get("heat")]
-    game = next((f for f in mapped if f[1]["id"] == 575327), mapped[0] if mapped else None)
-    if game:
-        slug, match = game
-        found.append((f"#match/{slug}/{match['id']}", AFTER + [
-            "#view-match .mp-running .mp-stat-row:has-text('Distance')",
-            "#view-match .mp-running .mp-stat-row:has-text('Sprints')",
-            "#view-match .mp-running .mp-stat-row:has-text('Top speed')",
-            "#view-match .mp-where .heat-surface", "#view-match .mp-where .heat-starter",
-            "#view-match #mp-heat-player option", "#view-match #mp-heat-positions[aria-pressed=true]", "#view-match .mp-where .mp-dir"],
+    if game := next((f for f in mapped if f[1]["id"] == 575327), mapped[0] if mapped else None):
+        found.append((f"#match/{game[0]}/{game[1]['id']}", AFTER + [
+            "#view-match .mp-running .mp-stat-row:has-text('Distance')", "#view-match .mp-running .mp-stat-row:has-text('Sprints')",
+            "#view-match .mp-running .mp-stat-row:has-text('Top speed')", "#view-match .mp-where .heat-surface",
+            "#view-match .mp-where .heat-starter", "#view-match #mp-heat-player option",
+            "#view-match #mp-heat-positions[aria-pressed=true]", "#view-match .mp-where .mp-dir"],
             ["#view-match [data-heat-side=a]"], "#view-match [data-heat-side=a][aria-pressed=true]"))
-    # The top club, and a Champions League club from outside the five leagues if one is ranked.
     for club in [clubs[0], next((c for c in clubs if c.get("league") is None), None)]:
         if club:
             slug = club.get("league") or "champions-league"
-            selectors = ["#p-hero h1", "#p-strength .gauge", "#p-tiles .tile", "#p-finish .det", "#club-profile .c-go",
-                         "#p-rating-chart svg", "#p-rating-caption", "#p-goals .pm-xg-table"]
-            if has_finished(data, slug, club["id"]):
-                selectors.append("#p-results .pm-chart svg")
-            if has_finished(data, slug, club["id"], "xg"):
-                selectors.append("#p-goals .pm-spark svg")
-            interactions = []
+            sels = ["#p-hero h1", "#p-strength .gauge", "#p-tiles .tile", "#p-finish .det", "#club-profile .c-go",
+                    "#p-rating-chart svg", "#p-rating-caption", "#p-goals .pm-xg-table"]
+            if has_finished(slug, club["id"]):
+                sels.append("#p-results .pm-chart svg")
+            if has_finished(slug, club["id"], "xg"):
+                sels.append("#p-goals .pm-spark svg")
+            acts = []
             if club.get("league") and club.get("ucl"):
-                league_selector = f'#p-results [data-pcomp="{club["league"]}"]'
-                ucl_selector = '#p-results [data-pcomp="champions-league"]'
-                selectors += [league_selector, ucl_selector, f'{league_selector}[aria-pressed="true"]']
-                for comp_slug, button in (("champions-league", ucl_selector), (club["league"], league_selector)):
-                    content = "#p-results .pm-chart svg" if has_finished(data, comp_slug, club["id"]) else None
-                    interactions.append((button, f'{button}[aria-pressed="true"]', content))
-            found.append((f"#clubs/{club['slug']}", selectors, [], None, interactions))
-    # The top club's Squad view, the highest-ranked club with a squad file and the highest-ranked one with season usage.
-    season = json.loads((data / "clubs.json").read_text())["season"][:4]
-    has_squad = lambda club: (data / f"squads/{season}/{club['slug']}.json").exists()
-    usage = lambda club: has_squad(club) and json.loads((data / f"squads/{season}/{club['slug']}.json").read_text()).get("usage")
-    filed = next((c for c in clubs if has_squad(c)), None)
-    used = next((c for c in clubs if usage(c)), None)
-    for club in [c for i, c in enumerate([clubs[0], filed, used]) if c and c not in [clubs[0], filed, used][:i]]:
-        if not usage(club):
-            found.append((f"#clubs/{club['slug']}/squad", SQUAD + (SQUAD_FILE if has_squad(club) else ["#p-squad .sq-none"]), [], None))
-            continue
-        # The Ideal chip swaps the most-used XI for the ideal one; each competition chip keeps its own cohort.
-        interactions = [("#p-squad [data-sq-mode=ideal]", "#p-squad [data-sq-mode=ideal][aria-pressed=true]", "#p-squad .sq-pitch .sq-dot")]
-        interactions += [(f"#p-squad [data-sq-comp={slug}]", f"#p-squad [data-sq-comp={slug}][aria-pressed=true]", "#p-squad .sq-hist tbody tr")
-                         for slug in usage(club)]
-        found.append((f"#clubs/{club['slug']}/squad", SQUAD + SQUAD_FILE + SQUAD_USAGE, [], None, interactions))
-    # Observed players must remain visible when switching between most-used and ideal XIs.
-    observed = next((c for c in sorted(clubs, key=lambda c: c["slug"] != "angers") if has_squad(c) and
-                     any(p["status"] == "observed" for p in json.loads(
-                         (data / f"squads/{season}/{c['slug']}.json").read_text())["players"])), None)
-    if observed:
-        found.append((f"#clubs/{observed['slug']}/squad", SQUAD + SQUAD_FILE + SQUAD_USAGE + ["#p-squad .sq-table .sq-seen"],
-                      [], None, [("#p-squad [data-sq-mode=ideal]", "#p-squad [data-sq-mode=ideal][aria-pressed=true]", "#p-squad .sq-table .sq-seen"),
-                                 ("#p-squad [data-sq-mode=used]", "#p-squad [data-sq-mode=used][aria-pressed=true]", "#p-squad .sq-table .sq-seen")]))
+                lg_sel, ucl_sel = f'#p-results [data-pcomp="{club["league"]}"]', '#p-results [data-pcomp="champions-league"]'
+                sels += [lg_sel, ucl_sel, f'{lg_sel}[aria-pressed="true"]']
+                acts = [(btn, f'{btn}[aria-pressed="true"]', "#p-results .pm-chart svg" if has_finished(cs, club["id"]) else None)
+                        for cs, btn in (("champions-league", ucl_sel), (club["league"], lg_sel))]
+            found.append((f"#clubs/{club['slug']}", sels, [], None, acts))
+    squad = lambda c: load(f"squads/{season}/{c['slug']}.json")
+    filed, used = next((c for c in clubs if squad(c)), None), next((c for c in clubs if (sq := squad(c)) and sq.get("usage")), None)
+    for club in dict.fromkeys(c["slug"] for c in (clubs[0], filed, used) if c):
+        c = next(x for x in clubs if x["slug"] == club)
+        sq = squad(c)
+        if not (sq and sq.get("usage")):
+            found.append((f"#clubs/{club}/squad", SQUAD + (SQUAD_FILE if sq else ["#p-squad .sq-none"]), [], None))
+        else:
+            acts = [("#p-squad [data-sq-mode=ideal]", "#p-squad [data-sq-mode=ideal][aria-pressed=true]", "#p-squad .sq-pitch .sq-dot")]
+            acts += [(f"#p-squad [data-sq-comp={s}]", f"#p-squad [data-sq-comp={s}][aria-pressed=true]", "#p-squad .sq-hist tbody tr") for s in sq["usage"]]
+            found.append((f"#clubs/{club}/squad", SQUAD + SQUAD_FILE + SQUAD_USAGE, [], None, acts))
+    if obs := next((c for c in sorted(clubs, key=lambda c: c["slug"] != "angers")
+                    if (sq := squad(c)) and any(p["status"] == "observed" for p in sq["players"])), None):
+        found.append((f"#clubs/{obs['slug']}/squad", SQUAD + SQUAD_FILE + SQUAD_USAGE + ["#p-squad .sq-table .sq-seen"], [], None,
+                      [("#p-squad [data-sq-mode=ideal]", "#p-squad [data-sq-mode=ideal][aria-pressed=true]", "#p-squad .sq-table .sq-seen"),
+                       ("#p-squad [data-sq-mode=used]", "#p-squad [data-sq-mode=used][aria-pressed=true]", "#p-squad .sq-table .sq-seen")]))
     if len(clubs) > 1:
         found.append((f"#clubs/{clubs[0]['slug']}/vs/{clubs[1]['slug']}", [
             "#p-hero h1", "#p-compare optgroup", "#p-compare option:checked", "#p-rating-chart .rating-series.comparison path",
             "#p-strength .rating-compare-tick", "#p-rating-caption"], [], None))
-    # What if: the pick screen cycles a side; results for a single game (Play it draws a score), a two-leg tie after a
-    # first-leg score and a final.
-    if (data / "matchups.json").exists():
+    if load("matchups.json"):
         a, b = clubs[0]["slug"], clubs[1]["slug"]
         found += [("#whatif", ["#wi-side-home .wi-stats b", "#wi-side-away .wi-crest img", "#wi-kick[href^='#whatif/']"], [], None,
                    [("#wi-side-home [data-cycle='home:club:1']", "#wi-side-home .wi-club .wi-lbl", None)]),
@@ -231,20 +188,17 @@ def routes(data):
                   (f"#whatif/{a}/{b}/legs/1-0", [".wi-hero .numeral", ".wi-split i", ".wi-agg div", "#wi-played[aria-pressed=true]",
                                                   "[data-leg='1'][aria-pressed=true]", "#wi-pens"], [], None),
                   (f"#whatif/{b}/{a}/final", [".wi-hero .numeral", ".wi-split i", ".wi-grid i"], [], None)]
-    # Task 8: scorecard route, with calibration and cumulative record on both widths.
     if scorecard and scorecard["all"]["n"]:
-        selectors, choices = ["#sc-summary tbody tr", "#sc-charts svg", "#sc-cohorts button"], []
+        sels, choices = ["#sc-summary tbody tr", "#sc-charts svg", "#sc-cohorts button"], []
         if missed:
-            # "How we miss" for each competition
-            selectors += ["#misses .sc-confusion tbody tr", "#misses .sc-split-row"]
-            choices = [(("#sc-competition", slug), f'#sc-competition option[value="{slug}"]:checked', "#misses .sc-confusion tbody tr")
-                       for slug in COMPETITIONS if scorecard["competitions"].get(slug, {}).get("n")]
-        found.append(("#model/scorecard", selectors, ["#sc-cohorts [data-cohort=published]"], "#sc-summary tbody tr", choices))
+            sels += ["#misses .sc-confusion tbody tr", "#misses .sc-split-row"]
+            choices = [(("#sc-competition", s), f'#sc-competition option[value="{s}"]:checked', "#misses .sc-confusion tbody tr")
+                       for s in COMPETITIONS if scorecard["competitions"].get(s, {}).get("n")]
+        found.append(("#model/scorecard", sels, ["#sc-cohorts [data-cohort=published]"], "#sc-summary tbody tr", choices))
     return origin, found
 
 
 def download_cards(page):
-    # Each chip must save a PNG of its size; a tainted canvas or a drawing error never downloads.
     problems = []
     for chip in page.locator("button[data-card]").all():
         label = chip.get_attribute("aria-label")
@@ -264,30 +218,18 @@ def download_cards(page):
 def visit(context, url, origin, selectors, rows, opened, interactions=()):
     problems = []
     page = context.new_page()
-    # A missing per-match, notes, rating-month, squad or highlights file is a documented state (no data), so its 404 is not a failure.
-    optional = lambda url: ("/data/match/" in url or "/data/notes/" in url or "/ratings/" in url or "/data/squads/" in url
-                            or url.split("?")[0].endswith("/data/highlights.json"))
-    page.on("console", lambda msg: msg.type == "error" and not optional(msg.location.get("url", ""))
-            and problems.append(f"console: {msg.text}"))
-    page.on("pageerror", lambda exc: problems.append(f"exception: {exc}"))
-    page.on("requestfailed", lambda req: problems.append(f"request failed: {req.url}"))
-    page.on("response", lambda res: res.status >= 400 and not (res.status == 404 and optional(res.url))
-            and problems.append(f"HTTP {res.status}: {res.url}"))
+    optional = lambda u: ("/data/match/" in u or "/data/notes/" in u or "/ratings/" in u or "/data/squads/" in u
+                          or u.split("?")[0].endswith("/data/highlights.json"))
+    attach_listeners(page, problems, optional=optional)
     page.clock.set_fixed_time(datetime.fromisoformat(origin))
     page.goto(url, wait_until="networkidle")
-    for selector in selectors:
-        if not page.locator(selector).count():
-            problems.append(f"empty: nothing matches {selector}")
+    problems += [f"empty: nothing matches {s}" for s in selectors if not page.locator(s).count()]
     for button, selected, content in interactions:
-        # a (select, value) pair picks that option; anything else is a button to click
         button, value = button if isinstance(button, tuple) else (button, None)
         if not page.locator(button).count():
             problems.append(f"empty: nothing matches {button}")
             continue
-        if value is None:
-            page.locator(button).click()
-        else:
-            page.locator(button).select_option(value)
+        page.locator(button).click() if value is None else page.locator(button).select_option(value)
         if not page.locator(selected).count():
             problems.append(f"clicking {button} did not select {selected}")
         if content and not page.locator(content).count():
@@ -300,18 +242,15 @@ def visit(context, url, origin, selectors, rows, opened, interactions=()):
         problems.append(f"Match stats has more than {limit} rows")
     if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
         problems.append("page scrolls horizontally")
-    row = next((page.locator(selector).first for selector in rows if page.locator(selector).count()), None)
-    if row:
+    if row := next((page.locator(s).first for s in rows if page.locator(s).count()), None):
         row.click()
         page.wait_for_load_state("networkidle")
-        opened_checks = opened if isinstance(opened, list) else [opened]
-        for selector in opened_checks:
-            if not page.locator(selector).count():
-                problems.append(f"clicking a row did not open {selector}")
+        for s in (opened if isinstance(opened, list) else [opened]):
+            if not page.locator(s).count():
+                problems.append(f"clicking a row did not open {s}")
         if page.locator(".mp-modes [data-mode=before][aria-pressed=true]").count():
             if page.locator(".mp-stats, .mp-where").count():
                 problems.append("Post-match stats are visible in Before mode")
-            # Before mode swaps the full-time card for the preview card.
             problems += download_cards(page)
     page.close()
     return problems
@@ -322,102 +261,79 @@ def check_backtest(context, base, site, extra_data=None):
         return []
     paths = [ROOT / "tests/fixtures/backtest.json"]
     directory = Path(extra_data) if extra_data else site / "data/backtest"
-    paths += sorted(path for path in directory.glob("*.json") if path.stem.isdigit()) if directory.is_dir() else [directory] if extra_data else []
-    files = [{"name": str(path), "file": json.loads(path.read_text())} for path in paths]
+    paths += sorted(p for p in directory.glob("*.json") if p.stem.isdigit()) if directory.is_dir() else [directory] if extra_data else []
+    files = [{"name": str(p), "file": json.loads(p.read_text())} for p in paths]
     page = context.new_page()
     page.goto(base, wait_until="domcontentloaded")
     failures = page.evaluate("""async ({files, base}) => {
         const {runBacktest} = await import(base + 'assets/backtest-engine.js');
-        const failures = [];
-        const counts = new Set(['bets', 'clusters', 'clv_bets', 'longest_losing_run']);
-        for (const {name, file} of files) {
-            for (const [index, entry] of file.parity.entries()) {
-                try {
-                    const {summary} = runBacktest(file, entry.strategy, {...entry.options, breakdowns: false});
-                    for (const [key, expected] of Object.entries(entry.summary)) {
-                        const actual = summary[key];
-                        const equal = expected === null ? actual === null : counts.has(key) ? actual === expected
-                            : typeof actual === 'number' && Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-8;
-                        if (!equal) failures.push(`${name} preset ${index} ${key}: ${actual} != ${expected}`);
-                    }
-                } catch (error) { failures.push(`${name} preset ${index}: ${error.message}`); }
-            }
+        const failures = [], counts = new Set(['bets', 'clusters', 'clv_bets', 'longest_losing_run']);
+        for (const {name, file} of files) for (const [index, entry] of file.parity.entries()) {
+            try {
+                const {summary} = runBacktest(file, entry.strategy, {...entry.options, breakdowns: false});
+                for (const [key, expected] of Object.entries(entry.summary)) {
+                    const actual = summary[key];
+                    const equal = expected === null ? actual === null : counts.has(key) ? actual === expected
+                        : typeof actual === 'number' && Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-8;
+                    if (!equal) failures.push(`${name} preset ${index} ${key}: ${actual} != ${expected}`);
+                }
+            } catch (error) { failures.push(`${name} preset ${index}: ${error.message}`); }
         }
         return failures;
     }""", {"files": files, "base": base})
     page.close()
-    print(f"Checked {sum(len(item['file']['parity']) for item in files)} browser backtest parity cases")
+    print(f"Checked {sum(len(i['file']['parity']) for i in files)} browser backtest parity cases")
     return failures
 
 
 def check_backtest_ui(context, base, fixture_path):
     fixture = json.loads(fixture_path.read_text())
-    current_fixture = json.loads(json.dumps(fixture))
-    current_fixture["season"] = 2026
-    current_fixture["generated_at"] = "2026-10-25T00:00:00Z"
-    current_fixture["columns"]["kickoff"] = [value.replace("2025-", "2026-") for value in current_fixture["columns"]["kickoff"]]
-    current_fixture["columns"]["at"] = [value.replace("2025-", "2026-") for value in current_fixture["columns"]["at"]]
-    for index, probabilities in enumerate(current_fixture["columns"]["p"]):
-        favourite = max(range(3), key=probabilities.__getitem__)
-        losing_outcome = (favourite + 1) % 3
-        current_fixture["columns"]["score"][index] = [(2, 0), (0, 0), (0, 2)][losing_outcome]
-    published = json.loads(json.dumps(current_fixture["columns"]))
-    published["forecast"] = ["published"] * len(published["forecast"])
-    for key in current_fixture["columns"]:
-        current_fixture["columns"][key] += published[key]
-    current_fixture["provenance"] = {"forecast_label": "Synthetic replayed forecasts and published receipts"}
+    current = json.loads(json.dumps(fixture))
+    current.update(season=2026, generated_at="2026-10-25T00:00:00Z",
+                   provenance={"forecast_label": "Synthetic replayed forecasts and published receipts"})
+    for col in ("kickoff", "at"):
+        current["columns"][col] = [v.replace("2025-", "2026-") for v in current["columns"][col]]
+    for i, probs in enumerate(current["columns"]["p"]):
+        current["columns"]["score"][i] = [(2, 0), (0, 0), (0, 2)][(max(range(3), key=probs.__getitem__) + 1) % 3]
+    pub = json.loads(json.dumps(current["columns"]))
+    pub["forecast"] = ["published"] * len(pub["forecast"])
+    for k in current["columns"]:
+        current["columns"][k] += pub[k]
     failures = []
+
     page = context.new_page()
-    page.route("**/assets/features.js*", lambda route: route.fulfill(
-        status=200, content_type="text/javascript", body="export const BACKTEST_ENABLED = false;"))
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
-    for hash_value in ("#backtest", "#backtest/not-json"):
-        page.goto(base + hash_value, wait_until="networkidle")
+    mock_backtest(page, False)
+    reqs = []
+    page.on("request", lambda r: reqs.append(r.url))
+    for h in ("#backtest", "#backtest/not-json"):
+        page.goto(base + h, wait_until="networkidle")
         page.locator("#view-tables").wait_for(state="visible")
         if page.locator('[data-view="backtest"]').is_visible() or page.locator("#bt-form").count():
             failures.append("disabled Backtest still exposes its tab or form")
         if page.evaluate("location.hash.startsWith('#backtest')"):
             failures.append("disabled Backtest does not redirect saved links to Tables")
-    if any("/assets/backtest" in url or "/data/backtest/" in url for url in requests):
+    if any("/assets/backtest" in u or "/data/backtest/" in u for u in reqs):
         failures.append("disabled Backtest loads its code or data")
     page.close()
 
     page = context.new_page()
-    page.route("**/assets/features.js*", lambda route: route.fulfill(
-        status=200, content_type="text/javascript", body="export const BACKTEST_ENABLED = true;"))
-    page.route("**/data/backtest/index.json", lambda route: route.fulfill(
-        status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": []})))
-    page.on("pageerror", lambda exc: failures.append(f"backtest exception: {exc}"))
-    page.on("console", lambda msg: msg.type == "error" and failures.append(f"backtest console: {msg.text}"))
-    page.on("requestfailed", lambda req: failures.append(f"backtest request failed: {req.url}"))
-    page.on("response", lambda res: res.status >= 400 and failures.append(f"backtest HTTP {res.status}: {res.url}"))
+    mock_backtest(page, True, {})
+    attach_listeners(page, failures, prefix="backtest ")
     page.goto(base + "#backtest", wait_until="networkidle")
     page.locator("#bt-status[data-state=unavailable]").wait_for(timeout=10000)
     page.close()
 
     page = context.new_page()
-    page.route("**/assets/features.js*", lambda route: route.fulfill(
-        status=200, content_type="text/javascript", body="export const BACKTEST_ENABLED = true;"))
-    page.route("**/data/backtest/index.json", lambda route: route.fulfill(
-        status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": [fixture["season"], 2026]})))
-    page.route(f"**/data/backtest/{fixture['season']}.json", lambda route: route.fulfill(
-        status=200, content_type="application/json", body=json.dumps(fixture)))
-    page.route("**/data/backtest/2026.json", lambda route: route.fulfill(
-        status=200, content_type="application/json", body=json.dumps(current_fixture)))
-    page.on("pageerror", lambda exc: failures.append(f"backtest exception: {exc}"))
-    page.on("console", lambda msg: msg.type == "error" and failures.append(f"backtest console: {msg.text}"))
-    page.on("requestfailed", lambda req: failures.append(f"backtest request failed: {req.url}"))
-    page.on("response", lambda res: res.status >= 400 and failures.append(f"backtest HTTP {res.status}: {res.url}"))
+    mock_backtest(page, True, {fixture["season"]: fixture, 2026: current})
+    attach_listeners(page, failures, prefix="backtest ")
     page.clock.set_fixed_time(datetime(2026, 10, 25))
     page.goto(base + "#backtest", wait_until="networkidle")
     page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-    if "2015/16–2025/26 · replayed" not in page.locator("#bt-period-table").inner_text():
-        failures.append("backtest does not report calibration-season results separately")
-    if "2026/27 · replayed" not in page.locator("#bt-period-table").inner_text():
-        failures.append("backtest does not report 2026/27 replayed results")
-    if "2026/27 · published receipts" not in page.locator("#bt-period-table").inner_text():
-        failures.append("backtest does not keep published receipts separate")
+    period_txt = page.locator("#bt-period-table").inner_text()
+    for needle, msg in (("2015/16–2025/26 · replayed", "calibration-season results"), ("2026/27 · replayed", "2026/27 replayed results"),
+                        ("2026/27 · published receipts", "published receipts")):
+        if needle not in period_txt:
+            failures.append(f"backtest does not report {msg} separately")
     if "Edge found in-sample" not in page.locator("#bt-overfit").inner_text():
         failures.append("backtest does not flag calibration-only profitability")
     if "not an untouched strategy holdout" not in page.locator("#bt-results").inner_text():
@@ -426,10 +342,10 @@ def check_backtest_ui(context, base, fixture_path):
         failures.append("backtest session count does not start with its one completed strategy")
     if not page.locator('[data-view="backtest"]').is_visible():
         failures.append("enabled Backtest hides its tab")
-    for selector in ("#bt-form", "#bt-run", "#bt-summary", "#bt-bets tbody tr", "#bt-season", "#bt-comp",
-                     "#bt-book", "#bt-timing", "#bt-pick", "#bt-method", "#bt-forecast"):
-        if not page.locator(selector).count():
-            failures.append(f"backtest synthetic view is missing {selector}")
+    for s in ("#bt-form", "#bt-run", "#bt-summary", "#bt-bets tbody tr", "#bt-season", "#bt-comp",
+              "#bt-book", "#bt-timing", "#bt-pick", "#bt-method", "#bt-forecast"):
+        if not page.locator(s).count():
+            failures.append(f"backtest synthetic view is missing {s}")
     if page.locator("#bt-bets tbody tr").count() == 0:
         failures.append("backtest synthetic results have no bet rows")
     if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
@@ -439,7 +355,6 @@ def check_backtest_ui(context, base, fixture_path):
 
 
 def check_matchups(context, base, site):
-    # The browser engine must reproduce every reference case the Python models exported with their parameters.
     if not (site / "data/matchups.json").exists():
         return []
     page = context.new_page()
@@ -456,21 +371,19 @@ def check_matchups(context, base, site):
                 if ('over_2_5' in c) {
                     const raked = E.rake(g.grid, engine.goal_calibration || data.goal_calibration), m = E.markets(raked);
                     got.push(m.over, m.btts); want.push(c.over_2_5, c.btts);
-                    if ('raked_1_1' in c) {
-                        got.push(raked[1][1], ...m.exp, ...m.clean); want.push(c.raked_1_1, ...c.exp_goals, ...c.clean_sheets);
-                    }
+                    if ('raked_1_1' in c) { got.push(raked[1][1], ...m.exp, ...m.clean); want.push(c.raked_1_1, ...c.exp_goals, ...c.clean_sheets); }
                 }
             } else {
                 got = [E.tie(engine, c.team1, c.team2, { final: c.kind === 'final', secondHome: c.second_home, firstLeg: c.first_leg }).p];
                 want = [c.p];
             }
-            const error = Math.max(...got.map((x, k) => Math.abs(x - want[k])));
-            if (!(error <= 1e-9)) out.push(`${name} ${c.kind} ${c.home || c.team1}–${c.away || c.team2}: off by ${error}`);
+            const err = Math.max(...got.map((x, k) => Math.abs(x - want[k])));
+            if (!(err <= 1e-9)) out.push(`${name} ${c.kind} ${c.home || c.team1}–${c.away || c.team2}: off by ${err}`);
         }
         return out;
     }""")
     page.close()
-    return [f"matchup engine: {failure}" for failure in failures]
+    return [f"matchup engine: {f}" for f in failures]
 
 
 def check(site, backtest_data=None):
@@ -478,30 +391,23 @@ def check(site, backtest_data=None):
     origin, pages = routes(site / "data")
     server = Server(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}/"
-    failures = []
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        context = browser.new_context(timezone_id="UTC")
-        context.route(lambda url: not url.startswith(base), lambda route: route.fulfill(status=200, body=""))
-        failures += check_backtest(context, base, site, backtest_data)
-        failures += check_matchups(context, base, site)
-        context.close()
+    base, failures = f"http://127.0.0.1:{server.server_port}/", []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        ctx = browser.new_context(timezone_id="UTC")
+        ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
+        failures += check_backtest(ctx, base, site, backtest_data) + check_matchups(ctx, base, site)
+        ctx.close()
+        bt_fixture = ROOT / "tests/fixtures/backtest.json"
         for width, viewport in VIEWPORTS.items():
-            context = browser.new_context(viewport=viewport, timezone_id="UTC", locale="en-GB")
-            context.route(lambda url: not url.startswith(base), lambda route: route.fulfill(status=200, body=""))
+            ctx = browser.new_context(viewport=viewport, timezone_id="UTC", locale="en-GB")
+            ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
             if width == "desktop":
-                failures += [f"{width} #backtest: {problem}" for problem in check_backtest_ui(
-                    context, base, ROOT / "tests/fixtures/backtest.json")]
+                failures += [f"{width} #backtest: {p}" for p in check_backtest_ui(ctx, base, bt_fixture)]
             else:
-                page = context.new_page()
-                page.route("**/assets/features.js*", lambda route: route.fulfill(
-                    status=200, content_type="text/javascript", body="export const BACKTEST_ENABLED = true;"))
-                fixture = json.loads((ROOT / "tests/fixtures/backtest.json").read_text())
-                page.route("**/data/backtest/index.json", lambda route: route.fulfill(
-                    status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": [fixture["season"]]})))
-                page.route(f"**/data/backtest/{fixture['season']}.json", lambda route: route.fulfill(
-                    status=200, content_type="application/json", body=json.dumps(fixture)))
+                fx = json.loads(bt_fixture.read_text())
+                page = ctx.new_page()
+                mock_backtest(page, True, {fx["season"]: fx})
                 page.goto(base + "#backtest", wait_until="networkidle")
                 page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
                 if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
@@ -510,8 +416,8 @@ def check(site, backtest_data=None):
                     failures.append(f"{width} #backtest: synthetic results have no bet rows")
                 page.close()
             for route, *checks in pages:
-                failures += [f"{width} {route}: {problem}" for problem in visit(context, base + route, origin, *checks)]
-            context.close()
+                failures += [f"{width} {route}: {p}" for p in visit(ctx, base + route, origin, *checks)]
+            ctx.close()
         browser.close()
     server.shutdown()
     return len(pages) * len(VIEWPORTS), failures
@@ -520,7 +426,7 @@ def check(site, backtest_data=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Load every view of the static site in headless Chromium.")
     parser.add_argument("--site", type=Path, default=Path("site"))
-    parser.add_argument("--backtest-data", type=Path, help="Also compare Python summaries in local backtest files without publishing them")
+    parser.add_argument("--backtest-data", type=Path)
     args = parser.parse_args(argv)
     count, failures = check(args.site, args.backtest_data)
     if failures:
