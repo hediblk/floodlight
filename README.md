@@ -12,6 +12,44 @@
 
 ## Model
 
+```mermaid
+flowchart LR
+    subgraph Sources["Data sources"]
+        FD["football-data.org: current results & fixtures"]
+        UK["football-data.co.uk: 2 prior seasons"]
+        XGSRC["Understat archive + ESPN: match xG"]
+        ODDS["The Odds API: optional 1X2 odds"]
+    end
+
+    subgraph Pipeline["Game prediction pipeline"]
+        DC["Dixon-Coles goal model"]
+        XG["xG strengths"]
+        ELO["Elo ratings"]
+        BLEND["Log-space 1X2 blend"]
+        SIM["Season simulation (10,000 runs)"]
+    end
+
+    subgraph Outputs["Outputs"]
+        MF["Match forecasts (1X2, xG, scores)"]
+        TAB["Final table & race chances"]
+    end
+
+    FD --> DC
+    UK --> DC
+    FD --> ELO
+    UK --> ELO
+    XGSRC --> XG
+    XG --> DC
+    DC --> BLEND
+    ELO --> BLEND
+    ODDS -.-> BLEND
+    BLEND --> MF
+    DC --> MF
+    BLEND --> SIM
+    DC --> SIM
+    SIM --> TAB
+```
+
 Domestic leagues blend a time-decayed Dixon–Coles goal model (`xi = 0.003`, ridge `lambda_reg = 2`), xG attack/defence strengths (`xg_weight = 0.75`, `xg_scale = 1.3`) and Elo (`k = 30`, `home_advantage = 55`) in log space (`84.42%` Dixon–Coles / `15.58%` Elo without odds; bookmaker odds dominate when enabled). Remaining fixtures are simulated 10,000 times with league tie-breakers (including La Liga head-to-head).
 
 Saved artifacts in `src/standing_prediction/` (loaded read-only; never refit during forecasts):
