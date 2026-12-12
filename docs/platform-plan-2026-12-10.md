@@ -98,6 +98,8 @@ The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:00 U
 
 Revisit the port if Ask goes public or Render's free tier changes. The rest of this section is the original Worker plan, kept for that case.
 
+Next for Ask is a read-only connection to the `football_` tables in the same D1 database, over the same HTTP API, so it can answer from queries. That needs no Worker.
+
 
 Ask is about 1,750 lines of Python: FastAPI, the OpenAI Agents SDK, PostHog tracing, three Postgres tables (conversations, turns and agent sessions) and Supabase email-code sign-in called from `site/assets/ask-client.js`. It reads the published JSON and `calibrated_weights.json`.
 
@@ -152,7 +154,7 @@ Run on 2026-12-10 with `pywrangler` (Pyodide, Python 3.14) and a throwaway Worke
 
 **Still unverified.** Cold-start time and CPU on Paid, the Clerk JWT path inside a Worker (`PyJWKClient` fetches keys with `urllib`, which probably needs rewriting on `httpx2`), and D1 from Python.
 
-**Recommendation.** Port Ask as a Python Worker, with TypeScript as the fallback. Enable Workers Paid first, redeploy the spike with the same changes, and run three cold and three warm turns. If a cold turn needs more than about 5 s of CPU, or a cold start is over 3 s, port to TypeScript instead. The rest of Task 3 then takes about 3 days in Python (D1 store and daily limit, Clerk and the key fetch, secrets, cutover, ADR) against about 5 days in TypeScript, where the 740-line `tools.py`, the grounding checks and the PostHog formatting also move over. Containers stay the last resort.
+**Recommendation, superseded.** The port is parked (see the status above). On 10 December the choice for a revived port was TypeScript, because of the five workarounds and the untested Clerk and D1 access from Python. The original recommendation follows. Port Ask as a Python Worker, with TypeScript as the fallback. Enable Workers Paid first, redeploy the spike with the same changes, and run three cold and three warm turns. If a cold turn needs more than about 5 s of CPU, or a cold start is over 3 s, port to TypeScript instead. The rest of Task 3 then takes about 3 days in Python (D1 store and daily limit, Clerk and the key fetch, secrets, cutover, ADR) against about 5 days in TypeScript, where the 740-line `tools.py`, the grounding checks and the PostHog formatting also move over. Containers stay the last resort.
 
 ### Checks
 
@@ -164,7 +166,7 @@ The Ask service has no test suite. Add focused tests for the storage port and th
 |---|---|
 | Workers Paid at $5 a month | Yes. The free plan allows 10 ms of CPU per request, and an agent turn that parses forecast JSON will exceed it. The paid plan also raises the static file cap from 20,000 to 100,000, which tennis will need. |
 | Existing conversations | Copy only chats made since the Clerk switch. Earlier ones were tests. |
-| Python or TypeScript if the spike is borderline | Python, so the tools and calculations carry over unchanged |
+| Python or TypeScript if the port is revived | TypeScript, decided 10 December after the spike |
 
 ## Task 4: tennis
 
