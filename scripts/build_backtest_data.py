@@ -389,7 +389,7 @@ def main(argv=None):
                    "calibration_version": artifact["version"],
                    "columns": {k: [r[k] for r in rows] for k in rows[0]}, "coverage": coverage(rows),
                    "provenance": {"input_sha256": {**inputs, **id_hashes}, "calibration_sha256": digest(ARTIFACT),
-                                  "model_code_sha256": feature_code_hash(), "exporter_sha256": digest(__file__),
+                                  "model_code_sha256": feature_code_hash(), "exporter_sha256": digest(Path(__file__)),
                                   "dataset_sha256": artifact["dataset"]["sha256"] if season in artifact["dataset"]["seasons"] else None,
                                   "receipt_exclusions": excluded,
                                   "display_identity_sha256": hashlib.sha256(json.dumps(clubs, sort_keys=True).encode()).hexdigest(),

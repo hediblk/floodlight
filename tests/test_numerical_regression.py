@@ -77,8 +77,18 @@ def effective_configuration(name):
     }
     from conftest import load_script
     site_build = load_script("build_site_data")
-    settings["daily_domestic"] = cli_options(domestic, ["--competition", "PL", *site_build.DAILY_DOMESTIC_ARGS])
-    settings["daily_ucl"] = cli_options(ucl_cli, list(site_build.DAILY_UCL_ARGS))
+    dom_calls, ucl_calls = [], []
+    stub = SimpleNamespace(metadata={}, match_forecasts=None)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(domestic, "run_prediction", lambda **kw: (dom_calls.append(kw), stub)[1])
+        patch.setattr(ucl_cli, "run_forecast", lambda **kw: (ucl_calls.append(kw), stub)[1])
+        site_build.run_refresh_forecasts(10000, pause=False)
+    assert [c["competition"] for c in dom_calls] == [lg[1] for lg in site_build.LEAGUES]
+    dom_base = {k: v for k, v in dom_calls[0].items() if k != "competition"}
+    assert all({k: v for k, v in c.items() if k != "competition"} == dom_base for c in dom_calls)
+    assert len(ucl_calls) == 1
+    settings["daily_domestic"] = dom_base
+    settings["daily_ucl"] = ucl_calls[0]
     if name == "ucl":
         del settings["goal_shape_sha256"]
         settings.update(goal_shape=defaults.POISSON, goal_calibration=defaults.POISSON_GOAL_CALIBRATION_ARTIFACT["markets"],
@@ -305,6 +315,6 @@ def test_ucl_played_match_refit_masks_unpublished_xg(monkeypatch):
     monkeypatch.setattr(ucl_cli, "fixture_forecasts", lambda model, fixtures, origin: [{} for _ in range(len(fixtures))])
     inputs = SimpleNamespace(fixtures=fixture, history=recent, standings=pd.DataFrame({"team": data["teams"]}),
                              team_leagues=data["team_leagues"])
-    ucl_cli.match_forecasts(inputs, None, origin=pd.Timestamp("2026-09-02T05:30Z"))
+    ucl_cli.fixture_records(inputs, None, origin=pd.Timestamp("2026-09-02T05:30Z"))
     assert captured[0].iloc[0][["home_xg", "away_xg"]].tolist() == [4.0, 3.0]
     assert captured[0].iloc[1][["home_xg", "away_xg"]].isna().all()

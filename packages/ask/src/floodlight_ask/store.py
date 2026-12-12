@@ -1,13 +1,13 @@
 from dataclasses import dataclass, field
+from importlib.resources import files
 import json
-from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
 import httpx
 from agents.memory import Session
 
-SCHEMA = Path(__file__).resolve().parents[2] / "sql" / "d1-schema.sql"
+SCHEMA = files("floodlight_ask").joinpath("d1-schema.sql")
 DAY = ("SELECT count(*) FROM ask_turns AS t JOIN ask_conversations AS c ON c.id = t.conversation_id "
        "WHERE c.user_id = ? AND t.created_at >= date('now')")
 SAVED = "EXISTS (SELECT 1 FROM ask_turns WHERE conversation_id = ? AND n = ?)"
@@ -57,7 +57,7 @@ class Conversation:
 def sqlite_transport(path=":memory:", *, log=None):
     db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     db.row_factory = sqlite3.Row
-    db.executescript(SCHEMA.read_text())
+    db.executescript(SCHEMA.read_text(encoding="utf-8"))
 
     def handle(request):
         batch = json.loads(request.content)["batch"]
@@ -69,6 +69,9 @@ def sqlite_transport(path=":memory:", *, log=None):
         except sqlite3.IntegrityError as exc:
             db.execute("ROLLBACK")
             return httpx.Response(400, json={"success": False, "result": [], "errors": [{"code": 7500, "message": str(exc)}]})
+        except Exception:
+            db.execute("ROLLBACK")
+            raise
         db.execute("COMMIT")
         return httpx.Response(200, json={"success": True, "result": results, "errors": []})
 

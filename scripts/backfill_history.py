@@ -1,6 +1,5 @@
 import argparse
 from datetime import date, datetime, timedelta, timezone
-import json
 import logging
 from pathlib import Path
 import sys

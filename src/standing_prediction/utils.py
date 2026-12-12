@@ -181,7 +181,7 @@ ALIASES = {
     "maccabi tel aviv fc": "maccabi tel aviv", "sport lisboa e benfica": "benfica",
     "vitoria guimaraes": "guimaraes", "kaa gent": "gent", "st gilloise": "union st gilloise",
     "buyuksehyr": "istanbul basaksehir", "pae olympiakos sfp": "olympiakos", "paok saloniki": "paok",
-    "sk rapid": "rapid wien", "molde fk": "molde", "dinamo kiev": "dynamo kyiv",
+    "sk rapid": "rapid wien", "molde fk": "molde", "dinamo kiev": "dynamo kyiv", "dynamo kiev": "dynamo kyiv",
     "qarabag agdam fk": "qarabag", "qarabag fk": "qarabag",
     "sp lisbon": "sporting cp", "sporting": "sporting cp", "sporting lisbon": "sporting cp",
     "sporting clube portugal": "sporting cp", "sporting portugal": "sporting cp",

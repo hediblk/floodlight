@@ -32,7 +32,7 @@ from standing_prediction.odds import (
 from standing_prediction.scorecard import frequency_baseline
 from standing_prediction.simulate import (
     FixtureSimulationSpec, fixture_stakes, simulate_season_scores, stakes_payload,
-    upcoming_fixtures, write_stakes,
+    upcoming_fixtures,
 )
 from standing_prediction.utils import normalize_team
 from standing_prediction.xg import (

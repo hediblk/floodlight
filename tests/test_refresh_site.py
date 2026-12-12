@@ -15,6 +15,7 @@ def test_refresh_publishes_only_a_valid_candidate(tmp_path, mode):
     data.mkdir(parents=True)
     (data / "updated.txt").write_text("old")
     (data / "retained.txt").write_text("previous competition")
+    (data / "stale.txt").write_text("removed in candidate")
     commands = tmp_path / "bin"
     commands.mkdir()
     python_stub = commands / "python"
@@ -30,10 +31,12 @@ case "$1" in
       fi
     done
     printf fresh > "$dest/updated.txt"
+    rm -f "$dest/stale.txt"
     printf build >> calls
     ;;
   scripts/validate_site_data.py)
     [ "$(cat "$3/updated.txt")" = fresh ] || exit 2
+    [ ! -e "$3/stale.txt" ] || exit 2
     printf validate >> calls
     [ "$MODE" != reject ]
     ;;
@@ -46,6 +49,7 @@ esac
     assert result.returncode == (0 if mode == "publish" else 1), result.stderr
     assert (data / "updated.txt").read_text() == ("fresh" if mode == "publish" else "old")
     assert (data / "retained.txt").read_text() == "previous competition"
+    assert (data / "stale.txt").exists() == (mode != "publish")
     if mode == "all-fail":
         assert not (tmp_path / "calls").exists()
     else:

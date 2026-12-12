@@ -21,7 +21,7 @@ Floodlight forecasts domestic league tables (`PL`, `PD`, `BL1`, `SA`, `FL1`) and
 | `src/champions_league/` | Joint European club strengths, tournament simulation and replay evaluation |
 | `src/forecast_calibration/` | Historical calibration, goal-shape and goal-market refitting |
 | `packages/ask/` | Standalone FastAPI Ask service for Render ([README](packages/ask/README.md), [ADR 0009](docs/adr/0009-ask-chats-in-d1.md)) |
-| `migrations/` | Cloudflare D1 SQL schemas (`0001_football.sql`, `0002_ask_merge_sessions.sql`) |
+| `migrations/` | Cloudflare D1 SQL schemas (`0001_football.sql`, `0002_ask_merge_sessions.sql`, `0003_ask_drop_legacy_sessions.sql`) |
 | `scripts/build_site_data.py` | In-process refresh (`--refresh`) and JSON export/history builder |
 | `scripts/refresh_site.sh`, `scripts/state.sh` | Daily pipeline orchestration; R2 state pull/push and D1 loading ([ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) |
 | `scripts/fetch_events.py`, `scripts/build_insights.py`, `scripts/build_squads.py` | ESPN/UEFA match detail + UCL xG, profiles/highlights, EA squad references |
@@ -40,7 +40,7 @@ Read `README.md`, `CONTEXT.md`, `ROADMAP.md` and relevant [ADRs](docs/adr/). Bef
 ## Rules
 
 - **Implementation:** Do the minimum needed. Prefer short, readable code over abstractions or new dependencies. In Python, do not add docstrings or tests unless asked. Always pass `PYTHONDONTWRITEBYTECODE=1` and delete any `__pycache__` folders before finishing. Never commit secrets; use env vars and `.env.example`.
-- **Modeling & data:** Use only information available at forecast origin; keep event time, result availability and quote observation time distinct. Preserve `--as-of` and dated metadata. Match quotes strictly before origin and kickoff and respect expiry. Use fixed seeds when comparing simulations, judge models by log loss/Brier/calibration, and keep standalone performance separate from odds-blended runs. Never silently recalibrate or rewrite immutable archived odds or past published forecasts. Check provider identities, duplicates and freshness before diagnosing model bugs.
+- **Modeling & data:** Use only information available at forecast origin; keep event time, result availability and quote observation time distinct. Preserve `--as-of` and dated metadata. Match quotes strictly before origin and kickoff and respect expiry. Use fixed seeds when comparing simulations, judge models by log loss/Brier/calibration, and keep standalone performance separate from odds-blended runs. Forecasts load saved calibration settings read-only; replacing `calibrated_weights.json`, `goal_shape.json` or goal-market calibration artifacts requires an explicit calibration task with supporting evaluation. Never rewrite immutable archived odds or past published forecasts. Check provider identities, duplicates and freshness before diagnosing model bugs.
 - **Site & generated data:** Follow `DESIGN.md`. Coordinate JSON exporter and frontend changes. Keep experiment outputs in `out/`. Preserve failed-competition retention with original timestamps. Site-only tasks must not alter model defaults or probabilities.
 
 ## Setup and checks

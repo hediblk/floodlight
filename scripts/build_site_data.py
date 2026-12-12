@@ -1,5 +1,4 @@
 import argparse
-import csv
 from datetime import datetime, timedelta, timezone
 import hashlib
 import io
@@ -35,8 +34,6 @@ STAKE_METRICS = ("title", "ucl", "releg", "top8", "top24")
 FORECAST_FIELDS = ("p", "exp", "top", "call", "btts", "o25", "stakes", "elo")
 COUNTRIES = {code: area for area, code in AREA_LEAGUES.items()}
 COUNTRY_CODES = {code: short for short, code in COUNTRY_LEAGUES.items()}
-DAILY_DOMESTIC_ARGS = ("--n-sim", "10000", "--no-use-odds")
-DAILY_UCL_ARGS = ("--n-sim", "10000")
 LONDON = ZoneInfo("Europe/London")
 
 SHORT_NAMES = {
@@ -120,18 +117,6 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
-def _read_csv_rows(path):
-    with path.open(newline="", encoding="utf-8") as handle:
-        return list(csv.DictReader(handle))
-
-
-def _read_indexed_csv(path):
-    with path.open(newline="", encoding="utf-8") as handle:
-        reader = csv.reader(handle)
-        header = next(reader)
-        return {row[0]: dict(zip(header[1:], row[1:])) for row in reader if row}
-
-
 def _df_records(frame):
     return frame.to_dict("records")
 
@@ -141,35 +126,32 @@ def _df_index_dict(frame):
 
 
 def _source_bundle(src, prefix):
-    if isinstance(src, dict):
-        if prefix not in src:
-            raise FileNotFoundError(prefix)
-        obj = src[prefix]
-        if prefix == "cl":
-            return {
-                "meta": obj.metadata, "summary": _df_index_dict(obj.summary),
-                "probs": _df_index_dict(obj.probabilities), "bracket": obj.bracket,
-                "standings": {r["team"]: r for r in _df_records(obj.inputs.standings)},
-                "matches_rows": _df_records(obj.inputs.fixtures),
-                "match_forecasts": obj.match_forecasts, "stakes": obj.stakes,
-                "matchup_params": obj.matchup_params,
-                "club_ratings": {r["team"]: r for r in _df_records(obj.club_ratings)} if obj.club_ratings is not None else None,
-                "espn_xg": src.get("cl_espn_xg"),
-            }
+    if prefix not in src:
+        raise FileNotFoundError(prefix)
+    obj = src[prefix]
+    if prefix == "cl":
         return {
             "meta": obj.metadata, "summary": _df_index_dict(obj.summary),
-            "probs": _df_index_dict(obj.probabilities),
-            "standings": {r["team"]: r for r in _df_records(obj.standings)},
-            "matches_rows": _df_records(obj.matches) if obj.matches is not None else [],
+            "probs": _df_index_dict(obj.probabilities), "bracket": obj.bracket,
+            "standings": {r["team"]: r for r in _df_records(obj.inputs.standings)},
+            "matches_rows": _df_records(obj.inputs.fixtures),
             "match_forecasts": obj.match_forecasts, "stakes": obj.stakes,
-            "matchup_params": obj.matchup_params, "espn_xg": None,
+            "matchup_params": obj.matchup_params,
+            "club_ratings": {r["team"]: r for r in _df_records(obj.club_ratings)} if obj.club_ratings is not None else None,
+            "espn_xg": src.get("cl_espn_xg"),
         }
-    return None
+    return {
+        "meta": obj.metadata, "summary": _df_index_dict(obj.summary),
+        "probs": _df_index_dict(obj.probabilities),
+        "standings": {r["team"]: r for r in _df_records(obj.standings)},
+        "matches_rows": _df_records(obj.matches) if obj.matches is not None else [],
+        "match_forecasts": obj.match_forecasts, "stakes": obj.stakes,
+        "matchup_params": obj.matchup_params, "espn_xg": None,
+    }
 
 
 def _matches_rows(src, prefix):
-    bundle = _source_bundle(src, prefix)
-    return bundle["matches_rows"] if bundle is not None else _read_csv_rows(src / f"{prefix}_matches_snapshot.csv")
+    return _source_bundle(src, prefix)["matches_rows"]
 
 
 def team_ids(rows):
@@ -207,16 +189,8 @@ def _competition_envelope(slug, kind, code, name, country, meta, zones, played, 
 
 
 def export_league(src, slug, code, name, country, zones):
-    prefix = code.lower()
-    bundle = _source_bundle(src, prefix)
-    if bundle is not None:
-        summary, probs, standings, ids, meta = bundle["summary"], bundle["probs"], bundle["standings"], team_ids(bundle["matches_rows"]), bundle["meta"]
-    else:
-        summary = _read_indexed_csv(src / f"{prefix}_summary.csv")
-        probs = _read_indexed_csv(src / f"{prefix}_position_probs.csv")
-        standings = {r["team"]: r for r in _read_csv_rows(src / f"{prefix}_standings_snapshot.csv")}
-        ids = team_ids(_read_csv_rows(src / f"{prefix}_matches_snapshot.csv"))
-        meta = json.loads((src / f"{prefix}_metadata.json").read_text())
+    bundle = _source_bundle(src, code.lower())
+    summary, probs, standings, ids, meta = bundle["summary"], bundle["probs"], bundle["standings"], team_ids(bundle["matches_rows"]), bundle["meta"]
     order = sorted(summary, key=lambda t: (float(summary[t]["expected_position"]), -float(summary[t]["expected_points"])))
     n = len(order)
     teams = []
@@ -243,15 +217,8 @@ def export_league(src, slug, code, name, country, zones):
 
 def export_ucl(src):
     bundle = _source_bundle(src, "cl")
-    if bundle is not None:
-        summary, probs_map, bracket, meta = bundle["summary"], bundle["probs"], bundle["bracket"], bundle["meta"]
-        standings, ids = bundle["standings"], team_ids(bundle["matches_rows"])
-    else:
-        forecast = json.loads((src / "cl_forecast.json").read_text())
-        summary, probs_map, bracket = forecast["summary"], forecast["position_probabilities_pct"], forecast["bracket"]
-        meta = json.loads((src / "cl_metadata.json").read_text())
-        standings = {r["team"]: r for r in _read_csv_rows(src / "cl_standings_snapshot.csv")}
-        ids = team_ids(_read_csv_rows(src / "cl_matches_snapshot.csv"))
+    summary, probs_map, bracket, meta = bundle["summary"], bundle["probs"], bundle["bracket"], bundle["meta"]
+    standings, ids = bundle["standings"], team_ids(bundle["matches_rows"])
     names = meta["data"]["display_names"]
     label = lambda key: short_name(names.get(key, key.title()))
     order = sorted(summary, key=lambda k: (float(summary[k]["expected_position"]), -float(summary[k]["expected_points"])))
@@ -284,17 +251,10 @@ def export_ucl(src):
 
 def match_stakes(src, prefix, name=short_name):
     bundle = _source_bundle(src, prefix)
-    if bundle is not None:
-        raw = bundle["stakes"]
-        if not raw:
-            return {}
-        ids = team_ids(bundle["matches_rows"])
-    else:
-        path = src / f"{prefix}_stakes.json"
-        if not path.exists():
-            return {}
-        raw = json.loads(path.read_text())
-        ids = team_ids(_read_csv_rows(src / f"{prefix}_matches_snapshot.csv"))
+    raw = bundle["stakes"]
+    if not raw:
+        return {}
+    ids = team_ids(bundle["matches_rows"])
     swing = lambda e: max(max(v for v in vals if v is not None) - min(v for v in vals if v is not None)
                           for k, vals in e.items() if k in STAKE_METRICS)
     return {f["id"]: {"n": f["n"], "teams": sorted(
@@ -304,11 +264,9 @@ def match_stakes(src, prefix, name=short_name):
 
 def _match_forecasts_payload(src, prefix):
     bundle = _source_bundle(src, prefix)
-    if bundle is not None:
-        if bundle["match_forecasts"] is None:
-            raise FileNotFoundError(f"{prefix}_match_forecasts")
-        return bundle["match_forecasts"], bundle["espn_xg"] or {"matches": {}}
-    return json.loads((src / f"{prefix}_match_forecasts.json").read_text()), read_json(src / f"{prefix}_espn_xg.json") or {"matches": {}}
+    if bundle["match_forecasts"] is None:
+        raise FileNotFoundError(f"{prefix}_match_forecasts")
+    return bundle["match_forecasts"], bundle["espn_xg"] or {"matches": {}}
 
 
 def export_matches(src, slug, prefix, receipts=None, previous=None):
@@ -639,14 +597,9 @@ def export_match_notes(src, competition, match_file):
 
 
 def _ratings_table(src):
-    if isinstance(src, dict):
-        if "cl" not in src or src["cl"].club_ratings is None:
-            return None, {}
-        return {r["team"]: r for r in _df_records(src["cl"].club_ratings)}, src["cl"].metadata
-    path = src / "cl_club_ratings.csv"
-    if not path.exists():
+    if "cl" not in src or src["cl"].club_ratings is None:
         return None, {}
-    return {r["team"]: r for r in _read_csv_rows(path)}, read_json(src / "cl_metadata.json") or {}
+    return {r["team"]: r for r in _df_records(src["cl"].club_ratings)}, src["cl"].metadata
 
 
 def club_entry(team, row, league, ucl):
@@ -722,10 +675,7 @@ def export_matchups(src, leagues, ucl, previous=None):
     sources = [("europe", "cl", europe)] + [(lg["slug"], lg["code"].lower(), {t["full"]: t["slug"] for t in lg["teams"]}) for lg in leagues]
     kept, engines = (previous or {}).get("engines", {}), {}
     for name, prefix, slugs in sources:
-        if isinstance(src, dict):
-            raw = src[prefix].matchup_params if prefix in src else None
-        else:
-            raw = read_json(src / f"{prefix}_matchup_params.json")
+        raw = src[prefix].matchup_params if prefix in src else None
         if raw is None:
             if name in kept:
                 legacy = {"goal_calibration": previous["goal_calibration"]} if "goal_calibration" in previous else {}
@@ -842,7 +792,9 @@ def run_refresh_forecasts(n_sim, pause=True):
     if failed:
         _warn(f"Forecast failed for {' '.join(failed)}; the site keeps their previous data.")
     for pfx, res in sorted(bundle.items()):
-        cov = (res.metadata.get("xg_coverage") or {}).get(str(res.metadata.get("season"))) or {}
+        season = res.metadata.get("season")
+        xg_cov = res.metadata.get("xg_coverage") or {}
+        cov = xg_cov.get(season) or xg_cov.get(str(season)) or {}
         if cov.get("stale"):
             _warn(f"{pfx.upper()}: {cov['stale']} finished matches have no xG from Understat or ESPN.")
     if len(failed) == 6:
@@ -925,16 +877,14 @@ def build_site(src, dest, *, history=True):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Export forecasts into the static site JSON (from disk or in-process --refresh).")
-    parser.add_argument("--src", type=Path, default=Path("out/site"))
+    parser = argparse.ArgumentParser(description="Run forecasts in-process and export static site JSON.")
     parser.add_argument("--dest", type=Path, default=Path("site/data"))
-    parser.add_argument("--refresh", action="store_true", help="Run all forecasts in-process without writing intermediate files")
+    parser.add_argument("--refresh", action="store_true", help="Accepted for compatibility; forecasts always run in-process")
     parser.add_argument("--n-sim", type=int, default=10000)
     parser.add_argument("--fresh-out", type=Path, help="Optional file to write space-separated refreshed competition slugs")
     parser.add_argument("--history", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args(argv)
-    src = run_refresh_forecasts(args.n_sim) if args.refresh else args.src
-    fresh = build_site(src, args.dest, history=args.history)
+    fresh = build_site(run_refresh_forecasts(args.n_sim), args.dest, history=args.history)
     if args.fresh_out:
         args.fresh_out.write_text(" ".join(fresh) + "\n")
 

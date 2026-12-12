@@ -410,7 +410,7 @@ def load_inputs(*, season=2026, as_of=None, prior_seasons=2, cache=True, client=
             if year == season:
                 raise
             errors.append({"source": "football-data.org", "season": year, "error": str(exc)})
-    baseline_frames = {yr: fr for fr in api_frames for yr in fr["season"].unique() if yr < season}
+    baseline_frames = {int(yr): fr for fr in api_frames for yr in fr["season"].unique() if int(yr) < season}
     for year in range(season - 5, season):
         if year in baseline_frames:
             continue

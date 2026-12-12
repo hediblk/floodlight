@@ -11,7 +11,7 @@ warn() {
 }
 
 candidate=$(mktemp -d) || exit 1
-trap 'rm -rf "$candidate"' EXIT
+trap 'rm -rf "$candidate" site/data.next' EXIT
 cp -R site/data "$candidate/data" || exit 1
 
 python scripts/build_site_data.py --refresh --n-sim "$N_SIM" --dest "$candidate/data" --fresh-out "$candidate/fresh.txt" || exit 1
@@ -40,4 +40,4 @@ fi
 rm -rf "$squad_candidate"
 
 python scripts/validate_site_data.py --data "$candidate/data" --site site || exit 1
-cp -R "$candidate/data/." site/data || exit 1
+rm -rf site/data.next && cp -R "$candidate/data" site/data.next && rm -rf site/data && mv site/data.next site/data || exit 1

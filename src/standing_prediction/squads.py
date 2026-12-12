@@ -127,8 +127,11 @@ def select_xi(players, formation="4-3-3", *, minutes=None):
             if WIDE_POSITIONS.get(role, {role}) & set(ea["positions"]):
                 scores[i, j] = filled + values[player["id"]] + 0.001 * (ea["positions"][0] == role) + (len(eligible) - j) * 1e-9
     rows, cols = linear_sum_assignment(scores, maximize=True)
-    slots = [{"role": roles[i], "player_id": (p := eligible[j] if j < len(eligible) and scores[i, j] > 0 else None)["id"] if p else None,
-              "rating": p["ea"]["rating"] if p else None} for i, j in zip(rows, cols)]
+    slots = []
+    for i, j in zip(rows, cols):
+        player = eligible[j] if j < len(eligible) and scores[i, j] > 0 else None
+        slots.append({"role": roles[i], "player_id": player["id"] if player else None,
+                      "rating": player["ea"]["rating"] if player else None})
     missing = Counter(s["role"] for s in slots if s["player_id"] is None)
     return {"formation": formation, "status": "insufficient_coverage" if missing else "provisional" if len(eligible) < len(players) else "complete",
             "slots": slots, "players": [s["player_id"] for s in slots if s["player_id"] is not None],

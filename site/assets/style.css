@@ -68,6 +68,7 @@ button { font: inherit; color: inherit; }
 
 .page { max-width: 1320px; margin: 0 auto; padding: 0 16px 24px; }
 .frame { border: 1px solid var(--rule); margin: 24px 0 0; padding: 16px 16px 18px; min-width: 0; position: relative; }
+@media (min-width: 1000px) { .frame { padding: 18px 24px 22px; } }
 .frame legend, .ask-frame > legend { font: 800 13px/1 var(--sign); letter-spacing: .2em; text-transform: uppercase; color: var(--ink-2); padding: 0 10px; margin-left: -4px; }
 .note { margin: 14px 0 0; color: var(--dim); font-size: 11.5px; }
 .top-note { margin: 0 0 14px; }
@@ -113,6 +114,7 @@ button { font: inherit; color: inherit; }
 .pm-chart .key, .sc-frame .key { margin: 0 0 6px; letter-spacing: 0; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+@media (max-width: 699px) { .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; padding-right: 16px; } }
 .chip, .more-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; cursor: pointer; background: none; border: 1px solid var(--rule); color: var(--ink-2); font: 700 13px/1 var(--sign); letter-spacing: .12em; text-transform: uppercase; }
 .chip span { font: 500 11px/1 var(--mono); letter-spacing: 0; color: var(--dim); }
 .chip:hover, .more-btn:hover { border-color: var(--ink-2); }
@@ -342,6 +344,8 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 .matter .m-swing { contain: inline-size; grid-column: 2 / -1; margin-top: 6px; font: 500 12px/1.4 var(--mono); color: var(--dim); }
 
 .panel { display: grid; gap: 18px 36px; padding: 14px 8px 18px 60px; margin: 0 -8px; background: var(--panel); }
+@media (min-width: 900px) { .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); } }
+@media (max-width: 759px) { .panel { padding-left: 52px; } }
 .panel h4 { margin: 0 0 9px; font: 800 12px/1 var(--sign); letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 280px; }
 .scores li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font: 500 12px/1 var(--mono); color: var(--ink-2); }
@@ -502,6 +506,7 @@ a.cs { color: inherit; text-decoration: none; }
 .rank td.ad i { display: block; height: 3px; margin: 5px 0 0 auto; width: 64px; background: linear-gradient(to right, var(--ink-2) var(--w), var(--bulb-off) var(--w)); }
 .rank .sec { color: var(--dim); }
 .moves { display: grid; grid-template-columns: 1fr; gap: 18px 28px; margin-top: 4px; }
+@media (min-width: 720px) { .moves { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .moves h3 { margin: 0 0 8px; font: 800 13px/1 var(--sign); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-2); }
 .moves h4 { margin: 10px 0 6px; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
 .moves ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -890,6 +895,7 @@ table.mp-stand { min-width: 460px; }
 #bt-editor > summary { font: 700 18px/1.4 var(--sign); letter-spacing: .035em; }
 :is(.bt-strategy, .bt-season-chart, #bt-chart-table) h2 { font: 800 19px/1.3 var(--sign); text-transform: uppercase; letter-spacing: .05em; margin: 20px 0 10px; }
 .bt-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 12px 0; }
+@media (max-width: 699px) { .bt-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 #view-backtest label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--ink-2); font-size: 12px; }
 #view-backtest :is(select, input, textarea) { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--rule); border-radius: 0; background: var(--bg); color: var(--ink); font: 400 12px/1.5 var(--mono); padding: 8px; }
 #view-backtest select[multiple] { min-height: 90px; }
@@ -1308,12 +1314,8 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .foot-in { grid-template-columns: 1.4fr 1fr 1.4fr; }
   .h-grid > :is(.h-s3, .h-s4) { grid-column: span 6; }
 }
-@media (min-width: 720px) { .moves { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 760px) { .sq-xi-in { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 28px; align-items: start; } }
-@media (min-width: 900px) {
-  .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); }
-  .gauges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+@media (min-width: 900px) { .gauges { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1000px) {
   .top-in { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "brand tabs utility"; padding: 0 32px; gap: 0 40px; }
   .logo { padding: 18px 0; }
@@ -1321,7 +1323,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .status { padding-top: 0; }
   .nav { padding: 0 32px; }
   .page { padding: 0 32px 32px; }
-  .frame { padding: 18px 24px 22px; }
   .race { grid-template-columns: 190px 1fr; align-items: center; padding: 12px 24px; }
   .scroll { margin: 0; padding: 0; }
   .det { grid-template-columns: 300px 1fr; align-items: end; }
@@ -1383,7 +1384,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .m-foot .m-exp { display: none; }
   .m-foot .m-verdict { order: 2; min-width: 0; }
   .m-foot .m-stake { order: 3; margin-left: auto; }
-  .panel { padding-left: 52px; }
   .crow { grid-template-columns: auto auto minmax(0, 1fr) 28px; grid-template-areas: "when comp verdict go" "opp opp score go" "probs probs probs go"; row-gap: 6px; padding: 10px 8px; }
   .c-when { grid-area: when; }
   .c-comp { grid-area: comp; justify-self: start; }
@@ -1404,7 +1404,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .hero-in { grid-template-columns: 1fr; min-height: 0; }
   .numeral { order: -1; justify-self: end; font-size: 200px; margin: -6px -0.2em -10px 0; }
   .who { padding-bottom: 18px; }
-  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; padding-right: 16px; }
   .chip, .m-lens-label { flex: none; }
   .mp-board { align-items: flex-start; order: 0; }
   .mp-board .numeral { order: 0; justify-self: start; margin: 0 0 12px; font-size: 150px; }
@@ -1439,8 +1438,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .sq-table col, .sq-table .sq-c-u { width: 40px; }
   .sq-table :is(.sq-c-age, .sq-c-ovr) { width: 42px; }
   .sq-table .sq-c-u.w { width: 48px; }
-  .bt-controls, .bt-metrics, .bt-saved-controls, .bt-compare-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bt-controls { gap: 12px; }
+  .bt-metrics, .bt-saved-controls, .bt-compare-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bt-strategy > .note { font-size: 11px; }
   .bt-condition { grid-template-columns: 1fr 1fr; padding-bottom: 12px; border-bottom: 1px solid var(--rule-2); }
   .bt-condition label:first-child { grid-column: 1 / -1; }

@@ -146,7 +146,7 @@ def frequency_baseline(frames, season):
             counts[0 if hg > ag else 1 if hg == ag else 2] += 1
             added += 1
         if added:
-            used.append(year)
+            used.append(int(year))
     n = sum(counts)
     return {"seasons": used, "requested_seasons": list(range(season - 5, season)), "n": n,
             "p": [c / n for c in counts] if len(used) == 5 and n else None}

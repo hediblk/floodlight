@@ -248,15 +248,6 @@ def calibrate(frame, metadata, *, robustness=None, robustness_metadata=None, hol
     return report
 
 
-def _slim_weights_artifact(report):
-    return {
-        "schema_version": report["schema_version"], "version": report["version"], "created_at": report["created_at"],
-        "weights": report["weights"], "no_odds_weights": report["no_odds_weights"],
-        "xg_weight": report["xg_weight"], "xg_scale": report["xg_scale"], "fit_settings": report["fit_settings"],
-        "dataset": {k: report["dataset"][k] for k in ("leagues", "seasons", "sha256")},
-    }
-
-
 def _read_dataset(path):
     metadata = json.loads(path.with_suffix(".json").read_text())
     if digest(path) != metadata["sha256"]:
@@ -296,7 +287,7 @@ def main(argv=None):
     (args.out_dir / "calibrated_weights.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     if args.weights_out:
         args.weights_out.parent.mkdir(parents=True, exist_ok=True)
-        args.weights_out.write_text(json.dumps(_slim_weights_artifact(report), indent=2, allow_nan=False) + "\n")
+        args.weights_out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(json.dumps({k: report[k] for k in ("version", "weights", "no_odds_weights", "xg_weight", "xg_scale", "metrics")}, indent=2))
     return 0
 

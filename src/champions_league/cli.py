@@ -29,7 +29,7 @@ def fixture_forecasts(model, fixtures, forecast_at, max_goals=10):
                           score_fn=_score, neutral_fn=_neutral)
 
 
-def match_forecasts(inputs, model, *, origin, offset_ridge=DEFAULT_OFFSET_RIDGE, market=None):
+def fixture_records(inputs, model, *, origin, offset_ridge=DEFAULT_OFFSET_RIDGE, market=None):
     fixtures, teams = inputs.fixtures, inputs.standings["team"].tolist()
     played = fixtures[[_score(row) is not None for row in fixtures.to_dict("records")]]
     upcoming = fixtures.drop(index=played.index)
@@ -85,11 +85,8 @@ def next_round(fixtures, origin):
 
 def run_forecast(*, season=None, as_of=None, n_sim=10000, seed=7, out_dir="out", cache=True,
                  odds_snapshot=None, inputs=None, offset_ridge=DEFAULT_OFFSET_RIDGE, sensitivity=True,
-                 odds_archive=Path("data/odds"), match_forecasts_flag=True, client=None,
-                 european_history=DEFAULT_EUROPEAN_HISTORY, coefficients=None, write_files=True,
-                 match_forecasts=None):
-    if match_forecasts is not None:
-        match_forecasts_flag = match_forecasts
+                 odds_archive=Path("data/odds"), match_forecasts=True, client=None,
+                 european_history=DEFAULT_EUROPEAN_HISTORY, coefficients=None, write_files=True):
     if n_sim < 1:
         raise ValueError("n_sim must be positive.")
     origin = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
@@ -136,8 +133,8 @@ def run_forecast(*, season=None, as_of=None, n_sim=10000, seed=7, out_dir="out",
         result.summary["prior_title_min_pct"], result.summary["prior_title_max_pct"] = alt_df.min(axis=1), alt_df.max(axis=1)
 
     mf_payload = None
-    if match_forecasts_flag:
-        records = globals()["match_forecasts"](inputs, model, origin=origin, offset_ridge=offset_ridge, market=market)
+    if match_forecasts:
+        records = fixture_records(inputs, model, origin=origin, offset_ridge=offset_ridge, market=market)
         mf_payload = {
             "competition": "CL", "season": season, "generated_at": origin.isoformat(), "weights": DEFAULT_WEIGHTS,
             "frequency_baseline": inputs.metadata.get("frequency_baseline"), "xg_weight": DEFAULT_XG_WEIGHT,

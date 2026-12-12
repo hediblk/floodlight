@@ -250,9 +250,11 @@ async def get_match_detail(ctx: RunContextWrapper[Registry], competition: str, f
         out.fact(f"event:{i}", f"{side} · {e['type'].replace('_', ' ')} · {', '.join(e['players'])}", e["minute"], "events", display=e["clock"])
         events.append({"team": side, **e})
     for i, s in enumerate(detail.get("shots", [])):
-        minute, side, _x, _y, xg, result, sit, body, player, *_ = s
+        minute, side, x, y, xg, result, sit, body, player, *_ = s
         out.fact(f"shot:{i}:minute", f"{player} · shot minute", minute, "shots")
         out.fact(f"shot:{i}:xg", f"{player} · shot xG", xg, "shots", display=f"{xg:.2f}")
+        for axis, loc in (("x", x), ("y", y)):
+            out.fact(f"shot:{i}:{axis}", f"{player} · shot location ({axis})", loc, "shots", display=f"{loc:.2f}")
         shots.append({"team": row["home" if side == "h" else "away"], "player": player, "minute": minute,
                       "xg": xg, "result": result, "situation": sit, "body": body})
     for i, (lbl, val) in enumerate(zip(outcome_labels(row), detail.get("retro", []))):

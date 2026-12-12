@@ -99,9 +99,10 @@ def text(pat=None, min_len=1):
 
 def enum(*vals):
     allowed = set(vals)
+    allow_bool = any(isinstance(x, bool) for x in allowed)
     def check(v, c):
-        require(not isinstance(v, bool) and v in allowed if not any(isinstance(x, bool) for x in allowed) else v in allowed,
-                f"{c}: unexpected value {v!r}")
+        ok = not isinstance(v, (dict, list)) and (v in allowed) and (allow_bool or not isinstance(v, bool))
+        require(ok, f"{c}: unexpected value {v!r}")
     return check
 
 

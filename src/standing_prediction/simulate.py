@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -201,7 +199,3 @@ def stakes_payload(fixtures, stakes, metadata):
     rows = [{"id": int(r.id), "home": r.homeTeam, "away": r.awayTeam, "utcDate": pd.Timestamp(r.utcDate).isoformat(), **stake}
             for r, stake in zip(fixtures.itertuples(), stakes) if stake["teams"]]
     return {**metadata, "fixtures": rows}
-
-
-def write_stakes(path, fixtures, stakes, metadata):
-    Path(path).write_text(json.dumps(stakes_payload(fixtures, stakes, metadata), ensure_ascii=False, allow_nan=False) + "\n")

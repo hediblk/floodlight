@@ -164,8 +164,7 @@ def _uk_dates(df):
     return dates.dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT").dt.tz_convert("UTC")
 
 
-def fetch_football_data_uk_matches(*, league_code, season_start_year, timeout=30, cache_dir=".cache/football-data-uk", use_cache=True):
-    df = _football_data_csv(league_code, season_start_year, timeout, cache_dir, use_cache)
+def _football_data_matches(df):
     required = {"Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"}
     if missing := required - set(df.columns):
         raise ValueError(f"football-data.co.uk CSV missing columns: {sorted(missing)}")
@@ -179,6 +178,10 @@ def fetch_football_data_uk_matches(*, league_code, season_start_year, timeout=30
     teams = pd.unique(out[["homeTeam", "awayTeam"]].to_numpy().ravel())
     out["matchday"] = np.arange(len(out)) // max(1, len(teams) // 2) + 1
     return out[["utcDate", "matchday", "status", "homeTeam", "awayTeam", "homeGoals", "awayGoals"]]
+
+
+def fetch_football_data_uk_matches(*, league_code, season_start_year, timeout=30, cache_dir=".cache/football-data-uk", use_cache=True):
+    return _football_data_matches(_football_data_csv(league_code, season_start_year, timeout, cache_dir, use_cache))
 
 
 def match_odds(fixtures, odds, as_of):
