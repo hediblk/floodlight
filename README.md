@@ -3,7 +3,7 @@
 **[floodlightstats.com](https://floodlightstats.com/)** — daily football forecasts for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1 and the Champions League, refreshed at 01:00 UTC.
 
 - **Home:** weekly recap, biggest upset, race leaders, games that matter, power ranking, strength map, Champions League run-in and track record.
-- **Tables:** projected standings, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket.
+- **Tables:** projected standings, points vs average opponent strength, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket.
 - **Matches:** daily fixtures, 1X2 probabilities, likeliest scores, stakes and match pages with shots, stats, timelines and UEFA activity maps.
 - **Clubs:** European strength ranking with weekly movement, club profiles, playing styles and EA-rated Squad views.
 - **What if:** in-browser matchup simulator for single games, neutral venues, two-leg ties and finals with strength sliders.
