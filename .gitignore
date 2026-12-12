@@ -12,6 +12,8 @@ build/
 dist/
 /out/
 /mocks/
+/.agents/skills/
+/socials/
 .wrangler/
 # Kept in R2, not git (ADR 0007); fetch with scripts/state.sh pull
 /site/data/

@@ -202,7 +202,7 @@ DESIGN.md's scoreboard rules apply unchanged: amber as the single lit accent, re
 - **No flags.** Country flags would add hues. Use three-letter country codes as text, the way Champions League clubs from outside the five leagues already show theirs.
 - **Phones.** The bracket scrolls inside its frame at 375 px, and the board collapses its meters to the title column.
 
-**Later, not tasks here.** Ask reads the same tennis files once tennis tools are added. Social cards can reuse the download-card frames for "Title odds" and "Day's calls".
+**Later, not tasks here.** Ask reads the same tennis files once tennis tools are added. Tennis can reuse the site's downloadable cards for "Title odds" and "Day's calls".
 
 ## Rules for every task
 
