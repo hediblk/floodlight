@@ -1,54 +1,43 @@
 # Floodlight Ask
 
-A FastAPI service that answers questions about Floodlight's published forecasts. It streams tool status lines and sends one answer with evidence and working. See the [API contract](../../docs/ask-panel-plan-2026-12-02.md#api-contract), [ADR 0005](../../docs/adr/0005-ask-service.md), [ADR 0008](../../docs/adr/0008-clerk-sign-in.md) for sign-in and [ADR 0009](../../docs/adr/0009-ask-chats-in-d1.md) for chat storage.
+Invite-only FastAPI service (`packages/ask/`) and browser panel (`site/assets/ask.js`) answering questions about Floodlight's published JSON with grounded evidence boards and optional charts. See [ADR 0005](../../docs/adr/0005-ask-service.md), [ADR 0008](../../docs/adr/0008-clerk-sign-in.md), [ADR 0009](../../docs/adr/0009-ask-chats-in-d1.md) and [ADR 0010](../../docs/adr/0010-consolidated-architecture.md).
+
+## Architecture
+
+- **Backend (`packages/ask/src/floodlight_ask/`):** `app.py` (`GET /health`, `POST /ask` SSE with 15 s keep-alives, `GET /conversations/{id}`), `auth.py` (Clerk JWKS RS256 verification or local `ASK_DEV_TOKEN`), `store.py` (Cloudflare D1 HTTP batch client + local SQLite fallback via `D1Store.local()`), `data.py` (shared `httpx.AsyncClient` reader with 5-minute TTL cache and `index.json`+`clubs.json` revision tracking), `tools.py` (read-only `@function_tool`s, inlined method `CORPUS`, Dixon–Coles/blend arithmetic, chart/fact registry), `agent.py` (OpenAI Agents SDK `Draft` output validated against the turn registry; follow-up filter), `tracing.py` (optional PostHog LLM analytics). Zero dependency on root `standing_prediction` (keeps Render's 512 MB free instance light; reads `src/standing_prediction/calibrated_weights.json` directly).
+- **D1 storage (`src/floodlight_ask/d1-schema.sql`):** Two tables in the shared `floodlight` D1 database alongside `migrations/0001_football.sql`:
+  - `ask_conversations (id, user_id, created_at, revision, items, registry)` — holds conversation metadata plus the agent's serialized session items and fact/chart registry.
+  - `ask_turns (conversation_id, n, question, subject, answer, revision, created_at)` — atomic batch save enforces the per-UTC-day limit and `(conversation_id, n)` uniqueness.
+  - Existing deployments migrate from the three-table schema in two stages: run [`migrations/0002_ask_merge_sessions.sql`](../../migrations/0002_ask_merge_sessions.sql) once before deploying Ask on Render (additive columns + backfill; rollback stays safe until stage 2), deploy and verify Render, wait ~2 minutes and take a D1 Time Travel bookmark, then run [`migrations/0003_ask_drop_legacy_sessions.sql`](../../migrations/0003_ask_drop_legacy_sessions.sql) (guarded resync + drop).
+- **Browser UI (`site/assets/ask.js` + `charts.js`):** Lazy-loaded only when signed in, `?ask=1`, or `#ask-launch` is clicked. Public Render endpoint and Clerk publishable keys live at the top of `ask.js`. Docked 420 px panel (≥1200 px), overlay (768–1199 px), full-screen dialog (<768 px). Entry points: header `Sign in`/`Ask`, frame `Ask` tags, `⌖ Point` mode (reads `data-ask` JSON attributes), and match-row links. Renders `{{numbers}}` in amber, `charts.js` line/bar charts, ruled evidence rows, provenance tag (`exact`, `method`, `evidence`), follow-ups, and 5 question-budget bulbs.
 
 ## Run locally
 
-From `packages/ask`, with Python 3.12:
-
-```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
+```bash
+cd packages/ask
+python3.12 -m venv .venv && source .venv/bin/activate
 PYTHONDONTWRITEBYTECODE=1 pip install -e .
-export ASK_DATA_URL=../../site/data
+export ASK_DATA_URL=../../site/data OPENAI_API_KEY=... ASK_DEV_TOKEN=...
 PYTHONDONTWRITEBYTECODE=1 uvicorn floodlight_ask.app:app --host localhost --port 8787
 ```
 
-Set `OPENAI_API_KEY` and a random `ASK_DEV_TOKEN` in the environment before starting. Use an environment or secret manager that keeps values out of shell history. Serve the site on `http://localhost:8000` or `http://localhost:8765` and open `?ask=1`, then enter the development token. Without the three D1 variables below, chats live in memory and reset on restart.
-
-To test real sign-in locally, also set `CLERK_ISSUER=https://fast-gannet-2856.clerk.accounts.dev` (Clerk's development instance) and open `?ask=1&askClerk=1`. Sign in with an account added to that instance.
-
-The token and store tests run from `packages/ask` with `pip install -e . pytest` and `python -m pytest -q tests`.
+Serve `site/` on `http://localhost:8000`, open `/?ask=1`, and enter `ASK_DEV_TOKEN`. Without D1 env vars, chats run on an in-memory SQLite store. To test real Clerk sign-in locally, set `CLERK_ISSUER=https://fast-gannet-2856.clerk.accounts.dev` and open `/?ask=1&askClerk=1`. Run tests with `pip install pytest && PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests`.
 
 ## Environment
 
-| Variable | Use |
+| Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | Key of the separate Floodlight OpenAI project |
-| `ASK_MODEL` | Overrides the default OpenAI Responses model, `gpt-6-luna`. |
-| `CLERK_ISSUER` | Clerk Frontend API URL, the token issuer: `https://clerk.floodlightstats.com` hosted. Its public signing keys verify tokens, so no Clerk secret key is needed. |
-| `CLOUDFLARE_ACCOUNT_ID`, `ASK_D1_DATABASE_ID` | The Cloudflare account and the shared D1 database `floodlight` that hold the chats |
-| `ASK_D1_TOKEN` | Cloudflare API token "Floodlight Ask D1", limited to D1 edit on that account |
-| `ASK_DATA_URL` | Published HTTPS JSON root or a local data path. Local default is the checkout's `site/data`. |
-| `ASK_ALLOWED_ORIGINS` | Comma-separated browser origins, for CORS and for the token's `azp` claim. Defaults to `https://floodlightstats.com`, plus `http://localhost:8000` and `http://localhost:8765` in development. |
-| `ASK_DEV_TOKEN` | Local bearer token for the fixed development user. Render startup rejects this variable when it has a value. |
-| `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Defaults of 5 per conversation and 40 per account in a UTC day. |
-| `POSTHOG_API_KEY` | Optional PostHog project API key (`phc_…`). When set, each answered or failed turn is sent to PostHog LLM analytics. Unset, tracing stays off. |
-| `POSTHOG_HOST` | PostHog ingestion host. Defaults to `https://us.i.posthog.com`; use `https://eu.i.posthog.com` for an EU project. |
-| `POSTHOG_PRIVACY_MODE` | Set to `1` to send timings, tokens and costs without questions, tool output or answers. |
+| `OPENAI_API_KEY`, `ASK_MODEL` | OpenAI key (separate project with spend limit); default model `gpt-6-luna`. |
+| `CLERK_ISSUER` | Clerk Frontend API URL (`https://clerk.floodlightstats.com` hosted); JWKS verifies RS256 tokens. |
+| `CLOUDFLARE_ACCOUNT_ID`, `ASK_D1_DATABASE_ID`, `ASK_D1_TOKEN` | Shared Cloudflare D1 `floodlight` database and D1-Edit-only API token. |
+| `ASK_DATA_URL` | Published data root (`https://floodlightstats.com/data` hosted; local default `../../site/data`). |
+| `ASK_ALLOWED_ORIGINS` | Comma-separated CORS + `azp` origins (defaults to `https://floodlightstats.com` + localhost dev ports). |
+| `ASK_DEV_TOKEN` | Local dev bearer token; rejected at startup when `RENDER` is set. |
+| `ASK_CHAT_LIMIT`, `ASK_DAY_LIMIT` | Defaults: `5` per conversation, `40` per account per UTC day. |
+| `POSTHOG_API_KEY`, `POSTHOG_HOST`, `POSTHOG_PRIVACY_MODE` | Optional PostHog LLM tracing (`pip install '.[tracing]'`; replaces OpenAI SDK export). Traces include questions and answers unless `POSTHOG_PRIVACY_MODE=1`. |
 
-## Trace answers with PostHog
+## Hosted setup (Render + Clerk + D1)
 
-Install the tracing extra with `pip install -e '.[tracing]'` locally, or use `pip install '.[tracing]'` as Render's build command. Set `POSTHOG_API_KEY` from the PostHog project settings, then ask a question and open **LLM analytics** in PostHog. Each turn becomes one trace named after its subject ("Ask · Barcelona v Celta Vigo"), or its question when nothing is attached. The trace's input is the question and attachment, and its output is the answer, evidence and follow-ups, or the error. Model calls appear as chat messages (system prompt, question, tool calls and JSON tool results) with tokens, cost and latency. Encrypted reasoning and the SDK's turn and task wrappers are left out. Traces are grouped into sessions by conversation and attributed to the Clerk user ID. `tracing.py` holds this formatting. Tracing replaces the Agents SDK's own OpenAI trace export, so nothing goes to OpenAI's trace dashboard.
-
-Unless privacy mode is on, traces include users' questions and answers. PostHog's free tier covers 100,000 LLM events a month, and one turn sends about eight. Set a PostHog billing limit to keep it free.
-
-## Hosted setup
-
-1. In Clerk, the application "Floodlight" allows email verification codes only and is invite-only. Add accounts under **Users → All users → Create user** in the production instance, and in the development instance for local testing. Clerk's DNS records for `floodlightstats.com` are in Cloudflare, set to DNS only. See [ADR 0008](../../docs/adr/0008-clerk-sign-in.md).
-2. Create the chat tables once with `npx wrangler d1 execute floodlight --remote --file packages/ask/sql/d1-schema.sql` from the repository root. In the Cloudflare dashboard, under **Manage account → Account API tokens**, create a token with only the **D1 Edit** permission on this account for `ASK_D1_TOKEN`.
-3. Create the dedicated OpenAI project. Set a $10 monthly project spend limit with hard enforcement enabled, and turn prepaid auto-recharge off if using prepaid billing. OpenAI's tracked spending can overshoot during its enforcement delay. [OpenAI spend settings](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
-4. Create a free native Python Render Web Service. Set the root directory to `packages/ask`, `PYTHON_VERSION` to `3.12.13`, build command to `pip install .`, start command to `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT` and health-check path to `/health`. If enabling autodeploy, include `src/standing_prediction/calibrated_weights.json` in Render's build filters or redeploy manually when it changes. The native runtime can read the calibration artifact from the checkout. [Render monorepo settings](https://render.com/docs/monorepo-support)
-5. Set the server variables in Render as above. Use `ASK_DATA_URL=https://floodlightstats.com/data` and `ASK_ALLOWED_ORIGINS=https://floodlightstats.com`. Set `CLERK_ISSUER=https://clerk.floodlightstats.com`, and the three D1 variables. The service refuses to start on Render without them. `site/assets/ask-config.js` holds the Render URL and Clerk's publishable keys.
-
-Keep the D1 token, OpenAI key and PostHog key in Render's environment.
+1. **Clerk:** Invite-only email-code app "Floodlight" (`floodlightstats.com` DNS-only records in Cloudflare); add invited users under **Users → Create user**.
+2. **D1:** Create a Cloudflare Account API token limited to **D1 Edit** for `ASK_D1_TOKEN`. Initialize a fresh DB with `npx wrangler d1 execute floodlight --remote --file packages/ask/src/floodlight_ask/d1-schema.sql` (for existing DBs, run `migrations/0002_ask_merge_sessions.sql` once before Render deploy, then take a Time Travel bookmark and run `migrations/0003_ask_drop_legacy_sessions.sql` ~2 minutes after Render is live and verified). Note: D1 has no per-table permissions; before opening `floodlight` D1 to public or LLM-driven SQL queries, move Ask chats to a separate D1 database or enforce a strict read-only `football_` allowlist.
+3. **OpenAI & Render:** Use a dedicated OpenAI project with a $10 monthly hard spend limit and auto-recharge off. Create a free Python 3.12.13 Render Web Service with root `packages/ask`, build `pip install '.[tracing]'` (or `pip install .`), start `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT`, health check `/health`, and the production env vars above. Include `src/standing_prediction/calibrated_weights.json` in build filters if using autodeploy.

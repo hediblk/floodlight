@@ -1,10 +1,7 @@
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
-import pandas as pd
-from scipy.stats import poisson
-
 
 MISS_KINDS = ("draw", "upset", "called", "missed_draw_call")
 XG_VERDICTS = ("won", "level", "lost", "unknown")
@@ -12,240 +9,241 @@ GOAL_METRICS = ("predicted", "goals", "xg", "mae_goals", "mae_xg")
 
 
 def valid_pair(pair):
-    return pair is not None and len(pair) == 2 and all(
-        value is not None and math.isfinite(value) and value >= 0 for value in pair)
+    return pair is not None and len(pair) == 2 and all(v is not None and math.isfinite(v) and v >= 0 for v in pair)
+
+
+def _poisson_pmf(k, log_fact, mean):
+    if mean <= 0:
+        out = np.zeros(len(k))
+        out[0] = 1.0
+        return out
+    return np.exp(k * math.log(mean) - mean - log_fact)
 
 
 def on_chances(xg):
     if not valid_pair(xg):
         return None
-    k = np.arange(int(poisson.ppf(1 - 1e-15, max(xg))) + 1)
-    home, away = (poisson.pmf(k, mean) for mean in xg)
-    p = np.array([(home * poisson.cdf(k - 1, xg[1])).sum(),
-                  (home * away).sum(), (away * poisson.cdf(k - 1, xg[0])).sum()])
+    m = max(xg)
+    k_max = max(25, int(m + 10 * math.sqrt(m) + 25))
+    k = np.arange(k_max + 1, dtype=float)
+    log_fact = np.r_[0.0, np.cumsum(np.log(np.arange(1, k_max + 1, dtype=float)))]
+    home, away = _poisson_pmf(k, log_fact, xg[0]), _poisson_pmf(k, log_fact, xg[1])
+    home_lt, away_lt = np.r_[0.0, np.cumsum(home)[:-1]], np.r_[0.0, np.cumsum(away)[:-1]]
+    p = np.array([(home * away_lt).sum(), (home * away).sum(), (away * home_lt).sum()])
     return (p / p.sum()).tolist()
 
 
 def miss_breakdown(p, result, xg):
-    call = max(range(3), key=lambda i: p[i])
-    favourite = 0 if p[0] >= p[2] else 2
-    kind = ("called" if call == result else "missed_draw_call" if call == 1
-            else "draw" if result == 1 else "upset")
+    call, fav = max(range(3), key=lambda i: p[i]), (0 if p[0] >= p[2] else 2)
+    kind = "called" if call == result else "missed_draw_call" if call == 1 else "draw" if result == 1 else "upset"
     verdict = "unknown"
     if valid_pair(xg):
-        margin = (xg[0] - xg[1]) * (1 if favourite == 0 else -1)
+        margin = (xg[0] - xg[1]) * (1 if fav == 0 else -1)
         verdict = "level" if abs(margin) <= 0.5 + 1e-12 else "won" if margin > 0 else "lost"
     return {"kind": kind, "xg": verdict}
 
 
 def scoring_forecast(match, original):
     if match.get("published"):
-        return {"p": match.get("p"), "elo": match.get("elo"),
-                "call": match.get("call", [])[:2], "exp": match.get("exp")}
+        return {"p": match.get("p"), "elo": match.get("elo"), "call": match.get("call", [])[:2], "exp": match.get("exp")}
     if "p_home" in original:
-        return {"p": [original[key] for key in ("p_home", "p_draw", "p_away")],
-                "elo": original.get("elo"), "call": original.get("pick_score", [])[:2],
-                "exp": [original.get(key) for key in ("exp_home_goals", "exp_away_goals")]}
+        return {"p": [original[k] for k in ("p_home", "p_draw", "p_away")], "elo": original.get("elo"),
+                "call": original.get("pick_score", [])[:2], "exp": [original.get(k) for k in ("exp_home_goals", "exp_away_goals")]}
     return {"p": None}
 
 
 def fixture_diagnostics(match, original):
     if match["status"] != "FINISHED":
         return {}
-    xg = match.get("xg")
-    p = scoring_forecast(match, original)["p"]
+    xg, p = match.get("xg"), scoring_forecast(match, original)["p"]
     home, away = match["score"]
     result = 0 if home > away else 1 if home == away else 2
     fields = {"miss": miss_breakdown(p, result, xg)} if p is not None else {}
-    xg_p = on_chances(xg)
-    if xg_p is not None:
+    if (xg_p := on_chances(xg)) is not None:
         fields["xg_p"] = xg_p
     return fields
 
 
 def miss_summary(rows):
     confusion = [[0] * 3 for _ in range(3)]
-    kinds = {kind: {"xg": dict.fromkeys(XG_VERDICTS, 0)} for kind in MISS_KINDS}
+    kinds = {k: {"xg": dict.fromkeys(XG_VERDICTS, 0)} for k in MISS_KINDS}
     for row in rows:
         confusion[max(range(3), key=lambda i: row["p"][i])][row["result"]] += 1
         miss = miss_breakdown(row["p"], row["result"], row.get("xg"))
         kinds[miss["kind"]]["xg"][miss["xg"]] += 1
-    covered = [row for row in rows if valid_pair(row.get("xg")) and valid_pair(row.get("exp"))]
+    covered = [r for r in rows if valid_pair(r.get("xg")) and valid_pair(r.get("exp"))]
     team_games = 2 * len(covered)
-    goals = {"team_games": team_games}
-    values = {"predicted": [v for row in covered for v in row["exp"]],
-              "goals": [v for row in covered for v in row["score"]],
-              "xg": [v for row in covered for v in row["xg"]]}
+    vals = {"predicted": [v for r in covered for v in r["exp"]],
+            "goals": [v for r in covered for v in r["score"]],
+            "xg": [v for r in covered for v in r["xg"]]}
     for key in ("goals", "xg"):
-        values[f"mae_{key}"] = [abs(p - v) for p, v in zip(values["predicted"], values[key])]
-    goals.update({key: sum(values[key]) / team_games if team_games else None for key in GOAL_METRICS})
+        vals[f"mae_{key}"] = [abs(p - v) for p, v in zip(vals["predicted"], vals[key])]
+    goals = {"team_games": team_games, **{k: sum(vals[k]) / team_games if team_games else None for k in GOAL_METRICS}}
+    chances = [(r, on_chances(r.get("xg"))) for r in rows]
     xg_scored = {}
-    chances = [(row, on_chances(row.get("xg"))) for row in rows]
     for key, field in (("model", "p"), ("elo", "elo"), ("frequency", "frequency")):
-        sample = [(row, q) for row, q in chances if q is not None and row.get(field) is not None]
+        sample = [(r, q) for r, q in chances if q is not None and r.get(field) is not None]
         n = len(sample)
-        xg_scored[key] = {"n": n, "log_loss": sum(
-            -sum(qi * math.log(max(pi, 1e-15)) for qi, pi in zip(q, row[field]))
-            for row, q in sample) / n if n else None,
-            "real_log_loss": sum(proper_scores(row[field], row["result"])["log_loss"]
-                                 for row, _ in sample) / n if n else None}
+        xg_scored[key] = {
+            "n": n,
+            "log_loss": sum(-sum(qi * math.log(max(pi, 1e-15)) for qi, pi in zip(q, r[field])) for r, q in sample) / n if n else None,
+            "real_log_loss": sum(proper_scores(r[field], r["result"])["log_loss"] for r, _ in sample) / n if n else None,
+        }
     return {"confusion": confusion, "kinds": kinds, "goals": goals, "xg_scored": xg_scored,
-            "outcomes": {"expected": [sum(row["p"][i] / sum(row["p"]) for row in rows) for i in range(3)],
+            "outcomes": {"expected": [sum(r["p"][i] / sum(r["p"]) for r in rows) for i in range(3)],
                          "actual": [sum(line[i] for line in confusion) for i in range(3)]}}
 
 
+def _weighted(items, key, weight_key="n"):
+    total = sum(item[weight_key] for item in items)
+    return sum(item[key] * item[weight_key] for item in items if item[weight_key]) / total if total else None
+
+
 def combine_misses(records):
-    blocks = [row["misses"] for row in records]
-    team_games = sum(block["goals"]["team_games"] for block in blocks)
-    xg_scored = {}
-    for key in ("model", "elo", "frequency"):
-        samples = [block["xg_scored"][key] for block in blocks]
-        n = sum(sample["n"] for sample in samples)
-        xg_scored[key] = {"n": n, **{metric: sum(s[metric] * s["n"] for s in samples if s["n"]) / n if n else None
-                                     for metric in ("log_loss", "real_log_loss")}}
+    blocks = [r["misses"] for r in records]
+    team_games = sum(b["goals"]["team_games"] for b in blocks)
     return {
         "confusion": [[sum(b["confusion"][i][j] for b in blocks) for j in range(3)] for i in range(3)],
-        "outcomes": {key: [sum(b["outcomes"][key][i] for b in blocks) for i in range(3)]
-                     for key in ("expected", "actual")},
-        "kinds": {kind: {"xg": {v: sum(b["kinds"][kind]["xg"][v] for b in blocks) for v in XG_VERDICTS}}
-                  for kind in MISS_KINDS},
-        "goals": {"team_games": team_games, **{key: sum(b["goals"][key] * b["goals"]["team_games"]
-                  for b in blocks if b["goals"]["team_games"]) / team_games if team_games else None for key in GOAL_METRICS}},
-        "xg_scored": xg_scored,
+        "outcomes": {k: [sum(b["outcomes"][k][i] for b in blocks) for i in range(3)] for k in ("expected", "actual")},
+        "kinds": {k: {"xg": {v: sum(b["kinds"][k]["xg"][v] for b in blocks) for v in XG_VERDICTS}} for k in MISS_KINDS},
+        "goals": {"team_games": team_games, **{k: _weighted([b["goals"] for b in blocks], k, "team_games") for k in GOAL_METRICS}},
+        "xg_scored": {key: {"n": sum(b["xg_scored"][key]["n"] for b in blocks),
+                            **{m: _weighted([b["xg_scored"][key] for b in blocks], m) for m in ("log_loss", "real_log_loss")}}
+                      for key in ("model", "elo", "frequency")},
     }
 
 
+def _to_utc(value):
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str):
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return None
+
+
 def frequency_baseline(frames, season):
-    counts = [0, 0, 0]
-    used = []
-    cutoff = pd.Timestamp(year=season, month=7, day=1, tz="UTC")
+    counts, used = [0, 0, 0], []
+    cutoff = datetime(season, 7, 1, tzinfo=timezone.utc)
     for year, frame in sorted(frames.items()):
         if not season - 5 <= year < season:
             continue
-        games = frame.dropna(subset=["homeGoals", "awayGoals"])
-        games = games[pd.to_datetime(games["utcDate"], utc=True).lt(cutoff)]
-        if "available_at" in games:
-            games = games[pd.to_datetime(games["available_at"], utc=True).lt(cutoff)]
-        if "status" in games:
-            games = games[games["status"].isin(["FINISHED", "AWARDED"])]
-        if games.empty:
-            continue
-        used.append(year)
-        for home, away in games[["homeGoals", "awayGoals"]].itertuples(index=False, name=None):
-            counts[0 if home > away else 1 if home == away else 2] += 1
+        has_avail, has_status = "available_at" in frame, "status" in frame
+        rows = frame.to_dict("records") if hasattr(frame, "to_dict") else frame
+        added = 0
+        for row in rows:
+            hg, ag = row.get("homeGoals"), row.get("awayGoals")
+            if hg is None or ag is None or (isinstance(hg, float) and math.isnan(hg)) or (isinstance(ag, float) and math.isnan(ag)):
+                continue
+            if has_status and row.get("status") not in ("FINISHED", "AWARDED"):
+                continue
+            dt = _to_utc(row.get("utcDate"))
+            if dt is None or dt >= cutoff:
+                continue
+            if has_avail:
+                av = _to_utc(row.get("available_at"))
+                if av is None or av >= cutoff:
+                    continue
+            counts[0 if hg > ag else 1 if hg == ag else 2] += 1
+            added += 1
+        if added:
+            used.append(int(year))
     n = sum(counts)
     return {"seasons": used, "requested_seasons": list(range(season - 5, season)), "n": n,
-            "p": [count / n for count in counts] if len(used) == 5 and n else None}
+            "p": [c / n for c in counts] if len(used) == 5 and n else None}
 
 
 def proper_scores(p, result):
     truth = [int(i == result) for i in range(3)]
-    return {
-        "log_loss": -math.log(max(p[result], 1e-15)),
-        "brier": sum((prob - actual) ** 2 for prob, actual in zip(p, truth)),
-        "rps": sum((sum(p[:i]) - sum(truth[:i])) ** 2 for i in (1, 2)) / 2,
-    }
+    return {"log_loss": -math.log(max(p[result], 1e-15)),
+            "brier": sum((prob - act) ** 2 for prob, act in zip(p, truth)),
+            "rps": sum((sum(p[:i]) - sum(truth[:i])) ** 2 for i in (1, 2)) / 2}
 
 
 def score_summary(rows, field="p"):
-    rows = [row for row in rows if row.get(field) is not None]
+    rows = [r for r in rows if r.get(field) is not None]
     n = len(rows)
-    scores = [proper_scores(row[field], row["result"]) for row in rows]
-    return {"n": n, **{key: sum(score[key] for score in scores) / n if n else None
-                       for key in ("log_loss", "brier", "rps")}}
+    scores = [proper_scores(r[field], r["result"]) for r in rows]
+    return {"n": n, **{k: sum(s[k] for s in scores) / n if n else None for k in ("log_loss", "brier", "rps")}}
 
 
 def calibration(rows):
-    bins = [{"lo": i / 10, "hi": (i + 1) / 10, "n": 0, "probability": None, "observed": None}
-            for i in range(10)]
-    probabilities, hits = [0.0] * 10, [0] * 10
+    bins = [{"lo": i / 10, "hi": (i + 1) / 10, "n": 0, "probability": None, "observed": None} for i in range(10)]
+    probs, hits = [0.0] * 10, [0] * 10
     for row in rows:
         for outcome, p in enumerate(row["p"]):
             i = min(9, int(p * 10))
             bins[i]["n"] += 1
-            probabilities[i] += p
+            probs[i] += p
             hits[i] += outcome == row["result"]
     for i, cell in enumerate(bins):
         if cell["n"]:
-            cell.update(probability=probabilities[i] / cell["n"], observed=hits[i] / cell["n"])
+            cell.update(probability=probs[i] / cell["n"], observed=hits[i] / cell["n"])
     return bins
 
 
 def record(rows):
-    bins = calibration(rows)
-    weeks = sorted({row["week"] for row in rows})
-    series = []
-    for week in weeks:
-        cumulative = [row for row in rows if row["week"] <= week]
-        series.append({"week": week, "model": score_summary(cumulative),
-                       **{key: score_summary(cumulative, key) for key in ("frequency", "elo")}})
+    weeks = sorted({r["week"] for r in rows})
+    series = [{"week": w, "model": score_summary(c := [r for r in rows if r["week"] <= w]),
+               **{k: score_summary(c, k) for k in ("frequency", "elo")}} for w in weeks]
     n = len(rows)
     return {
-        "n": n, "n_published": sum(row["published"] for row in rows), "model": score_summary(rows),
-        "baselines": {key: {**score_summary(rows, key), "model": score_summary(
-            [row for row in rows if row.get(key) is not None])} for key in ("frequency", "elo")},
-        "called": sum(max(range(3), key=lambda i: row["p"][i]) == row["result"] for row in rows),
-        "exact": sum(row.get("call") == row["score"] for row in rows),
-        "avg_chance_given": sum(row["p"][row["result"]] for row in rows) / n if n else None,
-        "calibration": bins, "weekly": series, "market": None, "misses": miss_summary(rows),
+        "n": n, "n_published": sum(r["published"] for r in rows), "model": score_summary(rows),
+        "baselines": {k: {**score_summary(rows, k), "model": score_summary([r for r in rows if r.get(k) is not None])}
+                      for k in ("frequency", "elo")},
+        "called": sum(max(range(3), key=lambda i: r["p"][i]) == r["result"] for r in rows),
+        "exact": sum(r.get("call") == r["score"] for r in rows),
+        "avg_chance_given": sum(r["p"][r["result"]] for r in rows) / n if n else None,
+        "calibration": calibration(rows), "weekly": series, "market": None, "misses": miss_summary(rows),
     }
 
 
 def scorecard_entry(rows):
-    return {**record(rows), "published": record([row for row in rows if row["published"]]),
-            "reconstructed": record([row for row in rows if not row["published"]])}
+    return {**record(rows), "published": record([r for r in rows if r["published"]]),
+            "reconstructed": record([r for r in rows if not r["published"]])}
 
 
 def combine_scores(scores):
-    n = sum(score["n"] for score in scores)
-    return {"n": n, **{key: sum(score[key] * score["n"] for score in scores if score["n"]) / n if n else None
-                       for key in ("log_loss", "brier", "rps")}}
+    n = sum(s["n"] for s in scores)
+    return {"n": n, **{k: _weighted(scores, k) for k in ("log_loss", "brier", "rps")}}
 
 
 def combine_records(records):
-    total = {key: sum(row[key] for row in records) for key in ("n", "n_published", "called", "exact")}
-    total["model"] = combine_scores([row["model"] for row in records])
-    total["baselines"] = {key: {**combine_scores([row["baselines"][key] for row in records]),
-                                "model": combine_scores([row["baselines"][key]["model"] for row in records])}
-                          for key in ("frequency", "elo")}
-    n = total["n"]
-    total["avg_chance_given"] = sum(row["avg_chance_given"] * row["n"] for row in records if row["n"]) / n if n else None
-    total["calibration"] = []
-    for i in range(10):
-        cells = [row["calibration"][i] for row in records]
-        count = sum(cell["n"] for cell in cells)
-        total["calibration"].append({"lo": i / 10, "hi": (i + 1) / 10, "n": count,
-            **{key: sum(cell[key] * cell["n"] for cell in cells if cell["n"]) / count if count else None
-               for key in ("probability", "observed")}})
+    total = {k: sum(r[k] for r in records) for k in ("n", "n_published", "called", "exact")}
+    total["model"] = combine_scores([r["model"] for r in records])
+    total["baselines"] = {k: {**combine_scores([r["baselines"][k] for r in records]),
+                              "model": combine_scores([r["baselines"][k]["model"] for r in records])}
+                          for k in ("frequency", "elo")}
+    total["avg_chance_given"] = _weighted(records, "avg_chance_given")
+    total["calibration"] = [
+        {"lo": i / 10, "hi": (i + 1) / 10, "n": sum(c["n"] for c in cells),
+         **{k: _weighted(cells, k) for k in ("probability", "observed")}}
+        for i in range(10) for cells in ([r["calibration"][i] for r in records],)
+    ]
     total["weekly"] = []
-    for week in sorted({point["week"] for row in records for point in row["weekly"]}):
-        latest = [next((point for point in reversed(row["weekly"]) if point["week"] <= week), None) for row in records]
-        total["weekly"].append({"week": week, **{key: combine_scores([point[key] for point in latest if point])
-                                                for key in ("model", "frequency", "elo")}})
+    for week in sorted({pt["week"] for r in records for pt in r["weekly"]}):
+        latest = [next((pt for pt in reversed(r["weekly"]) if pt["week"] <= week), None) for r in records]
+        total["weekly"].append({"week": week, **{k: combine_scores([pt[k] for pt in latest if pt]) for k in ("model", "frequency", "elo")}})
     total["market"] = None
     total["misses"] = combine_misses(records)
     return total
 
 
 def combine_entries(entries):
-    return {**combine_records(entries),
-            **{key: combine_records([entry[key] for entry in entries]) for key in ("published", "reconstructed")}}
+    return {**combine_records(entries), **{k: combine_records([e[k] for e in entries]) for k in ("published", "reconstructed")}}
 
 
 def scoring_rows(matches, raw, frequency):
-    forecasts = {match["id"]: match for match in raw["matches"]}
+    forecasts = {m["id"]: m for m in raw["matches"]}
     rows = []
     for match in matches:
         if match["status"] != "FINISHED" or "score" not in match:
             continue
-        original = forecasts.get(match["id"], {})
-        published = match.get("published", False)
-        forecast = scoring_forecast(match, original)
-        if forecast["p"] is None:
+        fc = scoring_forecast(match, forecasts.get(match["id"], {}))
+        if fc["p"] is None:
             continue
         home, away = match["score"]
-        day = datetime.fromisoformat(match["kickoff"]).date()
-        rows.append({**forecast, "frequency": (frequency or {}).get("p"), "xg": match.get("xg"),
+        day = datetime.fromisoformat(match["kickoff"].replace("Z", "+00:00")).date()
+        rows.append({**fc, "frequency": (frequency or {}).get("p"), "xg": match.get("xg"),
                      "score": match["score"], "result": 0 if home > away else 1 if home == away else 2,
-                     "published": published, "week": (day - timedelta(days=day.weekday())).isoformat()})
+                     "published": match.get("published", False), "week": (day - timedelta(days=day.weekday())).isoformat()})
     return rows

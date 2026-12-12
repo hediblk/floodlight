@@ -5,6 +5,12 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from standing_prediction.site_history import chance
+
+RESULT_DELAY = pd.Timedelta(hours=3)
+MIN_SIMS = 200
+MIN_SWING = 2.0
+
 
 @dataclass(frozen=True)
 class FixtureSimulationSpec:
@@ -18,23 +24,19 @@ class FixtureSimulationSpec:
 
 
 def _standings_arrays(standings):
-    return (standings["team"].tolist(), *(standings[column].to_numpy(dtype=np.int64)
-                                          for column in ("points", "goals_for", "goals_against")))
+    return (standings["team"].tolist(), *(standings[c].to_numpy(dtype=np.int64) for c in ("points", "goals_for", "goals_against")))
 
 
 def _played_stats(teams, matches):
     size = len(teams)
-    points = np.zeros((size, size), dtype=np.int64)
-    goals = np.zeros_like(points)
-    away_goals = np.zeros_like(points)
-    wins = np.zeros(size, dtype=np.int64)
-    away_wins = np.zeros_like(wins)
+    points, goals, away_goals = np.zeros((size, size), np.int64), np.zeros((size, size), np.int64), np.zeros((size, size), np.int64)
+    wins, away_wins = np.zeros(size, np.int64), np.zeros(size, np.int64)
     if matches is None or matches.empty:
         return points, goals, away_goals, wins, away_wins
-    indices = {team: i for i, team in enumerate(teams)}
-    scores = matches[["homeGoals", "awayGoals"]].to_numpy(dtype=np.int64)
-    for (home, away), (hg, ag) in zip(matches[["homeTeam", "awayTeam"]].itertuples(index=False, name=None), scores):
-        h, a = indices[home], indices[away]
+    idx = {t: i for i, t in enumerate(teams)}
+    for (home, away), (hg, ag) in zip(matches[["homeTeam", "awayTeam"]].itertuples(index=False, name=None),
+                                      matches[["homeGoals", "awayGoals"]].to_numpy(dtype=np.int64)):
+        h, a = idx[home], idx[away]
         goals[h, a] += hg
         goals[a, h] += ag
         away_goals[a, h] += ag
@@ -50,14 +52,14 @@ def _groups(indices, values):
     groups = {}
     for i in indices:
         groups.setdefault(values[i], []).append(i)
-    return [groups[value] for value in sorted(groups, reverse=True)]
+    return [groups[v] for v in sorted(groups, reverse=True)]
 
 
 def _rank_indices(points, gf, ga, hp, hg, ha, wins, away_wins, competition, tie):
     gd = gf - ga
 
     def fixed(group, criteria):
-        return sorted(group, key=lambda i: tuple(value[i] for value in criteria) + (tie[i],), reverse=True)
+        return sorted(group, key=lambda i: tuple(v[i] for v in criteria) + (tie[i],), reverse=True)
 
     def head_values(group):
         return hp[:, group].sum(axis=1), (hg - hg.T)[:, group].sum(axis=1)
@@ -66,12 +68,10 @@ def _rank_indices(points, gf, ga, hp, hg, ha, wins, away_wins, competition, tie)
         if len(group) < 2:
             return group
         h_points, h_gd = head_values(group)
-        criteria = [h_gd, gd, gf] if len(group) == 2 else [h_points, h_gd, gd, gf]
-        for values in criteria:
+        for values in ([h_gd, gd, gf] if len(group) == 2 else [h_points, h_gd, gd, gf]):
             subgroups = _groups(group, values)
             if len(subgroups) > 1:
-                # RFEF reapplies the applicable rules to the remaining tied clubs.
-                return [i for subgroup in subgroups for i in spanish(subgroup)]
+                return [i for sg in subgroups for i in spanish(sg)]
         return fixed(group, [])
 
     result = []
@@ -81,20 +81,14 @@ def _rank_indices(points, gf, ga, hp, hg, ha, wins, away_wins, competition, tie)
         elif competition == "SA":
             result.extend(fixed(group, [*head_values(group), gd, gf]))
         else:
-            primary = [gd] if competition == "FL1" else [gd, gf]
             remaining = [group]
-            for criterion in primary:
-                remaining = [subgroup for g in remaining for subgroup in _groups(g, criterion)]
+            for crit in ([gd] if competition == "FL1" else [gd, gf]):
+                remaining = [sg for g in remaining for sg in _groups(g, crit)]
             for tied in remaining:
                 h_points, h_gd = head_values(tied)
-                if competition == "PL":
-                    criteria = [h_points, ha[:, tied].sum(axis=1)]
-                elif competition == "BL1":
-                    criteria = [h_gd, ha[:, tied].sum(axis=1), ha.sum(axis=1)]
-                elif competition == "FL1":
-                    criteria = [h_points, h_gd, gf, wins, away_wins]
-                else:
-                    criteria = []
+                criteria = ([h_points, ha[:, tied].sum(axis=1)] if competition == "PL" else
+                            [h_gd, ha[:, tied].sum(axis=1), ha.sum(axis=1)] if competition == "BL1" else
+                            [h_points, h_gd, gf, wins, away_wins] if competition == "FL1" else [])
                 result.extend(fixed(tied, criteria))
     return np.asarray(result, dtype=int)
 
@@ -110,55 +104,39 @@ def _fixture_distribution(fixture):
     return np.asarray(fixture.scorelines, dtype=np.int64), mixture / mixture.sum()
 
 
-def simulate_season_scores(
-    fixtures, standings, n_sim=3000, seed=None, *, played_matches=None,
-    competition="PD", return_details=False, track=None,
-):
-    """Simulate the rest of the season; returns the position counts (and points with `return_details`).
-
-    With `track` (fixture indices), also returns `{"outcomes", "places"}`: each tracked fixture's simulated
-    result per simulation (0 home win, 1 draw, 2 away win) and every team's finishing place (0 = champion).
-    Tracking only records; the random draws are the same.
-    """
+def simulate_season_scores(fixtures, standings, n_sim=3000, seed=None, *, played_matches=None,
+                           competition="PD", return_details=False, track=None):
     teams, base_points, base_gf, base_ga = _standings_arrays(standings)
-    indices = {team: i for i, team in enumerate(teams)}
-    prepared = [(indices[fixture.home], indices[fixture.away], *_fixture_distribution(fixture)) for fixture in fixtures]
-
+    idx = {t: i for i, t in enumerate(teams)}
+    prepared = [(idx[f.home], idx[f.away], *_fixture_distribution(f)) for f in fixtures]
     rng = np.random.default_rng(seed)
     shape = (n_sim, len(teams))
-    points = np.broadcast_to(base_points, shape).copy()
-    gf = np.broadcast_to(base_gf, shape).copy()
-    ga = np.broadcast_to(base_ga, shape).copy()
-    hp, hg, ha, wins, away_wins = [
-        np.broadcast_to(values, (n_sim, *values.shape)).copy()
-        for values in _played_stats(teams, played_matches)
-    ]
+    points, gf, ga = (np.broadcast_to(arr, shape).copy() for arr in (base_points, base_gf, base_ga))
+    hp, hg, ha, wins, away_wins = [np.broadcast_to(v, (n_sim, *v.shape)).copy() for v in _played_stats(teams, played_matches)]
 
-    tracked = {fixture: k for k, fixture in enumerate(track if track is not None else [])}
+    tracked = {f: k for k, f in enumerate(track if track is not None else [])}
     outcomes = np.empty((n_sim, len(tracked)), np.int8)
-    # Sample every simulation together; retain scorelines for league tie-breaks.
-    for f, (home, away, scores, probabilities) in enumerate(prepared):
-        sample = scores[rng.choice(len(scores), size=n_sim, p=probabilities)]
-        home_goals, away_goals = sample[:, 0], sample[:, 1]
-        home_win, away_win = home_goals > away_goals, away_goals > home_goals
-        draw = home_goals == away_goals
+    for f, (home, away, scores, probs) in enumerate(prepared):
+        sample = scores[rng.choice(len(scores), size=n_sim, p=probs)]
+        h_g, a_g = sample[:, 0], sample[:, 1]
+        hw, aw, dr = h_g > a_g, a_g > h_g, h_g == a_g
         if f in tracked:
-            outcomes[:, tracked[f]] = np.where(home_win, 0, np.where(draw, 1, 2))
-        home_points, away_points = 3 * home_win + draw, 3 * away_win + draw
-        points[:, home] += home_points
-        points[:, away] += away_points
-        gf[:, home] += home_goals
-        ga[:, home] += away_goals
-        gf[:, away] += away_goals
-        ga[:, away] += home_goals
-        hp[:, home, away] += home_points
-        hp[:, away, home] += away_points
-        hg[:, home, away] += home_goals
-        hg[:, away, home] += away_goals
-        ha[:, away, home] += away_goals
-        wins[:, home] += home_win
-        wins[:, away] += away_win
-        away_wins[:, away] += away_win
+            outcomes[:, tracked[f]] = np.where(hw, 0, np.where(dr, 1, 2))
+        h_pts, a_pts = 3 * hw + dr, 3 * aw + dr
+        points[:, home] += h_pts
+        points[:, away] += a_pts
+        gf[:, home] += h_g
+        ga[:, home] += a_g
+        gf[:, away] += a_g
+        ga[:, away] += h_g
+        hp[:, home, away] += h_pts
+        hp[:, away, home] += a_pts
+        hg[:, home, away] += h_g
+        hg[:, away, home] += a_g
+        ha[:, away, home] += a_g
+        wins[:, home] += hw
+        wins[:, away] += aw
+        away_wins[:, away] += aw
 
     counts = np.zeros((len(teams), len(teams)), dtype=np.int64)
     tie = rng.random(shape)
@@ -172,3 +150,52 @@ def simulate_season_scores(
     if track is not None:
         return counts, points, {"outcomes": outcomes, "places": places}
     return (counts, points) if return_details else counts
+
+
+def upcoming_fixtures(remaining, cutoff, days=7, fallback=10):
+    kickoff = pd.to_datetime(remaining["utcDate"], utc=True)
+    soon = ((kickoff > cutoff - RESULT_DELAY) & (kickoff <= cutoff + pd.Timedelta(days=days))).to_numpy()
+    if soon.any():
+        return np.flatnonzero(soon).tolist()
+    future = (kickoff > cutoff).to_numpy()
+    pool = future if future.any() else np.ones(len(remaining), bool)
+    matchday = pd.to_numeric(remaining["matchday"], errors="coerce") if "matchday" in remaining else None
+    if matchday is not None and matchday[pool].notna().any():
+        return np.flatnonzero(pool & (matchday == matchday[pool].min()).to_numpy()).tolist()
+    return np.flatnonzero(pool)[np.argsort(kickoff.to_numpy()[pool], kind="stable")[:fallback]].tolist()
+
+
+def fixture_stakes(outcomes, places, teams, *, top, releg_from, min_swing=MIN_SWING):
+    events = {"title": places == 0, "ucl": places < top, "releg": places >= releg_from - 1}
+    return event_stakes(outcomes, events, teams, min_swing=min_swing)
+
+
+def event_stakes(outcomes, events, teams, *, min_swing=MIN_SWING):
+    stakes = []
+    for f in range(outcomes.shape[1]):
+        masks = [outcomes[:, f] == o for o in range(3)]
+        counts = [int(m.sum()) for m in masks]
+        chances = {metric: [ev[m].mean(axis=0) * 100 if n >= MIN_SIMS else None for m, n in zip(masks, counts)]
+                   for metric, ev in events.items()}
+        out = {}
+        for t, team in enumerate(teams):
+            kept = {}
+            for metric, values in chances.items():
+                known = [o for o, v in enumerate(values) if v is not None]
+                if len(known) < 2:
+                    continue
+                a, b = max(known, key=lambda o: values[o][t]), min(known, key=lambda o: values[o][t])
+                p = events[metric][:, t].mean()
+                se = 100 * np.sqrt(p * (1 - p) * (1 / counts[a] + 1 / counts[b]))
+                if values[a][t] - values[b][t] >= max(min_swing, 3 * se):
+                    kept[metric] = [None if v is None else chance(v[t]) for v in values]
+            if kept:
+                out[team] = kept
+        stakes.append({"n": counts, "teams": out})
+    return stakes
+
+
+def stakes_payload(fixtures, stakes, metadata):
+    rows = [{"id": int(r.id), "home": r.homeTeam, "away": r.awayTeam, "utcDate": pd.Timestamp(r.utcDate).isoformat(), **stake}
+            for r, stake in zip(fixtures.itertuples(), stakes) if stake["teams"]]
+    return {**metadata, "fixtures": rows}

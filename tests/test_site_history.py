@@ -103,12 +103,8 @@ def test_the_week_is_frozen_once_by_tuesday_morning():
 
 
 def test_backfill_reruns_on_the_first_refresh_to_see_each_result():
-    import importlib.util
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "scripts" / "backfill_history.py"
-    spec = importlib.util.spec_from_file_location("backfill_history", path)
-    backfill = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(backfill)
+    from conftest import load_script
+    backfill = load_script("backfill_history")
     kickoffs = ["2026-08-21T19:00Z", "2026-08-22T11:30Z", "2026-08-22T14:00Z", "2026-08-24T02:30Z", "2026-09-30T19:00Z"]
     # 22:00 → next morning; 14:30 and 17:00 → the 23rd; 05:30 exactly → that morning's refresh
     assert backfill.result_days(kickoffs, "2026-09-01") == ["2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24"]

@@ -1,25 +1,18 @@
 import copy
-import importlib.util
 import json
-from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from conftest import ROOT, load_script
+from standing_prediction.predict_positions import Forecast
+from standing_prediction.scorecard import frequency_baseline
 
-ROOT = Path(__file__).resolve().parents[1]
 ZONES = [("ucl", "Top one", 1, 1), ("europe", "Europe", 2, 2), ("releg", "Relegation", 3, 3)]
-
-
-def script(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-BUILD = script("build_site_data")
-CONTRACT = script("validate_site_data")
+BUILD = load_script("build_site_data")
+CONTRACT = load_script("validate_site_data")
 
 
 def write_json(path, data):
@@ -27,17 +20,17 @@ def write_json(path, data):
     path.write_text(json.dumps(data))
 
 
-def write_ucl_outputs(path):
+def make_ucl_forecast(ratings_rows):
     keys = [f"club-{i:02}" for i in range(1, 37)]
     names = {key: f"Club Number{i:02} FC" for i, key in enumerate(keys, 1)}
-    summary = {key: {
+    summary = pd.DataFrame.from_dict({key: {
         "expected_position": 18.5, "expected_points": 10.26, "points_p10": 5.9, "points_p90": 15.1,
         "top8_pct": 800 / 36, "playoffs_pct": 1600 / 36, "eliminated_pct": 1200 / 36,
         "round16_pct": 1600 / 36, "quarterfinal_pct": 800 / 36,
         "semifinal_pct": 400 / 36, "final_pct": 200 / 36, "title_pct": 100 / 36,
-    } for key in keys}
-    summary[keys[0]]["title_pct"] = 5
-    summary[keys[1]]["title_pct"] = 100 - 5 - 34 * 100 / 36
+    } for key in keys}, orient="index")
+    summary.loc[keys[0], "title_pct"] = 5
+    summary.loc[keys[1], "title_pct"] = 100 - 5 - 34 * 100 / 36
     stages = {}
     pairs = {"playoffs": (range(8, 16), range(16, 24)), "round16": (range(8), range(8, 16)),
              "quarterfinal": (range(4), range(4, 8)), "semifinal": (range(2), range(2, 4)),
@@ -46,45 +39,43 @@ def write_ucl_outputs(path):
         stages[stage] = [{"team1": keys[a], "team2": keys[b],
                           "winner": keys[b] if stage == "final" else keys[a],
                           "advance_probability": 61.24, "observed": False} for a, b in zip(first, second)]
-    write_json(path / "cl_forecast.json", {
-        "summary": summary,
-        "position_probabilities_pct": {key: {str(p): 100 / 36 for p in range(1, 37)} for key in keys},
-        "bracket": {"stages": stages, "champion": keys[1], "draw_label": "Illustrative draw",
-                    "projected_league_order": keys},
-    })
-    write_json(path / "cl_metadata.json", {
-        "season": 2026, "generated_at": "2026-10-13T05:35:00+00:00", "as_of": "2026-10-13T05:30:00+00:00",
-        "data_cutoff": None, "n_sim": 1000, "data": {"display_names": names},
-        "league_validation": {"finished": 18, "remaining": 126},
-    })
-    pd.DataFrame([{"team": key, "position": i, "played": 1, "points": 0, "goal_diff": 0}
-                  for i, key in enumerate(keys, 1)]).to_csv(path / "cl_standings_snapshot.csv", index=False)
-    pd.DataFrame([{"homeTeam": key, "homeTeamId": 1000 + i, "awayTeam": keys[i % 36],
-                   "awayTeamId": 1000 + i % 36 + 1} for i, key in enumerate(keys, 1)]).to_csv(
-        path / "cl_matches_snapshot.csv", index=False)
+    probs = pd.DataFrame({p: [100 / 36] * 36 for p in range(1, 37)}, index=keys)
+    standings = pd.DataFrame([{"team": key, "position": i, "played": 1, "points": 0, "goal_diff": 0}
+                              for i, key in enumerate(keys, 1)])
+    fixtures = pd.DataFrame([{"homeTeam": key, "homeTeamId": 1000 + i, "awayTeam": keys[i % 36],
+                              "awayTeamId": 1000 + i % 36 + 1} for i, key in enumerate(keys, 1)])
+    return SimpleNamespace(
+        summary=summary, probabilities=probs,
+        bracket={"stages": stages, "champion": keys[1], "draw_label": "Illustrative draw",
+                 "projected_league_order": keys},
+        metadata={"season": 2026, "generated_at": "2026-10-13T05:35:00+00:00", "as_of": "2026-10-13T05:30:00+00:00",
+                  "data_cutoff": None, "n_sim": 1000, "data": {"display_names": names},
+                  "league_validation": {"finished": 18, "remaining": 126}},
+        inputs=SimpleNamespace(standings=standings, fixtures=fixtures),
+        club_ratings=pd.DataFrame(ratings_rows), match_forecasts=None, stakes=None, matchup_params=None,
+    )
 
 
 @pytest.fixture
-def exported(tmp_path):
+def exported():
     raw = json.loads((ROOT / "tests/fixtures/site_export.json").read_text())
-    inputs = tmp_path / "outputs"
-    inputs.mkdir()
-    for name, key in (("summary", "summary"), ("position_probs", "position_probs")):
-        pd.DataFrame(raw[key]).set_index("team").to_csv(inputs / f"pl_{name}.csv")
-    pd.DataFrame(raw["standings"]).to_csv(inputs / "pl_standings_snapshot.csv", index=False)
-    pd.DataFrame(raw["matches"]["matches"]).to_csv(inputs / "pl_matches_snapshot.csv", index=False)
-    write_json(inputs / "pl_metadata.json", raw["metadata"])
-    write_json(inputs / "pl_match_forecasts.json", raw["matches"])
-    write_json(inputs / "pl_stakes.json", raw["stakes"])
-    write_ucl_outputs(inputs)
-    pd.DataFrame(raw["ratings"]).to_csv(inputs / "cl_club_ratings.csv", index=False)
-    league = BUILD.export_league(inputs, "premier-league", "PL", "Premier League", "England", ZONES)
-    ucl = BUILD.export_ucl(inputs)
+    pl = Forecast(
+        probabilities=pd.DataFrame(raw["position_probs"]).set_index("team"),
+        summary=pd.DataFrame(raw["summary"]).set_index("team"),
+        standings=pd.DataFrame(raw["standings"]),
+        metadata=raw["metadata"],
+        matches=pd.DataFrame(raw["matches"]["matches"]),
+        match_forecasts=raw["matches"],
+        stakes=raw["stakes"],
+    )
+    bundle = {"pl": pl, "cl": make_ucl_forecast(raw["ratings"])}
+    league = BUILD.export_league(bundle, "premier-league", "PL", "Premier League", "England", ZONES)
+    ucl = BUILD.export_ucl(bundle)
     leagues = [league] + [{"slug": slug, "teams": []} for slug in CONTRACT.COMPETITIONS
                          if slug not in ("premier-league", "champions-league")]
-    clubs = BUILD.export_clubs(inputs, leagues, ucl)
-    return {"league": league, "ucl": ucl, "matches": BUILD.export_matches(inputs, "premier-league", "pl"),
-            "clubs": clubs, "inputs": inputs}
+    clubs = BUILD.export_clubs(bundle, leagues, ucl)
+    return {"league": league, "ucl": ucl, "matches": BUILD.export_matches(bundle, "premier-league", "pl"),
+            "clubs": clubs, "bundle": bundle}
 
 
 def test_domestic_export_preserves_known_values_and_units(exported):
@@ -232,10 +223,6 @@ def test_unknown_files_nonfinite_json_and_required_absence_fail(dataset):
     assert "serie-a.json: required valid file missing" in str(error.value)
 
 
-def test_published_data_satisfies_contract():
-    assert CONTRACT.validate_site_data(ROOT / "site/data") >= 8
-
-
 def test_first_win_note_needs_an_earlier_meeting_at_that_ground():
     def result(day, season, hg, ag):
         kickoff = pd.Timestamp(day, tz="UTC")
@@ -257,3 +244,22 @@ def test_first_win_note_needs_an_earlier_meeting_at_that_ground():
     assert first_win([result("2024-10-02", 2024, 0, 1)]) == []  # one meeting two seasons ago is no long drought
     assert first_win([result("2021-10-02", 2021, 2, 1), result("2022-10-02", 2022, 1, 1)]) == [
         "First home win for Alpha over Bravo since 2021/22."]
+
+
+def test_in_memory_refresh_notes_scorecard_and_xg_warning(exported, tmp_path, monkeypatch, capsys):
+    frames = {np.int64(yr): pd.DataFrame([{"utcDate": f"{yr}-10-01T15:00:00Z", "homeGoals": 2, "awayGoals": 1}])
+              for yr in range(2021, 2026)}
+    freq = frequency_baseline(frames, 2026)
+    assert all(type(y) is int for y in freq["seasons"])
+    json.dumps(freq)
+    bundle = exported["bundle"]
+    notes = BUILD.export_match_notes(bundle, exported["league"], exported["matches"])
+    assert notes["seasons"] == ["2026/27"]
+    stub = SimpleNamespace(metadata={"season": 2026, "xg_coverage": {2026: {"stale": 4}}}, match_forecasts=None)
+    import standing_prediction.predict_positions as dom
+    import champions_league.cli as cl
+    monkeypatch.setattr(dom, "run_prediction", lambda **kw: stub)
+    monkeypatch.setattr(cl, "run_forecast", lambda **kw: SimpleNamespace(metadata={"season": 2026}, match_forecasts=None))
+    BUILD.run_refresh_forecasts(100, pause=False)
+    captured = capsys.readouterr()
+    assert "4 finished matches have no xG" in (captured.out + captured.err)

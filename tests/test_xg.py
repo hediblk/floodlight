@@ -1,30 +1,9 @@
-import numpy as np
 import pandas as pd
 import pytest
 
+from conftest import round_robin
 from standing_prediction.dixon_coles import fit_dixon_coles
 from standing_prediction.xg import attach_xg, blend_xg_strengths, fit_xg_strengths
-
-TEAMS = ["Alpha", "Bravo", "Charlie", "Delta"]
-
-
-def round_robin(start, seasons=1, seed=0):
-    rng = np.random.default_rng(seed)
-    rows = []
-    day = pd.Timestamp(start, tz="UTC")
-    for _ in range(seasons):
-        for home in TEAMS:
-            for away in TEAMS:
-                if home != away:
-                    strength = TEAMS.index(away) - TEAMS.index(home)
-                    rows.append({"utcDate": day, "homeTeam": home, "awayTeam": away,
-                                 "homeGoals": int(rng.poisson(1.4 + 0.2 * strength)),
-                                 "awayGoals": int(rng.poisson(1.1 - 0.1 * strength))})
-                    day += pd.Timedelta(days=3)
-    out = pd.DataFrame(rows)
-    out["home_xg"] = out["homeGoals"] * 0.8 + 0.3
-    out["away_xg"] = out["awayGoals"] * 0.8 + 0.3
-    return out
 
 
 def test_attach_xg_rejects_score_and_kickoff_mismatches():
@@ -41,23 +20,21 @@ def test_attach_xg_rejects_score_and_kickoff_mismatches():
     out = attach_xg(results, xg)
     assert out["home_xg"].tolist()[0] == 1.5
     assert out[["home_xg", "away_xg"]].iloc[1:].isna().all().all()
-    coverage = out.attrs["xg_coverage"]
-    assert (coverage["matched"], coverage["score_mismatch"], coverage["kickoff_mismatch"]) == (1, 1, 1)
+    cov = out.attrs["xg_coverage"]
+    assert (cov["matched"], cov["score_mismatch"], cov["kickoff_mismatch"]) == (1, 1, 1)
 
 
 def test_xg_blend_is_identity_at_zero_and_uses_xg_strengths_at_one():
-    matches = round_robin("2023-08-01", seasons=2)
-    dc = fit_dixon_coles(matches)
-    xg = fit_xg_strengths(matches)
+    matches = round_robin("2023-08-01", seasons=2, with_xg=True)
+    dc, xg = fit_dixon_coles(matches), fit_xg_strengths(matches)
     assert blend_xg_strengths(dc, xg, 0.0) is dc
     full = blend_xg_strengths(dc, xg, 1.0)
     assert full.attack[full.team_index["Alpha"]] == pytest.approx(xg.attack["Alpha"])
 
 
 def test_xg_scale_stretches_only_the_xg_part_of_the_blend():
-    matches = round_robin("2023-08-01", seasons=2)
-    dc = fit_dixon_coles(matches)
-    xg = fit_xg_strengths(matches)
+    matches = round_robin("2023-08-01", seasons=2, with_xg=True)
+    dc, xg = fit_dixon_coles(matches), fit_xg_strengths(matches)
     plain, scaled = blend_xg_strengths(dc, xg, 0.75), blend_xg_strengths(dc, xg, 0.75, scale=1.2)
     assert blend_xg_strengths(dc, xg, 0.75, scale=1.0).attack == pytest.approx(plain.attack)
     i = dc.team_index["Alpha"]
@@ -69,7 +46,7 @@ def test_xg_scale_stretches_only_the_xg_part_of_the_blend():
 
 
 def test_xg_fit_excludes_matches_at_or_after_reference_date():
-    matches = round_robin("2023-08-01")
+    matches = round_robin("2023-08-01", with_xg=True)
     cutoff = matches["utcDate"].iloc[6]
     before = fit_xg_strengths(matches, reference_date=cutoff)
     altered = matches.copy()

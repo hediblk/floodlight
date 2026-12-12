@@ -1,11 +1,11 @@
 from collections import Counter, defaultdict
 from datetime import date
+import html
 import re
 import unicodedata
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
-
 
 GIVEN_NAMES = {
     "alex": ("alejandro", "alexander"), "dani": ("daniel",), "javi": ("javier",),
@@ -49,18 +49,16 @@ def name_score(name, aliases, common_name="", *, appearance=False):
         elif len(tokens) >= 2 and (tokens < other or (appearance and len(other) >= 2 and other < tokens)):
             scores.append(1)
         elif appearance and len(tokens) == 1 and tokens < other:
-            # Match sheets often give one name ("Remiro"); only a unique fit within the club counts.
             scores.append(3)
-        elif len(tokens) >= 2 and any(variant <= other for variant in variants):
+        elif len(tokens) >= 2 and any(v <= other for v in variants):
             scores.append(2)
-    # EA's explicit common name is stronger evidence than an arbitrary surname.
     if not appearance and len(tokens) == 1 and tokens <= name_tokens(common_name):
         scores.append(3)
     return min(scores) if scores else None
 
 
 def player_index(records):
-    counts = Counter(row["id"] for row in records)
+    counts = Counter(r["id"] for r in records)
     by_birth = defaultdict(list)
     for row in records:
         by_birth[row["dob"]].append({**row, "duplicate": counts[row["id"]] != 1})
@@ -72,34 +70,29 @@ def match_player(player, by_birth, override=None):
     result = {"id": player["id"], "name": player["name"], "dob": dob,
               "provider_position": player.get("position"), "status": "unmatched", "method": None, "ea": None}
     if override:
-        if (player["name"] != override["provider_name"] or
-                dob not in {override["provider_dob"], override["verified_dob"]}):
+        if player["name"] != override["provider_name"] or dob not in {override["provider_dob"], override["verified_dob"]}:
             raise ValueError(f"Identity override no longer fits provider player {player['id']}.")
         pool = by_birth.get(override["verified_dob"], [])
-        matches = [row for row in pool if row["id"] == override["ea_id"]]
+        matches = [r for r in pool if r["id"] == override["ea_id"]]
         result["identity_override"] = override
     else:
         pool = by_birth.get(dob, [])
-        scored = [(name_score(player["name"], [row["name"], row["common_name"]], row["common_name"]), row)
-                  for row in pool]
-        scored = [(score, row) for score, row in scored if score is not None]
-        matches = [row for score, row in scored if score == min(s for s, _ in scored)] if scored else []
+        scored = [(s, r) for r in pool if (s := name_score(player["name"], [r["name"], r["common_name"]], r["common_name"])) is not None]
+        matches = [r for s, r in scored if s == min(x for x, _ in scored)] if scored else []
     if len(matches) == 1 and not matches[0]["duplicate"]:
         result.update(status="matched", method="verified_override" if override else "name_and_birth_date", ea=matches[0])
     else:
         if override:
             raise ValueError(f"Identity override needs one unique EA record for {player['id']}.")
-        result["status"] = "ambiguous" if matches else "unmatched"
-        result["reason"] = "ambiguous_identity" if matches else "no_name_and_birth_date_match"
-        result["candidates"] = sorted([row for row in pool if name_tokens(player["name"]) & name_tokens(row["name"])],
-                                      key=lambda row: row["id"])
+        result.update(status="ambiguous" if matches else "unmatched",
+                      reason="ambiguous_identity" if matches else "no_name_and_birth_date_match",
+                      candidates=sorted([r for r in pool if name_tokens(player["name"]) & name_tokens(r["name"])], key=lambda r: r["id"]))
     return result
 
 
 def match_squads(teams, by_birth, overrides=None):
-    clubs, provider_ids = [], set()
-    assignments = defaultdict(list)
-    for team in sorted(teams, key=lambda row: row["id"]):
+    clubs, provider_ids, assignments = [], set(), defaultdict(list)
+    for team in sorted(teams, key=lambda r: r["id"]):
         players = []
         for player in team["squad"]:
             if player["id"] in provider_ids:
@@ -119,31 +112,44 @@ def match_squads(teams, by_birth, overrides=None):
 
 def select_xi(players, formation="4-3-3", *, minutes=None):
     roles = FORMATIONS[formation]
-    players = [row for row in players if minutes is not None or row["status"] != "observed"]
+    players = [r for r in players if minutes is not None or r["status"] != "observed"]
     statuses = {"matched"} if minutes is None else {"matched", "observed"}
-    eligible = sorted((row for row in players if row["status"] in statuses and row["ea"] is not None and row["ea"]["rating"] is not None
-                       and row["ea"]["positions"] and
-                       (minutes is None or (minutes.get(row["id"]) or 0) > 0)), key=lambda row: (isinstance(row["id"], str), row["id"]))
-    # One tenth of a minute outweighs the combined EA overall of eleven players.
-    values = {row["id"]: row["ea"]["rating"] if minutes is None else
-              round(minutes[row["id"]] * 10) * 1100 + row["ea"]["rating"] for row in eligible}
-    filled_score = 1e6 if minutes is None else 12 * (max(values.values(), default=0) + 1)
+    eligible = sorted((r for r in players if r["status"] in statuses and r["ea"] is not None and r["ea"]["rating"] is not None
+                       and r["ea"]["positions"] and (minutes is None or (minutes.get(r["id"]) or 0) > 0)),
+                      key=lambda r: (isinstance(r["id"], str), r["id"]))
+    values = {r["id"]: r["ea"]["rating"] if minutes is None else round(minutes[r["id"]] * 10) * 1100 + r["ea"]["rating"] for r in eligible}
+    filled = 1e6 if minutes is None else 12 * (max(values.values(), default=0) + 1)
     scores = np.zeros((11, len(eligible) + 11))
-    scores[:, :len(eligible)] = -filled_score
+    scores[:, :len(eligible)] = -filled
     for i, role in enumerate(roles):
         for j, player in enumerate(eligible):
             ea = player["ea"]
             if WIDE_POSITIONS.get(role, {role}) & set(ea["positions"]):
-                scores[i, j] = filled_score + values[player["id"]] + 0.001 * (ea["positions"][0] == role) + (len(eligible) - j) * 1e-9
+                scores[i, j] = filled + values[player["id"]] + 0.001 * (ea["positions"][0] == role) + (len(eligible) - j) * 1e-9
     rows, cols = linear_sum_assignment(scores, maximize=True)
     slots = []
     for i, j in zip(rows, cols):
         player = eligible[j] if j < len(eligible) and scores[i, j] > 0 else None
         slots.append({"role": roles[i], "player_id": player["id"] if player else None,
                       "rating": player["ea"]["rating"] if player else None})
-    missing = Counter(slot["role"] for slot in slots if slot["player_id"] is None)
-    return {"formation": formation, "status": "insufficient_coverage" if missing else
-            "provisional" if len(eligible) < len(players) else "complete", "slots": slots,
-            "players": [slot["player_id"] for slot in slots if slot["player_id"] is not None],
+    missing = Counter(s["role"] for s in slots if s["player_id"] is None)
+    return {"formation": formation, "status": "insufficient_coverage" if missing else "provisional" if len(eligible) < len(players) else "complete",
+            "slots": slots, "players": [s["player_id"] for s in slots if s["player_id"] is not None],
             "missing_slots": dict(missing), "rated_players": len(eligible),
-            "mean_rating": round(sum(slot["rating"] for slot in slots) / 11, 1) if not missing else None}
+            "mean_rating": round(sum(s["rating"] for s in slots) / 11, 1) if not missing else None}
+
+
+def aliases(player):
+    ea = player.get("ea") or {}
+    verified = (player.get("identity_override") or {}).get("aliases", [])
+    return [player["name"], ea.get("name", ""), ea.get("common_name", ""), *verified]
+
+
+def identify_appearance(name, players):
+    name = html.unescape(name)
+    cands = [(s, p["id"]) for p in players if (s := name_score(name, aliases(p), appearance=True)) is not None]
+    if not cands:
+        return None
+    best = min(s for s, _ in cands)
+    found = {pid for s, pid in cands if s == best}
+    return next(iter(found)) if len(found) == 1 else None

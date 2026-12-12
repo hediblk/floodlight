@@ -36,7 +36,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 <body>
 <header class="top">
   <div class="top-in">
-    <a class="logo" href="#" aria-label="Floodlight, home"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></svg>Floodlight</a>
+    <a class="logo" href="#" aria-label="Floodlight, home"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g id="logo-mark"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></g></svg>Floodlight</a>
     <nav class="tabs" id="tabs" aria-label="Sections">
       <a href="#home" data-view="home">Home</a>
       <a href="#la-liga" data-view="tables">Tables</a>
@@ -330,7 +330,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 <footer class="foot">
   <div class="foot-in">
     <div class="foot-brand">
-      <a class="logo" href="#"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></svg>Floodlight</a>
+      <a class="logo" href="#"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#logo-mark"/></svg>Floodlight</a>
       <p>Football forecasts, refreshed daily at 01:00 UTC.</p>
       <p id="foot-updated"></p>
     </div>

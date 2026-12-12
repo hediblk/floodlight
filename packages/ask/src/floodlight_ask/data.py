@@ -1,13 +1,16 @@
 import asyncio
-import json
-import re
-import unicodedata
 from datetime import UTC, datetime, timedelta
+import json
 from pathlib import Path
+import re
 from time import monotonic
+import unicodedata
 from urllib.parse import urlsplit
 
 import httpx
+
+CLUB_ALIASES = {"psg": "paris sg", "barca": "barcelona", "spurs": "tottenham", "man utd": "man united",
+                "atleti": "atletico madrid", "bayern munich": "bayern munchen", "inter milan": "inter"}
 
 
 class UnknownSubject(LookupError):
@@ -19,10 +22,6 @@ def lookup(rows, identifier):
         if row.get("id") == identifier:
             return row
     raise UnknownSubject
-
-
-CLUB_ALIASES = {"psg": "paris sg", "barca": "barcelona", "spurs": "tottenham", "man utd": "man united",
-                "atleti": "atletico madrid", "bayern munich": "bayern munchen", "inter milan": "inter"}
 
 
 def plain_name(text):
@@ -49,9 +48,10 @@ def load_weights():
 
 
 class Published:
-    def __init__(self, root):
+    def __init__(self, root, client=None):
         self.remote = bool(urlsplit(root).scheme)
         self.root = root.rstrip("/") if self.remote else root
+        self.client = client
         self.files = {}
         self.lock = asyncio.Lock()
 
@@ -59,8 +59,7 @@ class Published:
         async with self.lock:
             if name not in self.files:
                 if self.remote:
-                    async with httpx.AsyncClient(timeout=8) as client:
-                        response = await client.get(f"{self.root}/{name}")
+                    response = await self.client.get(f"{self.root}/{name}")
                     if response.status_code == 404:
                         self.files[name] = None
                     else:
@@ -68,37 +67,32 @@ class Published:
                         self.files[name] = response.json()
                 else:
                     try:
-                        content = await asyncio.to_thread((Path(self.root) / name).read_text)
+                        self.files[name] = json.loads(await asyncio.to_thread((Path(self.root) / name).read_text))
                     except FileNotFoundError:
                         self.files[name] = None
-                    else:
-                        self.files[name] = json.loads(content)
             result = self.files[name]
         if result is None and not optional:
             raise FileNotFoundError(name)
         return result
 
     async def competition(self, slug):
-        for competition in await self.read("index.json"):
-            if competition["slug"] == slug:
-                return competition
+        for comp in await self.read("index.json"):
+            if comp["slug"] == slug:
+                return comp
         raise UnknownSubject
 
     async def match(self, competition, fixture_id):
         await self.competition(competition)
-        data = await self.read(f"matches/{competition}.json")
-        return lookup(data["matches"], fixture_id)
+        return lookup((await self.read(f"matches/{competition}.json"))["matches"], fixture_id)
 
     async def club(self, club_id):
         return lookup((await self.read("clubs.json"))["clubs"], club_id)
 
     async def clubs_named(self, name):
-        query = plain_name(name)
-        query = CLUB_ALIASES.get(query, query)
-        clubs = (await self.read("clubs.json"))["clubs"]
-        keys = [(club, {plain_name(club[field]) for field in ("name", "full", "slug")}) for club in clubs]
-        found = ([club for club, names in keys if query in names] or
-                 [club for club, names in keys if any(re.search(rf"\b{re.escape(query)}", key) for key in names)])
+        query = CLUB_ALIASES.get(plain_name(name), plain_name(name))
+        keys = [(c, {plain_name(c[f]) for f in ("name", "full", "slug")}) for c in (await self.read("clubs.json"))["clubs"]]
+        found = ([c for c, names in keys if query in names]
+                 or [c for c, names in keys if any(re.search(rf"\b{re.escape(query)}", k) for k in names)])
         if not query or not found:
             raise UnknownSubject
         return found
@@ -130,6 +124,7 @@ class Data:
         if scheme and scheme != "https":
             raise ValueError("ASK_DATA_URL must be a local path or an HTTPS URL.")
         self.root = root
+        self.client = httpx.AsyncClient(timeout=8) if scheme else None
         self.weights = load_weights()
         self.lock = asyncio.Lock()
         self.expires = 0
@@ -137,10 +132,9 @@ class Data:
     async def snapshot(self):
         async with self.lock:
             if monotonic() >= self.expires:
-                published = Published(self.root)
-                index = await published.read("index.json")
-                clubs = await published.read("clubs.json")
-                revision = "|".join([*(row["generated_at"] for row in index), clubs["generated_at"]])
+                published = Published(self.root, self.client)
+                index, clubs = await published.read("index.json"), await published.read("clubs.json")
+                revision = "|".join([*(r["generated_at"] for r in index), clubs["generated_at"]])
                 self.current = published, revision
                 self.expires = monotonic() + 300
             return self.current

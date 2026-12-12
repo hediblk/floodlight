@@ -13,8 +13,6 @@ from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
 
-from ucl import round_scenario
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SITE = ROOT / "site"
@@ -154,6 +152,47 @@ def weekend(fixtures, revision, crests, stakes):
         games.append(fixture_card(game, league_label, crests, stakes.get(fixture)))
     dates = sorted({game["at"] for game in games}, key=lambda value: datetime.strptime(value, "%d %b %Y"))
     return {"kind": "weekend", "edition": " · ".join(dates), "games": games}
+
+
+def _ucl_standings(teams, results):
+    totals = {t["id"]: [0, 0, 0, 0, 0, 0] for t in teams}
+    for game, (home, away) in results:
+        for idx, gf, ga in ((0, home, away), (1, away, home)):
+            c = totals[game["home_id" if idx == 0 else "away_id"]]
+            c[0] += 3 if gf > ga else int(gf == ga)
+            c[1] += gf - ga
+            c[2] += gf
+            c[3] += idx * gf
+            c[4] += int(gf > ga)
+            c[5] += idx * int(gf > ga)
+    ordered = sorted(teams, key=lambda t: (*(-v for v in totals[t["id"]]), t["name"].casefold()))
+    rows, prev = [], None
+    for place, t in enumerate(ordered, 1):
+        line = totals[t["id"]]
+        rows.append({"id": t["id"], "name": t["name"], "rank": rows[-1]["rank"] if line == prev else place, "points": line[0], "gd": line[1]})
+        prev = line
+    return rows
+
+
+def round_scenario(teams, matches, matchday):
+    if matchday not in range(1, 8):
+        raise ValueError("Use league-phase matchday 1–7 for the interim table scenario.")
+    league = [g for g in matches if g["stage"] in ("LEAGUE_PHASE", "LEAGUE_STAGE")]
+    prev, rg = [g for g in league if g["md"] < matchday], [g for g in league if g["md"] == matchday]
+    ids, rids = {t["id"] for t in teams}, {g[k] for g in rg for k in ("home_id", "away_id")}
+    if len(teams) != 36 or len(rg) != 18 or len(ids) != 36 or rids != ids:
+        raise ValueError("The scenario needs all 36 teams and all 18 fixtures.")
+    if len(prev) != 18 * (matchday - 1) or any(g["status"] not in ("FINISHED", "AWARDED") or "score" not in g for g in prev):
+        raise ValueError("Earlier matchdays must be complete in the saved snapshot.")
+    first_ko = min(datetime.fromisoformat(g["kickoff"]) for g in rg)
+    if any(g["status"] not in ("SCHEDULED", "TIMED") or not g.get("call") or not g.get("p") or datetime.fromisoformat(g["at"]) >= first_ko for g in rg):
+        raise ValueError("Use a snapshot with a pick for every match before the round's first kickoff.")
+    played = [(g, g["score"]) for g in prev]
+    before = _ucl_standings(teams, played)
+    pub = {t["id"]: (t["points"], t["gd"], t["played"]) for t in teams}
+    if any(pub[r["id"]] != (r["points"], r["gd"], matchday - 1) for r in before):
+        raise ValueError("Earlier results disagree with the published starting table.")
+    return rg, before, _ucl_standings(teams, played + [(g, g["call"][:2]) for g in rg])
 
 
 def champions_league(config, crests):
