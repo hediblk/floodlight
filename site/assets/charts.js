@@ -190,3 +190,57 @@ export function timeSeriesChart({
     },
   };
 }
+
+export function opponentChart(rows, w) {
+  const size = w < 480 ? 18 : 26, h = w < 480 ? 410 : 480, font = Math.min(12, w / 30);
+  let grid = "";
+  const line = (x1, y1, x2, y2, kind = "") => {
+    if (kind === "leader") grid += `<circle cx="${x1}" cy="${y1}" r="2.5"/>`;
+    grid += `<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  };
+  const label = (text, x, y, align) => {
+    grid += `<text x="${x}" y="${y}" text-anchor="${align}">${text}</text>`;
+  };
+  const left = 2.4 * font, right = w - 1.5 * font, top = 3 * font, bottom = h - 4 * font;
+  const ratings = rows.map(t => t.rating), points = rows.map(t => t.points);
+  const lo = Math.floor(Math.min(...ratings)) - 1, hi = Math.ceil(Math.max(...ratings)) + 1;
+  const step = Math.max(1, Math.ceil(Math.max(...points) / 6));
+  const max = Math.max(step, Math.ceil(Math.max(...points) / step) * step);
+  const x = v => left + (v - lo) / (hi - lo) * (right - left);
+  const y = v => bottom - v / max * (bottom - top);
+  const mean = a => a.reduce((sum, v) => sum + v, 0) / a.length;
+  label("POINTS", left, font, "start");
+  label("EASIER", left, h - 3, "start");
+  label("HARDER", right, h - 3, "end");
+  label("AVG OPPONENT RATING", (left + right) / 2, h - 3, "middle");
+  for (let v = 0; v <= max; v += step) {
+    line(left, y(v), right, y(v));
+    label(v, left - font, y(v) + font / 3, "end");
+  }
+  const tick = Math.max(1, Math.ceil((hi - lo) * 4 * font / (right - left)));
+  for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) {
+    line(x(v), top, x(v), bottom);
+    label(v, x(v), bottom + 2.3 * font, "middle");
+  }
+  line(left, y(mean(points)), right, y(mean(points)), "average");
+  line(x(mean(ratings)), top, x(mean(ratings)), bottom, "average");
+
+  // Keep a leader to the exact result when nearby crests would overlap.
+  const anchors = rows.map(t => ({ ...t, cx: x(t.rating), cy: y(t.points) }));
+  const placed = [];
+  for (const t of anchors) {
+    const { cx, cy } = t;
+    let px = cx, py = cy;
+    for (let i = 1; i < 500; i++) {
+      const nearDot = anchors.some(a => a !== t && Math.hypot(px - a.cx, py - a.cy) < size / 2 + 4);
+      if (!nearDot && !placed.some(p => Math.hypot(px - p.x, py - p.y) < size + 2)) break;
+      const r = size * Math.sqrt(i + 3) / 2;
+      px = Math.max(left, Math.min(right, cx + r * Math.cos(i * 2.4)));
+      py = Math.max(top, Math.min(bottom, cy + r * Math.sin(i * 2.4)));
+    }
+    if (px !== cx || py !== cy) line(cx, cy, px, py, "leader");
+    placed.push({ ...t, x: px, y: py });
+  }
+  return `<svg width="100%" height="${h}" font-size="${font}" aria-hidden="true">${grid}</svg>` + placed.map(t =>
+    `<button type="button" style="left:${t.x}px;top:${t.y}px;width:${size}px;height:${size}px" aria-label="${esc(t.name)} · ${t.points} pts in ${t.played} games · Avg opponent rating ${t.rating.toFixed(1)}">${clubCrest(t.id) || esc(t.name.slice(0, 3))}</button>`).join("");
+}

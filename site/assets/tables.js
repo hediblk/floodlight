@@ -1,8 +1,8 @@
 import {
   $, esc, ordinal, num, pct, bulb, getJSON, setStatus, clubName, clubCrest, loadForm, formDots, formPoints,
-  askData, askTag, loadSlugs, dayKey, parseDay, shortDate, verdict, expandable, baseWeek, dayMs, utcDate, moveBadge, chips, signed,
+  askData, askTag, dayKey, parseDay, shortDate, verdict, expandable, baseWeek, dayMs, utcDate, moveBadge, chips, signed,
 } from "./core.js";
-import { timeSeriesChart, watchChart } from "./charts.js";
+import { opponentChart, timeSeriesChart, watchChart } from "./charts.js";
 import { matchRow, matchPanel, stakeNow } from "./matches.js";
 import { pointsByClub } from "./scorecard.js";
 import { cardChips, offerCard, raceCard } from "./cards.js";
@@ -25,12 +25,12 @@ const nowOf = (t, key) => Math.round(RACE_STAGES[key] ? t.stages[RACE_STAGES[key
 
 export async function showTables(slug) {
   current = slug;
-  let data, matches;
+  let data, matches, clubs;
   try {
-    [data, matches, slugMap] = await Promise.all([
+    [data, matches, clubs] = await Promise.all([
       getJSON(`${slug}.json`),
       getJSON(`matches/${slug}.json`).catch(() => null),
-      loadSlugs(),
+      getJSON("clubs.json").then(c => c.clubs, () => []),
       loadForm().catch(() => {}),
     ]);
   } catch (err) {
@@ -38,10 +38,11 @@ export async function showTables(slug) {
     $("status-text").textContent = "Offline";
     return;
   }
-  if (current === slug) render(data, matches);
+  if (current === slug) render(data, matches, clubs);
 }
 
-function render(data, matches) {
+function render(data, matches, clubs) {
+  slugMap = new Map(clubs.map(t => [t.id, t.slug]));
   const ucl = data.kind === "ucl";
   document.title = `${data.name} forecast ${data.season} · Floodlight`;
   setStatus(data.generated_at, data.data_cutoff);
@@ -56,6 +57,7 @@ function render(data, matches) {
   renderRaces(data);
   showRace(data);
   renderTable(data, matches);
+  showOpponents(data, matches?.matches || [], clubs);
   $("rounds-frame").hidden = $("ko-frame").hidden = $("bracket-frame").hidden = !ucl;
   if (ucl) {
     const subject = { kind: "cl", label: "Champions League", detail: `${data.n_sim.toLocaleString("en-GB")} simulations`, href: "#champions-league",
@@ -303,6 +305,47 @@ $("round-nav").addEventListener("click", (e) => {
 });
 $("round-nav").addEventListener("change", (e) => { if (e.target.id === "round-pick") { if (rMode === "round") rChosen = e.target.value; else rTeam = Number(e.target.value); renderRounds(); } });
 expandable($("rounds"), ".mrow", (row) => matchPanel(rounds.flatMap((r) => r.matches).find((x) => String(x.id) === row.dataset.id), slugMap, "champions-league"));
+
+let opponents = [];
+function showOpponents(data, matches, clubs) {
+  const ratings = new Map(clubs.map(t => [t.id, t.rating]));
+  const games = matches.filter(m => m.status === "FINISHED" && m.score && (data.kind !== "ucl" || m.stage === "LEAGUE_STAGE"));
+  opponents = data.teams.filter(t => t.played).map(t => {
+    const faced = games.filter(m => m.home_id === t.id || m.away_id === t.id)
+      .map(m => ratings.get(m.home_id === t.id ? m.away_id : m.home_id));
+    const rating = faced.length === t.played && faced.every(Number.isFinite)
+      ? faced.reduce((sum, v) => sum + v, 0) / faced.length : null;
+    return { id: t.id, name: t.name, points: t.points, played: t.played, rating };
+  });
+  const frame = $("opponent-frame");
+  frame.hidden = opponents.length < 2 || opponents.some(t => t.rating == null);
+  if (frame.hidden) return;
+  $("opponent-note").textContent = `${data.kind === "ucl" ? "League phase only. " : ""}Each game counts once, using current Floodlight ratings (0–100). Dashed lines show the averages across clubs.`;
+  if (data.kind === "ucl") $("bracket-frame").after(frame);
+  else $("race-frame").before(frame);
+  drawOpponents();
+}
+
+function drawOpponents() {
+  const chart = $("opponent-chart"), w = chart.clientWidth;
+  if (!w || $("opponent-frame").hidden) return;
+  chart.innerHTML = opponentChart(opponents, w);
+  selectOpponent(chart.querySelector("button"));
+}
+
+function selectOpponent(button) {
+  $("opponent-chart").querySelector(".on")?.classList.remove("on");
+  button.classList.add("on");
+  $("opponent-detail").textContent = button.getAttribute("aria-label");
+}
+
+for (const event of ["focusin", "click", "pointerover"]) {
+  $("opponent-chart").addEventListener(event, e => {
+    const button = e.target.closest("button");
+    if (button) selectOpponent(button);
+  });
+}
+watchChart(drawOpponents);
 
 /* ---------- Title race chart & movers ---------- */
 async function showRace(data) {
