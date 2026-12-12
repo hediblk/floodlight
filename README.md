@@ -93,7 +93,7 @@ PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site   # after: py
 3. `scripts/refresh_site.sh`, which runs `scripts/build_site_data.py --refresh` (in-process forecasts + history/receipts/ratings/notes), `scripts/fetch_events.py` (ESPN + UEFA match detail and UCL xG), `scripts/build_insights.py` (`profiles.json` + `highlights.json`), optional `scripts/build_squads.py` and optional `scripts/build_backtest_data.py` when `ENABLE_BACKTEST=1`. Failed competitions retain prior published JSON and timestamps.
 4. `scripts/validate_site_data.py`, `scripts/state.sh push` (R2), `scripts/state.sh d1` (D1 query tables), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deployment ([ADR 0006](docs/adr/0006-cloudflare-hosting.md)).
 
-Local preview: `scripts/state.sh pull && python3 -m http.server -d site 8000`. Instagram templates live in [social/README.md](social/README.md).
+Local preview: `scripts/state.sh pull && python3 -m http.server -d site 8000`.
 
 ## Data quirks and limits
 
