@@ -272,6 +272,26 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
 .m-top { padding-bottom: 14px; }
 .m-lens { align-items: center; margin-top: 10px; }
 .m-lens-label { font: 500 11px/1 var(--mono); letter-spacing: .02em; color: var(--dim); margin-right: 4px; }
+#view-matches.scan .fx-only, #view-matches:not(.scan) .scan-only { display: none; }
+.m-mode { margin: 0 0 14px; }
+.m-mode a.chip { text-decoration: none; }
+.m-mode .chip[aria-current="true"] { border-color: var(--amber); color: var(--amber); }
+.m-mode .chip[aria-current="true"] span { color: var(--amber-t); }
+.s-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-bar input { flex: 1 1 140px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 0; background: none; color: var(--ink); font: 400 13px var(--mono); caret-color: var(--amber); }
+.s-bar .chip-select { flex: none; }
+.s-bar input::placeholder { color: var(--dim); }
+.s-bar input:focus-visible { outline: 1px solid var(--amber); outline-offset: -1px; }
+.s-row { align-items: center; margin-top: 10px; }
+.s-row .m-lens-label { flex: none; min-width: 52px; }
+.s-x::after { content: "×"; margin-left: 2px; font: 500 14px/1 var(--mono); color: var(--amber-t); }
+.s-active { padding-top: 10px; border-top: 1px dashed var(--rule); }
+.s-tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.s-tag { padding: 3px 6px 2px; border: 1px solid var(--rule-2); font: 500 11px/1.3 var(--mono); color: var(--ink-2); }
+.s-tag b { color: var(--amber-t); font-weight: 700; }
+.s-tag small { margin-left: 2px; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+@media (max-width: 759px) { .s-tags { grid-column: 1 / -1; } }
+@media (pointer: coarse) { .s-bar input { font-size: 16px; } }
 .days { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: stretch; margin: 0 -8px; }
 .day-row { --n: 9; position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
 .day-row.dragging { cursor: grabbing; }
