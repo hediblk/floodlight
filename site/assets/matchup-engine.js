@@ -100,11 +100,11 @@ function extraTime([lh, la]) {
   return [win, level, loss];
 }
 
-export function tie(engine, team1, team2, { final = false, secondHome = team1, firstLeg = null, tweaks = NO_TWEAKS } = {}) {
+export function tie(engine, team1, team2, { final = false, neutral = final, extra = true, secondHome = team1, firstLeg = null, tweaks = NO_TWEAKS } = {}) {
   const other = secondHome === team1 ? team2 : team1, legs = final ? [[team1, team2]] : [[other, secondHome], [secondHome, other]], games = [];
   let mass = [1], origin = 0;
   legs.forEach(([home, away], k) => {
-    const sign = home === team1 ? 1 : -1, g = game(engine, home, away, { neutral: final, tweaks });
+    const sign = home === team1 ? 1 : -1, g = game(engine, home, away, { neutral: Array.isArray(neutral) ? neutral[k] : neutral, tweaks });
     games.push({ home, away, ...g });
     if (k === 0 && firstLeg && !final) { origin += (firstLeg[0] - firstLeg[1]) * sign; games[0].played = firstLeg; return; }
     const d = difference(g.grid);
@@ -116,7 +116,7 @@ export function tie(engine, team1, team2, { final = false, secondHome = team1, f
     const d = i + origin; aggregate.set(d, (aggregate.get(d) || 0) + p);
     if (d > 0) win += p; else if (d === 0) level += p; else loss += p;
   });
-  const last = games.at(-1), [ew, el, eloss] = extraTime(last.rates), lastHome = last.home === team1;
+  const last = games.at(-1), [ew, el, eloss] = extra ? extraTime(last.rates) : [0, 1, 0], lastHome = last.home === team1;
   const etWin = lastHome ? ew : eloss, etLoss = lastHome ? eloss : ew, team1Pens = tweaks.pens;
   return {
     p: win + level * (etWin + el * team1Pens), aggregate, games, level,
