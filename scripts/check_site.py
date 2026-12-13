@@ -220,7 +220,7 @@ def visit(context, url, origin, selectors, rows, opened, interactions=()):
     problems = []
     page = context.new_page()
     optional = lambda u: ("/data/match/" in u or "/data/notes/" in u or "/ratings/" in u or "/data/squads/" in u
-                          or u.split("?")[0].endswith("/data/highlights.json"))
+                          or u.split("?")[0].endswith(("/data/highlights.json", "/data/schedule.json")))
     attach_listeners(page, problems, optional=optional)
     page.clock.set_fixed_time(datetime.fromisoformat(origin))
     page.goto(url, wait_until="networkidle")

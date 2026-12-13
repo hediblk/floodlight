@@ -21,6 +21,7 @@ if [[ -n "$fresh" ]]; then
   python scripts/fetch_events.py --data "$candidate/data" --competitions $fresh || warn "Match event ingestion failed; forecasts are still published."
 fi
 python scripts/build_insights.py --data "$candidate/data" || warn "Club profiles and highlights failed; keeping previous files."
+python scripts/build_schedule.py --data "$candidate/data" || warn "Extra competition schedule refresh failed; keeping previous schedule file."
 
 if [[ "${ENABLE_BACKTEST:-0}" == 1 ]]; then
   python scripts/build_backtest_data.py --current-only --site-data "$candidate/data" \
