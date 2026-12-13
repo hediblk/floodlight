@@ -286,6 +286,31 @@ def check_match_conds(v, c):
             require("xg_p" in v, f"{c}: missing required property 'xg_p'")
 
 
+SCHEDULE_COMP = obj({"slug": SLUG, "label": STR, "short": STR}, strict=True)
+
+
+def check_schedule_match(v, c):
+    require(v["home_id"] is not None or v["away_id"] is not None, f"{c}: at least one club ID is required")
+    require(v["home_id"] is None or v["home_id"] != v["away_id"], f"{c}: home_id equals away_id")
+    if v["status"] == "FINISHED":
+        require("score" in v, f"{c}: missing required property 'score'")
+    else:
+        require("score" not in v and "ended" not in v and "pens" not in v, f"{c}: unfinished match cannot have result fields")
+    if "pens" in v:
+        require(v.get("ended") == "PEN", f"{c}: pens requires ended == 'PEN'")
+    if v.get("ended") == "PEN":
+        require("pens" in v, f"{c}: ended == 'PEN' requires pens")
+
+
+SCHEDULE_MATCH = obj(
+    {"id": POS_INT, "comp": SLUG, "kickoff": ts, "status": enum("FINISHED", "TIMED", "POSTPONED", "SUSPENDED", "CANCELLED", "IN_PLAY"),
+     "home": STR, "away": STR, "home_id": ID, "away_id": ID},
+    {"score": SCORE, "stage": STR, "neutral": is_bool, "ended": enum("AET", "PEN"), "pens": SCORE},
+    strict=True,
+    extra=check_schedule_match,
+)
+
+
 MATCH_OBJ = obj(
     {"id": POS_INT, "kickoff": ts, "status": STR, "md": ID, "home": STR, "away": STR, "home_id": ID, "away_id": ID},
     {"elo": PROB3, "score": SCORE, "xg": GOAL2, "xg_source": const("espn"), "miss": MISS_OBJ, "xg_p": PROB3,
@@ -521,6 +546,11 @@ FAMILIES = {
         "generated_at": ts,
         "engines": obj({"europe": MATCHUP_ENGINE}, {s: MATCHUP_ENGINE for s in LEAGUE_SLUGS}, strict=True),
     }, {"goal_calibration": GOAL_CAL}, strict=True),
+    "schedule": obj({
+        "generated_at": ts, "season": SEASON,
+        "competitions": arr(SCHEDULE_COMP),
+        "matches": arr(SCHEDULE_MATCH),
+    }, strict=True),
     "backtest": obj({
         "version": const(1), "season": num(lo=1900, hi=2200, integer=True), "generated_at": ts,
         "calibration_version": STR, "columns": BT_COLS,
@@ -603,8 +633,18 @@ def validate_history(data):
                     f"history team {team['id']}: {metric} series length differs from dates")
 
 
+def validate_schedule(data):
+    unique(data["competitions"], "slug")
+    comp_slugs = {c["slug"] for c in data["competitions"]}
+    overlap = comp_slugs & set(COMPETITIONS)
+    require(not overlap, f"schedule duplicates core competitions {sorted(overlap)}")
+    unique(data["matches"], "id")
+    for match in data["matches"]:
+        require(match["comp"] in comp_slugs, f"schedule match {match['id']}: unknown competition {match['comp']!r}")
+
+
 CHECKS = {"matches": validate_matches, "forecast_receipts": validate_forecast_receipts,
-          "match_events": validate_match_events, "history": validate_history}
+          "match_events": validate_match_events, "history": validate_history, "schedule": validate_schedule}
 
 
 def validate_payload(data, family):
@@ -626,7 +666,7 @@ def file_family(path):
     if len(parts) == 2 and parts == ("backtest", "index.json"):
         return "backtest_index"
     if len(parts) == 1:
-        if path.stem in ("index", "clubs", "crests", "scorecard", "profiles", "matchups", "highlights"):
+        if path.stem in ("index", "clubs", "crests", "scorecard", "profiles", "matchups", "highlights", "schedule"):
             return path.stem
         if path.stem in COMPETITIONS:
             return "ucl" if path.stem == "champions-league" else "league"
@@ -742,6 +782,13 @@ def validate_site_data(data_dir, *, site_dir=None):
             club = clubs.get(data["slug"])
             if club is None or club["id"] != data["club_id"]:
                 errors.append(f"{name}: squad identity differs from clubs.json")
+    clubs_by_id = {club["id"]: club for club in files.get("clubs.json", {}).get("clubs", [])}
+    if "schedule.json" in files and clubs_by_id and files["schedule.json"]["season"] == files["clubs.json"]["season"]:
+        for match in files["schedule.json"]["matches"]:
+            for side in ("home_id", "away_id"):
+                cid = match[side]
+                if cid is not None and cid not in clubs_by_id:
+                    errors.append(f"schedule.json: match {match['id']} references unknown {side} {cid}")
     for crest in files.get("crests.json", {}).values():
         if not (site_dir / crest["path"]).is_file():
             errors.append(f"crests.json: missing asset {crest['path']}")

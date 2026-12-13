@@ -4,7 +4,7 @@ import {
   baseWeek, mondayOf, utcDate, dayMs, signed, share, moveBadge, chips, boardTable,
 } from "./core.js";
 import { clubColors, watchChart, yGrid, spreadLabels, placeLabel } from "./charts.js";
-import { matchPanel, record, BIG_STAKE, stakeNow } from "./matches.js";
+import { matchPanel, record, BIG_STAKE, stakeNow, PENDING, loadExtra, compInfo } from "./matches.js";
 import { spreadPanel } from "./tables.js";
 import { pointsComparison, rollingXg } from "./scorecard.js";
 import { showSquad } from "./squad.js";
@@ -178,19 +178,21 @@ function renderScatter() {
 async function showProfile(club, comparison, squad) {
   document.title = `${club.name}${squad ? " squad" : ""} · Floodlight`;
   const domestic = Boolean(club.league), comp = compBySlug[club.league || "champions-league"];
-  const [table, leagueMatches, ucl, uclMatches, weekly, profiles] = await Promise.all([
+  const [table, leagueMatches, ucl, uclMatches, weekly, profiles, extraData] = await Promise.all([
     domestic ? getJSON(`${club.league}.json`) : null,
     domestic ? getJSON(`matches/${club.league}.json`).catch(() => null) : null,
     club.ucl ? getJSON("champions-league.json").catch((err) => { if (domestic) return null; throw err; }) : null,
     club.ucl ? getJSON("matches/champions-league.json").catch(() => null) : null,
     getJSON(`history/${clubs.season.split("/")[0]}/clubs.json`).catch(() => null),
     domestic ? getJSON("profiles.json").catch(() => null) : null,
+    loadExtra(),
     loadForm().catch(() => {}),
   ]);
   const uclTeam = ucl?.teams.find((t) => t.id === club.id) || null, team = domestic ? table.teams.find((t) => t.id === club.id) : uclTeam;
   const mine = (file, slug) => (file?.matches || []).filter((m) => m.home_id === club.id || m.away_id === club.id).map((m) => ({ ...m, comp: slug, isHome: m.home_id === club.id }));
   const league = domestic ? mine(leagueMatches, club.league) : [], europe = mine(uclMatches, "champions-league"), main = domestic ? league : europe;
-  const all = [...league, ...europe].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  const extra = extraData.matches.filter((m) => m.home_id === club.id || m.away_id === club.id).map((m) => ({ ...m, isHome: m.home_id === club.id }));
+  const all = [...league, ...europe, ...extra].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   profile = new Map(all.map((m) => [`${m.comp}:${m.id}`, m]));
 
   $("p-legend").textContent = `${comp.label} · ${(table || ucl).season} · Strength`;
@@ -210,22 +212,21 @@ async function showProfile(club, comparison, squad) {
       : [["Top 8", pct(team.r16), ""], ["Top 24", pct(stakeNow(team, "top24")), ""], ["Wins the UCL", pct(team.title), `reaches the final ${pct(team.stages.final)}`]])];
   $("p-tiles").innerHTML = tiles.map(([l, v, s]) => `<div class="tile"><h2>${l}</h2><b>${v}</b>${s ? `<span>${s}</span>` : ""}</div>`).join("");
 
-  renderSeason(club, main, domestic ? "League" : "Champions League", domestic ? europe : [], uclTeam);
+  renderSeason(club, main, domestic ? "League" : "Champions League", domestic ? europe : [], uclTeam, all);
   renderGoals(main, domestic ? "League games" : "Champions League games", club.name);
   renderProfile(club, profiles?.season === clubs.season ? profiles : null);
-  const ahead = all.filter((m) => !m.score).slice(0, 6);
-  $("p-next").innerHTML = ahead.length ? `<div class="clist">${ahead.map(clubRow).join("")}</div><p class="note">W/D/L from this club's side; the pick is the likeliest score of the likeliest result.</p>` : '<p class="note">No fixtures left.</p>';
+  renderNext(all);
   renderStakes(club, [
     domestic && leagueMatches && { label: comp.label, team, file: leagueMatches, keys: [team.title >= 2 ? "title" : team.ucl >= 3 && team.ucl <= 97 ? "ucl" : team.releg >= 2 ? "releg" : null].filter(Boolean), words: STAKE_WORDS.league },
     uclTeam && uclMatches && { label: "Champions League", team: uclTeam, file: uclMatches, keys: ["top8", "top24", "title"], words: STAKE_WORDS.ucl },
   ].filter(Boolean));
-  renderResults(club, league, europe);
+  renderResults(club, league, europe, extra, extraData.comps);
   renderStrength(club, comparison, weekly);
   $("p-finish").innerHTML = spreadPanel(team, (domestic ? zones.releg : zones.out).from);
   if (compareAnchor != null) { scrollBy(0, $("p-compare").getBoundingClientRect().top - compareAnchor); compareAnchor = null; }
 }
 
-function renderSeason(club, main, label, europe, uclTeam) {
+function renderSeason(club, main, label, europe, uclTeam, all) {
   const split = (rows) => {
     const s = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, xg: 0, xga: 0, xgn: 0, pts: 0 };
     for (const m of rows.filter((r) => r.score)) {
@@ -236,9 +237,11 @@ function renderSeason(club, main, label, europe, uclTeam) {
     return s;
   };
   const rows = [["Home", split(main.filter((m) => m.isHome))], ["Away", split(main.filter((m) => !m.isHome))], [label, split(main)], ...(europe.some((m) => m.score) ? [["Champions League", split(europe)]] : [])];
-  const form = [...main, ...europe].filter((m) => m.score).sort((a, b) => b.kickoff.localeCompare(a.kickoff)).slice(0, 6).reverse().map((m) => {
+  const form = all.filter((m) => m.score).slice(-6).map((m) => {
     const r = sideResult(m), [gf, ga] = sidePair(m.score, m.isHome);
-    return `<span class="form r${r}" data-tip="${esc(`${RESULT_WORD[r]} ${gf}–${ga} ${m.isHome ? "v" : "at"} ${clubName(m.isHome ? m.away_id : m.home_id, m.isHome ? m.away : m.home, "inline")} · ${shortDate(m.kickoff)}`)}" tabindex="0">${RESULT[r]}</span>`;
+    const pen = m.pens ? ` (${sidePair(m.pens, m.isHome).join("–")} pen)` : m.ended === "AET" ? " (AET)" : "";
+    const vs = m.neutral || m.isHome ? "v" : "at";
+    return `<span class="form r${r}" data-tip="${esc(`${RESULT_WORD[r]} ${gf}–${ga}${pen} ${vs} ${clubName(m.isHome ? m.away_id : m.home_id, m.isHome ? m.away : m.home, "inline")} · ${shortDate(m.kickoff)}`)}" tabindex="0">${RESULT[r]}</span>`;
   }).join("");
   $("p-season").innerHTML = `${boardTable(["", "P", "W", "D", "L", "GF", "GA", "xG", "xGA", "Pts"], rows.map(([nm, s]) =>
     `<tr><td class="l">${nm}</td><td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td class="b">${s.gf}</td><td>${s.ga}</td><td>${s.xgn ? dec(s.xg) : "–"}</td><td>${s.xgn ? dec(s.xga) : "–"}</td><td class="b">${s.pts}</td></tr>`), { cls: "stats", leftFirst: true, raw: true })}
@@ -290,15 +293,35 @@ function renderProfile(club, profiles) {
     <p class="note">Understat shots and ESPN match stats${box < p.games ? ` (ESPN covers ${box} of these games)` : ""}. Rates are pulled toward the league average, so short runs rarely earn a label; Strong is 0.8 and Very strong 1.5 standard deviations from it. Not adjusted for opponents, and none of it feeds the forecasts.</p>`;
 }
 
+function renderNext(all) {
+  const upcoming = all.filter((m) => !m.score);
+  let expanded = false;
+  const note = `W/D/L from this club's side; the pick is the likeliest score of the likeliest result.${upcoming.some((m) => m.extra && m.p) ? " Cup and super-cup predictions are for 90 minutes." : ""}`;
+  const paint = () => {
+    if (!upcoming.length) { $("p-next").innerHTML = '<p class="note">No fixtures left.</p>'; return; }
+    const shown = expanded ? upcoming : upcoming.slice(0, 6);
+    const btn = upcoming.length > 6 ? `<button type="button" class="more-btn" id="p-next-more">${expanded ? "Show next 6" : `Show all ${upcoming.length} fixtures`}</button>` : "";
+    $("p-next").innerHTML = `<div class="clist">${shown.map(clubRow).join("")}</div>${btn}<p class="note">${note}</p>`;
+  };
+  $("p-next").onclick = (e) => { if (e.target.closest("#p-next-more")) { expanded = !expanded; paint(); } };
+  paint();
+}
+
 function clubRow(m) {
   const opp = m.isHome ? m.away : m.home, oppId = m.isHome ? m.away_id : m.home_id, p = sideProbs(m, m.isHome), top = Math.max(...(p || [0])), r = m.score ? sideResult(m) : -1;
-  const cells = p ? `<span class="m-probs">${p.map((q, i) => `<span class="pc${q === top ? " fav" : ""}${i === r ? " act" : ""}" data-tip="${esc(`${RESULT_WORD[i]}: <b>${(q * 100).toFixed(1)}%</b>`)}"><i style="background:${bulb(q, top)}"></i><b>${RESULT[i]}</b>${Math.round(q * 100)}</span>`).join("")}</span>` : "";
+  const cells = p ? `<span class="m-probs">${p.map((q, i) => `<span class="pc${q === top ? " fav" : ""}${i === r ? " act" : ""}" data-tip="${esc(`${RESULT_WORD[i]}: <b>${(q * 100).toFixed(1)}%</b>`)}"><i style="background:${bulb(q, top)}"></i><b>${RESULT[i]}</b>${Math.round(q * 100)}</span>`).join("")}</span>` : '<span class="m-probs none">No forecast</span>';
   const sc = m.score ? `<span class="res r${r}">${RESULT[r]}</span> ${sidePair(m.score, m.isHome).join("–")}` : m.p ? `<span class="xp">${sidePair(callScore(m), m.isHome).join("–")}</span>` : "";
-  const v = verdict(m), badge = v ? `<span class="m-verdict ${v.hit ? "hit" : "miss"}">${v.hit ? "Called" : "Missed"}${v.exact ? "<em>Exact</em>" : ""}</span>` : `<span class="m-verdict pick">${new Date(m.kickoff) < Date.now() ? "Result pending" : clock(m.kickoff)}</span>`;
-  const rival = clubs.clubs.find((c) => c.id === oppId);
+  const v = verdict(m), pending = PENDING[m.reported || m.status];
+  const badge = v ? `<span class="m-verdict ${v.hit ? "hit" : "miss"}">${v.hit ? "Called" : "Missed"}${v.exact ? "<em>Exact</em>" : ""}</span>`
+    : m.score ? `<span class="m-verdict wait">${m.pens ? `Pens ${sidePair(m.pens, m.isHome).join("–")}` : m.ended === "AET" ? "AET" : "FT"}</span>`
+    : pending ? `<span class="m-verdict wait">${pending}</span>`
+    : `<span class="m-verdict pick">${new Date(m.kickoff) < Date.now() ? "Result pending" : clock(m.kickoff)}</span>`;
+  const rival = oppId != null ? clubs.clubs.find((c) => c.id === oppId) : null;
   const tough = !m.score && rival ? ` <i class="diff${rival.rating_rank <= 10 ? " hard" : rival.rating_rank > clubs.clubs.length - 30 ? " easy" : ""}" data-tip="${esc(`Strength ${dec(rival.rating)} · #${rival.rating_rank} of ${clubs.clubs.length}`)}">#${rival.rating_rank}</i>` : "";
+  const comp = compInfo(m.comp), vs = m.neutral ? '<small title="Neutral ground">N</small>' : `<small>${m.isHome ? "v" : "at"}</small>`;
+  const link = compBySlug[m.comp] ? matchLink(m) : '<span class="c-go" aria-hidden="true"></span>';
   return `<div class="crow" role="button" tabindex="0" aria-expanded="false" data-key="${m.comp}:${m.id}"><span class="c-when">${new Date(m.kickoff).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
-    <span class="c-comp">${esc(compBySlug[m.comp].short)}</span><span class="c-opp"><small>${m.isHome ? "v" : "at"}</small> ${clubName(oppId, opp)}${tough}</span><span class="c-score">${sc}</span>${cells}${badge}${matchLink(m)}</div>`;
+    <span class="c-comp" title="${esc(comp.label)}">${esc(comp.short)}</span><span class="c-opp">${vs} ${clubName(oppId, opp)}${tough}</span><span class="c-score">${sc}</span>${cells}${badge}${link}</div>`;
 }
 
 function renderStakes(club, groups) {
@@ -315,21 +338,28 @@ function renderStakes(club, groups) {
   }).join("")}</div><p class="note">${esc(club.name)}'s ${b.words[b.key]}: <b>${pct(stakeNow(b.team, b.key))}</b> now, and after each result. Games that move it ${BIG_STAKE[b.key]} points or more.</p>`).join("");
 }
 
-function renderResults(club, league, europe) {
-  const groups = [club.league && { slug: club.league, label: compBySlug[club.league].label, matches: league },
-    club.ucl && { slug: "champions-league", label: "Champions League", matches: europe, leaguePhaseOnly: true }].filter(Boolean);
+function renderResults(club, league, europe, extra, extraComps) {
+  const extraGroups = extraComps.map((c) => ({ slug: c.slug, label: c.label, matches: extra.filter((m) => m.comp === c.slug), core: false }))
+    .filter((g) => g.matches.some((m) => m.status === "FINISHED" && m.score));
+  const groups = [club.league && { slug: club.league, label: compBySlug[club.league].label, matches: league, core: true },
+    club.ucl && { slug: "champions-league", label: "Champions League", matches: europe, leaguePhaseOnly: true, core: true },
+    ...extraGroups].filter(Boolean);
   let sel = groups.find((g) => g.slug === club.league)?.slug || groups[0].slug;
   const paint = () => {
     const g = groups.find((x) => x.slug === sel), played = g.matches.filter((m) => m.status === "FINISHED" && m.score).reverse(), r = record(played);
-    const bar = [...played].reverse().filter((m) => m.p);
+    $("p-results-legend").textContent = g.core ? "Results against the model" : "Results";
+    const bar = g.core ? [...played].reverse().filter((m) => m.p) : [];
     const strip = bar.length < 2 ? "" : `<div class="callstrip" role="group" aria-label="Chance the model gave each actual result"><span class="cs-axis"><em>100%</em><em>50%</em><em>0</em></span><div class="cs-bars">${bar.map((m) => {
       const v = verdict(m), sr = sideResult(m), [gf, ga] = sidePair(m.score, m.isHome), opp = m.isHome ? m.away : m.home;
       const tip = `${RESULT_WORD[sr]} ${gf}–${ga} ${m.isHome ? "v" : "at"} ${clubName(m.isHome ? m.away_id : m.home_id, opp, "inline")} · ${shortDate(m.kickoff)}<br>${v.hit ? "Called" : "Missed"}: the model gave it <b>${pct1(v.given)}</b>`;
       return `<a class="cs ${v.hit ? "hit" : "miss"}" href="#match/${m.comp}/${m.id}" data-tip="${esc(tip)}" aria-label="${esc(`${RESULT_WORD[sr]} ${gf}–${ga} ${m.isHome ? "v" : "at"} ${opp}, ${shortDate(m.kickoff)}: ${v.hit ? "called" : "missed"}, the model gave it ${pct1(v.given)}. Match page`)}"><i style="height:${Math.round(v.given * 100)}%"></i><b>${RESULT[sr]}</b></a>`;
     }).join("")}</div></div><p class="key"><span><i class="k-lamp hit"></i>Called</span><span><i class="k-lamp miss"></i>Missed</span><span>Height: chance given to the result</span></p>`;
+    const lead = g.core
+      ? `<p class="lead">Called <b>${r.hits} of ${r.n}</b> results · <b>${r.exact}</b> exact score${r.exact === 1 ? "" : "s"} · gave the actual result <b>${r.n ? pct1(r.given) : "–"}</b> on average.</p>`
+      : `<p class="lead"><b>${played.length}</b> ${played.length === 1 ? "result" : "results"} · no saved pre-match forecast.</p>`;
     $("p-results").innerHTML = `${groups.length > 1 ? `<div class="chips" role="group" aria-label="Results by competition">${chips(groups.map((x) => [x.slug, x.label]), sel, "pcomp")}</div>` : ""}
-      ${pointsComparison(club, g.matches, g.leaguePhaseOnly, $("p-results").clientWidth)}
-      ${played.length ? `<p class="lead">Called <b>${r.hits} of ${r.n}</b> results · <b>${r.exact}</b> exact score${r.exact === 1 ? "" : "s"} · gave the actual result <b>${r.n ? pct1(r.given) : "–"}</b> on average.</p>${strip}<div class="clist">${played.map(clubRow).join("")}</div><p class="note">Tap a game for its likeliest scores.</p>` : '<p class="note">No games played yet.</p>'}`;
+      ${g.core ? pointsComparison(club, g.matches, g.leaguePhaseOnly, $("p-results").clientWidth) : ""}
+      ${played.length ? `${lead}${strip}<div class="clist">${played.map(clubRow).join("")}</div>${g.core ? '<p class="note">Tap a game for its likeliest scores.</p>' : ""}` : '<p class="note">No games played yet.</p>'}`;
   };
   $("p-results").onclick = (e) => { const b = e.target.closest("button[data-pcomp]"); if (b) { sel = b.dataset.pcomp; paint(); } };
   paint();
@@ -416,7 +446,7 @@ function renderStrength(club, comparison, history) {
   drawRatingHistory();
 }
 
-const panelFor = (row) => { const m = profile.get(row.dataset.key); return matchPanel(m, new Map(clubs.clubs.filter((c) => c.id !== (m.isHome ? m.home_id : m.away_id)).map((c) => [c.id, c.slug])), m.comp); };
+const panelFor = (row) => { const m = profile.get(row.dataset.key); return matchPanel(m, new Map(clubs.clubs.map((c) => [c.id, c.slug])), m.comp, m.isHome ? m.home_id : m.away_id); };
 expandable($("p-next"), ".crow", panelFor);
 expandable($("p-results"), ".crow", panelFor);
 $("p-strength").addEventListener("click", (e) => {

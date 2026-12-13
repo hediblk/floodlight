@@ -87,6 +87,7 @@ export function getJSON(path) {
 }
 
 export const loadSlugs = () => getJSON("clubs.json").then((c) => new Map(c.clubs.map((x) => [x.id, x.slug])), () => new Map());
+export const loadScheduleRaw = () => getJSON("schedule.json").catch(() => null);
 
 let crests = {};
 export async function loadCrests() { crests = await getJSON("crests.json"); }
@@ -122,7 +123,7 @@ export function verdict(m) {
   const actual = outcome(m.score), [h, a] = callScore(m);
   return { hit: pick(m.p) === actual, exact: h === m.score[0] && a === m.score[1], given: m.p[actual], actual };
 }
-export const sideProbs = (m, home) => (home ? m.p : [m.p[2], m.p[1], m.p[0]]);
+export const sideProbs = (m, home) => (!m.p ? null : home ? m.p : [m.p[2], m.p[1], m.p[0]]);
 export const sidePair = (pair, home) => (home ? pair : [pair[1], pair[0]]);
 export const askData = (subject) => `data-ask="${esc(JSON.stringify(subject))}"`;
 export const askTag = '<button type="button" class="ask-tag" data-ask-entry>Ask</button>';
@@ -130,20 +131,26 @@ export const askTag = '<button type="button" class="ask-tag" data-ask-entry>Ask<
 const results = new Map();
 let formLoaded = null;
 export function loadForm() {
-  return formLoaded ||= Promise.all(COMPS.map((c) => getJSON(`matches/${c.slug}.json`).catch(() => null))).then((files) => {
+  return formLoaded ||= Promise.all([...COMPS.map((c) => getJSON(`matches/${c.slug}.json`).catch(() => null)), loadScheduleRaw(), getJSON("index.json").catch(() => null)]).then((res) => {
+    const index = res.pop(), sched = res.pop(), season = index?.[0]?.season;
+    const files = [...res, sched && season && sched.season === season ? sched : null];
     results.clear();
     const add = (id, m, h) => {
+      if (id == null) return;
       const o = outcome(m.score), [gf, ga] = sidePair(m.score, h), r = h ? o : 2 - o;
+      const pen = m.pens ? ` (${sidePair(m.pens, h).join("–")} pen)` : m.ended === "AET" ? " (AET)" : "";
+      const vs = m.neutral || h ? "v" : "at";
       (results.get(id) || results.set(id, []).get(id)).push({
-        k: m.kickoff, r, h, o: h ? m.away_id : m.home_id, gf, ga,
-        tip: `${["Win", "Draw", "Loss"][r]} ${gf}–${ga} ${h ? "v" : "at"} ${esc(h ? m.away : m.home)} · ${shortDate(m.kickoff)}`,
+        k: m.kickoff, r, h, neutral: Boolean(m.neutral), o: h ? m.away_id : m.home_id, gf, ga,
+        tip: `${["Win", "Draw", "Loss"][r]} ${gf}–${ga}${pen} ${vs} ${esc(h ? m.away : m.home)} · ${shortDate(m.kickoff)}`,
       });
     };
     for (const f of files) for (const m of f?.matches || []) if (m.score) { add(m.home_id, m, true); add(m.away_id, m, false); }
     for (const list of results.values()) list.sort((a, b) => a.k.localeCompare(b.k));
   });
 }
-export const played = (id, before = "9999", home) => (results.get(id) || []).filter((x) => x.k < before && (home == null || x.h === home));
+export const played = (id, before = "9999", home) =>
+  (id == null ? [] : results.get(id) || []).filter((x) => x.k < before && (home == null || (!x.neutral && x.h === home)));
 export function formDots(id, before, n = 5, home) {
   const last = played(id, before, home).slice(-n);
   return last.length ? `<span class="fdots" role="img" aria-label="Last ${last.length}: ${last.map((x) => "WDL"[x.r]).join(" ")}">${last.map((x) => `<i class="r${x.r}" data-tip="${x.tip}"></i>`).join("")}</span>` : "";
@@ -155,7 +162,7 @@ export function streak(id, before) {
   const won = run((x) => x.r === 0), lost = run((x) => x.r === 2), unbeaten = run((x) => x.r !== 2), winless = run((x) => x.r !== 0);
   return won >= 3 ? `Won ${won} straight` : lost >= 3 ? `Lost ${lost} straight` : unbeaten >= 4 ? `Unbeaten in ${unbeaten}` : winless >= 4 ? `Winless in ${winless}` : "";
 }
-export const meetings = (a, b, before, n = 5) => played(a, before).filter((x) => x.o === b).slice(-n).reverse();
+export const meetings = (a, b, before, n = 5) => (a == null || b == null ? [] : played(a, before).filter((x) => x.o === b).slice(-n).reverse());
 
 let siteRun = null, statusSource = null;
 export async function loadRun() {

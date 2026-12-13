@@ -24,7 +24,7 @@ Floodlight forecasts domestic league tables (`PL`, `PD`, `BL1`, `SA`, `FL1`) and
 | `migrations/` | Cloudflare D1 SQL schemas (`0001_football.sql`, `0002_ask_merge_sessions.sql`, `0003_ask_drop_legacy_sessions.sql`) |
 | `scripts/build_site_data.py` | In-process refresh (`--refresh`) and JSON export/history builder |
 | `scripts/refresh_site.sh`, `scripts/state.sh` | Daily pipeline orchestration; R2 state pull/push and D1 loading ([ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) |
-| `scripts/fetch_events.py`, `scripts/build_insights.py`, `scripts/build_squads.py` | ESPN/UEFA match detail + UCL xG, profiles/highlights, EA squad references |
+| `scripts/fetch_events.py`, `scripts/build_insights.py`, `scripts/build_schedule.py`, `scripts/build_squads.py` | ESPN/UEFA match detail + UCL xG, profiles/highlights, extra competitive schedule, EA squad references |
 | `scripts/validate_site_data.py`, `scripts/check_site.py`, `scripts/stamp_assets.py` | Zero-dep JSON contract validator, headless Chromium check, deploy asset versioning |
 | `scripts/archive_odds.py`, `scripts/archive_results.py`, `scripts/backfill_history.py`, `scripts/build_backtest_data.py`, `scripts/d1_sql.py`, `scripts/sync_club_crests.py` | Odds/results archiving, `--as-of` history backfill, backtest export, D1 SQL generator, crest sync |
 | `site/index.html`, `site/assets/` | Static site markup, CSS, ES modules (`charts.js`, `core.js`, views, engines) and minified SVG crests |
