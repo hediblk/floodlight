@@ -124,7 +124,7 @@ export function verdict(m) {
   return { hit: pick(m.p) === actual, exact: h === m.score[0] && a === m.score[1], given: m.p[actual], actual };
 }
 export const sideProbs = (m, home) => (!m.p ? null : home ? m.p : [m.p[2], m.p[1], m.p[0]]);
-export const sidePair = (pair, home) => (home ? pair : [pair[1], pair[0]]);
+export const sidePair = (pair, home) => (home ? [pair[0], pair[1]] : [pair[1], pair[0]]);
 export const askData = (subject) => `data-ask="${esc(JSON.stringify(subject))}"`;
 export const askTag = '<button type="button" class="ask-tag" data-ask-entry>Ask</button>';
 

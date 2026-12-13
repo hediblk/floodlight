@@ -1,10 +1,10 @@
 import {
   LEAGUES, compBySlug, $, esc, getJSON, setStatus, REFRESH_UTC, ordinal, pct, pct1, dec, verdict, sideProbs, sidePair,
-  outcome, expandable, bulb, shortDate, clock, callScore, clubName, loadForm, formDots, streak, xgBy, askData,
+  outcome, expandable, bulb, shortDate, dayKey, clock, callScore, clubName, loadForm, formDots, streak, xgBy, askData,
   baseWeek, mondayOf, utcDate, dayMs, signed, share, moveBadge, chips, boardTable,
 } from "./core.js";
 import { clubColors, watchChart, yGrid, spreadLabels, placeLabel } from "./charts.js";
-import { matchPanel, record, BIG_STAKE, stakeNow, PENDING, loadExtra, compInfo } from "./matches.js";
+import { matchPanel, record, BIG_STAKE, stakeNow, PENDING, loadExtra, compInfo, koLine } from "./matches.js";
 import { spreadPanel } from "./tables.js";
 import { pointsComparison, rollingXg } from "./scorecard.js";
 import { showSquad } from "./squad.js";
@@ -207,9 +207,14 @@ async function showProfile(club, comparison, squad) {
   if (squad) return showSquad(club, clubs.season.split("/")[0]);
 
   const zones = Object.fromEntries((table || ucl).zones.map((z) => [z.key, z]));
+  const cupTiles = (extraData.tournamentsByClub?.get(club.id) || []).map(({ tournament: t, contender: c }) => {
+    const sub = t.format === "final" ? `v ${esc(c.opp)} · ${shortDate(t.nextKickoff)}` : `${c.inFinal ? "In the final" : `Final ${pct(c.final * 100)}`} · ${t.contenders.length} clubs`;
+    return [esc(t.label), pct(c.trophy * 100), `${sub} · <a href="#matches/${dayKey(new Date(t.nextKickoff))}?comp=${t.comp}">Cup chances →</a>`];
+  });
   const tiles = [["Projected points", Math.round(team.xpts), `80% range ${team.p10}–${team.p90}`],
     ...(domestic ? [["Title", pct(team.title), ""], [`Top ${zones.ucl.to}`, pct(team.ucl), ""], ...(team.releg >= 1 ? [["Relegation", pct(team.releg), ""]] : []), ...(uclTeam ? [["Wins the UCL", pct(uclTeam.title), `Top 8 ${pct(uclTeam.r16)} · final ${pct(uclTeam.stages.final)}`]] : [])]
-      : [["Top 8", pct(team.r16), ""], ["Top 24", pct(stakeNow(team, "top24")), ""], ["Wins the UCL", pct(team.title), `reaches the final ${pct(team.stages.final)}`]])];
+      : [["Top 8", pct(team.r16), ""], ["Top 24", pct(stakeNow(team, "top24")), ""], ["Wins the UCL", pct(team.title), `reaches the final ${pct(team.stages.final)}`]]),
+    ...cupTiles];
   $("p-tiles").innerHTML = tiles.map(([l, v, s]) => `<div class="tile"><h2>${l}</h2><b>${v}</b>${s ? `<span>${s}</span>` : ""}</div>`).join("");
 
   renderSeason(club, main, domestic ? "League" : "Champions League", domestic ? europe : [], uclTeam, all);
@@ -296,7 +301,8 @@ function renderProfile(club, profiles) {
 function renderNext(all) {
   const upcoming = all.filter((m) => !m.score);
   let expanded = false;
-  const note = `W/D/L from this club's side; the pick is the likeliest score of the likeliest result.${upcoming.some((m) => m.extra && m.p) ? " Cup and super-cup predictions are for 90 minutes." : ""}`;
+  const hasKo = upcoming.some((m) => m.ko), hasExtra90 = upcoming.some((m) => m.extra && m.p);
+  const note = `W/D/L bulbs are 90-minute chances from this club's side; the pick is the likeliest score of the likeliest result.${hasKo ? " Cup progression and trophy odds follow each competition's tie-break rules." : hasExtra90 ? " Cup and European predictions are for 90 minutes." : ""}`;
   const paint = () => {
     if (!upcoming.length) { $("p-next").innerHTML = '<p class="note">No fixtures left.</p>'; return; }
     const shown = expanded ? upcoming : upcoming.slice(0, 6);
@@ -321,7 +327,7 @@ function clubRow(m) {
   const comp = compInfo(m.comp), vs = m.neutral ? '<small title="Neutral ground">N</small>' : `<small>${m.isHome ? "v" : "at"}</small>`;
   const link = compBySlug[m.comp] ? matchLink(m) : '<span class="c-go" aria-hidden="true"></span>';
   return `<div class="crow" role="button" tabindex="0" aria-expanded="false" data-key="${m.comp}:${m.id}"><span class="c-when">${new Date(m.kickoff).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
-    <span class="c-comp" title="${esc(comp.label)}">${esc(comp.short)}</span><span class="c-opp">${vs} ${clubName(oppId, opp)}${tough}</span><span class="c-score">${sc}</span>${cells}${badge}${link}</div>`;
+    <span class="c-comp" title="${esc(comp.label)}">${esc(comp.short)}</span><span class="c-opp">${vs} ${clubName(oppId, opp)}${tough}</span><span class="c-score">${sc}</span>${cells}${badge}${link}${koLine(m, "c-ko")}</div>`;
 }
 
 function renderStakes(club, groups) {

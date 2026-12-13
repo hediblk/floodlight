@@ -362,6 +362,30 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 .m-exp:empty::before { content: none; }
 .matter.by-team { margin-top: 0; }
 .matter .m-swing { contain: inline-size; grid-column: 2 / -1; margin-top: 6px; font: 500 12px/1.4 var(--mono); color: var(--dim); }
+.m-ko, .c-ko { contain: inline-size; margin-top: 4px; font: 500 11.5px/1.45 var(--mono); color: var(--dim); }
+.m-ko { grid-column: 2 / -1; }
+.c-ko { grid-column: 2 / -2; }
+.ko-lbl { font: 800 11px/1 var(--sign); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin-right: 6px; }
+.m-ko b, .c-ko b { color: var(--ink); font-weight: 700; }
+.m-ko b.lit, .c-ko b.lit { color: var(--amber-t); }
+.ko-sep { margin: 0 4px; color: var(--rule); }
+.ko-rule { display: inline-block; margin-left: 6px; padding: 1px 5px; border: 1px solid var(--rule); font: 700 10px/1.3 var(--sign); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; vertical-align: 1px; }
+.panel .ko-block { grid-column: 1 / -1; min-width: 0; padding-bottom: 14px; border-bottom: 1px solid var(--rule-2); }
+.ko-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; margin: 0 0 8px; font: 700 15px/1.2 var(--sign); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.ko-head b { color: var(--ink); font: 700 13px/1 var(--mono); letter-spacing: 0; margin-left: 6px; }
+.ko-trophy { margin: 10px 0 0; font: 500 12px/1.5 var(--mono); color: var(--ink-2); }
+.ko-trophy b { color: var(--ink); }
+.cup-grid { display: grid; gap: 22px 28px; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); }
+.cup-card { min-width: 0; }
+.cup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.cup-head h3 { margin: 0; font: 800 15px/1.1 var(--sign); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
+.cup-head a.more { margin: 0; }
+.cup-board td a { color: inherit; text-decoration: none; }
+.cup-board td a:hover { color: var(--amber-t); }
+.cup-p { display: inline-flex; align-items: center; gap: 7px; justify-content: flex-end; }
+.cup-p i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.cup-p b { color: var(--ink); font-weight: 700; }
+.cup-in { font: 700 11px/1 var(--sign); letter-spacing: .12em; text-transform: uppercase; color: var(--amber-t); }
 
 .panel { display: grid; gap: 18px 36px; padding: 14px 8px 18px 60px; margin: 0 -8px; background: var(--panel); }
 @media (min-width: 900px) { .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); } }
@@ -433,6 +457,8 @@ table.rank { min-width: 720px; }
 .tile h2 { margin: 0; font: 800 12px/1.2 var(--sign); letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .tile b { display: block; margin-top: 6px; font: 900 34px/1 var(--sign); color: var(--ink); }
 .tile span { display: block; margin-top: 4px; font-size: 11px; color: var(--dim); }
+.tile span a { color: var(--amber-t); text-decoration: none; }
+.tile span a:hover { text-decoration: underline; }
 .pair { display: grid; gap: 0 24px; }
 table.stats td, table.stats th { padding-left: 6px; padding-right: 6px; }
 table.stats td.l { font: 700 15px/1 var(--sign); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
@@ -1412,6 +1438,8 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .c-score { grid-area: score; justify-self: end; }
   .crow .m-probs { grid-area: probs; }
   .crow .c-go { grid-area: go; }
+  .m-ko, .c-ko { grid-column: 1 / -1; }
+  .ko-block .wi-key { grid-template-columns: 1fr; }
   .srow { grid-template-columns: minmax(0, 1fr) 28px; }
   .srow .s-res { grid-column: 1; }
   .srow .c-go { grid-column: 2; grid-row: 1 / span 2; }
