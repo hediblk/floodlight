@@ -112,20 +112,32 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
   <div id="view-matches" hidden>
     <fieldset class="frame m-top">
       <legend>Matches</legend>
-      <div class="days" id="days"></div>
-      <div class="chips" id="m-chips" role="group" aria-label="Competition"></div>
-      <div class="chips m-lens" id="m-lens" role="group" aria-labelledby="m-lens-label">
+      <nav class="chips m-mode" aria-label="Matches view">
+        <a class="chip" id="m-mode-fx" href="#matches" aria-current="true">Fixtures</a>
+        <a class="chip" id="m-mode-scan" href="#matches/scan" aria-current="false">Scanner<span id="m-scan-n"></span></a>
+      </nav>
+      <div class="days fx-only" id="days"></div>
+      <div class="chips fx-only" id="m-chips" role="group" aria-label="Competition"></div>
+      <div class="chips m-lens fx-only" id="m-lens" role="group" aria-labelledby="m-lens-label">
         <span class="m-lens-label" id="m-lens-label">Judge calls by</span>
         <button type="button" class="chip" data-lens="score" aria-pressed="true">Score</button>
         <button type="button" class="chip" data-lens="xg" aria-pressed="false">xG</button>
       </div>
+      <div class="scan-only" id="m-scan">
+        <div class="s-bar">
+          <input type="search" id="s-q" placeholder="Team or league" aria-label="Search team or league" autocomplete="off" spellcheck="false">
+          <span class="chip-select"><select id="s-sort" aria-label="Sort fixtures"></select></span>
+        </div>
+        <div id="s-chips"></div>
+        <div id="s-active"></div>
+      </div>
     </fieldset>
-    <fieldset class="frame" id="m-matter" hidden>
+    <fieldset class="frame fx-only" id="m-matter" hidden>
       <legend>Games that matter · next 7 days</legend>
       <div class="mlist by-team matter" id="m-matter-list"></div>
     </fieldset>
     <div id="m-day" aria-live="polite"></div>
-    <fieldset class="frame" id="m-scorecard" hidden>
+    <fieldset class="frame fx-only" id="m-scorecard" hidden>
       <legend>Scorecard · this season</legend>
       <div class="scroll"><table class="board record" id="m-record-table"></table></div>
       <p class="sc-line" id="m-misses" hidden></p>

@@ -85,6 +85,7 @@ def routes(data):
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
                ["#m-matter:not([hidden]) .mrow"], "#m-matter .panel a[href^='#match/']"),
+              ("#matches/scan", ["#s-chips .chip", "#m-day .day-head"], [], None),
               ("#clubs", ["#c-hero h1", "#c-rank tbody tr", "#c-scatter svg"], [], None),
               ("#model/ratings", ["#c-factors b"], [], None)]
     fixtures = [(slug, m) for slug in COMPETITIONS if (mf := load(f"matches/{slug}.json")) for m in mf["matches"]]

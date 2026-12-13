@@ -5,6 +5,7 @@ import {
 } from "./core.js";
 import { renderScorecardTable } from "./scorecard.js";
 import { cardChips, offerCard, roundCard } from "./cards.js";
+import { showScan, scanCount } from "./scan.js";
 
 const OUTCOMES = ["Home win", "Draw", "Away win"];
 export const PENDING = { POSTPONED: "Postponed", SUSPENDED: "Suspended", CANCELLED: "Cancelled" };
@@ -42,9 +43,16 @@ export async function showMatches(param) {
   try { await load(); } catch (err) { $("m-day").innerHTML = `<p class="note">Matches could not be loaded (${esc(err.message)}).</p>`; return; }
   await loadForm().catch(() => {});
   setStatus(data.latest.generated_at);
+  const scan = /^scan(\?|$)/.test(param || "");
+  $("view-matches").classList.toggle("scan", scan);
+  $("m-mode-fx").setAttribute("aria-current", String(!scan));
+  $("m-mode-scan").setAttribute("aria-current", String(scan));
+  if (scan) { document.title = "Scanner · Floodlight"; return showScan(data, param.slice(5)); }
+  $("m-scan-n").textContent = scanCount(data);
   const next = /^\d{4}-\d{2}-\d{2}$/.test(param || "") ? param : dayKey(new Date());
   slide = day && next !== day ? { days: Math.round((parseDay(next) - parseDay(day)) / 864e5), from: dragOffset } : null;
   dragOffset = 0; day = next;
+  $("m-mode-fx").href = `#matches/${day}`;
   render();
   slide = null;
   if (!matterShown) { matterShown = true; await renderMatter(); }
@@ -180,7 +188,7 @@ function verdictBadge(m, l = "score") {
   return `<span class="m-verdict pick">Pick <b>${h}–${a}</b></span>`;
 }
 
-const spread = (vs) => Math.max(...vs.filter((v) => v != null)) - Math.min(...vs.filter((v) => v != null));
+export const spread = (vs) => Math.max(...vs.filter((v) => v != null)) - Math.min(...vs.filter((v) => v != null));
 export function stakeLines(m, slug) {
   return (m.stakes?.teams || []).flatMap((t) => stakeKinds(slug).filter(([k]) => t[k]).map(([key, word, race]) => ({ team: t, key, word, race, values: t[key] })))
     .filter((l) => spread(l.values) >= BIG_STAKE[l.key]).sort((a, b) => spread(b.values) - spread(a.values));
