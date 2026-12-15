@@ -193,7 +193,7 @@ CREATE TABLE tennis_runs (
 
 ### Site
 
-DESIGN.md's scoreboard rules apply unchanged: amber as the single lit accent, red for elimination and misses, green for calls, mono numbers, legend-cut frames, ruled boards, bulbs for chances, no new hues and no new motion.
+DESIGN.md's scoreboard rules apply, with one exception decided on 15 December 2026: Tennis has its own palette (ball yellow accent, sky blue secondary ink, deep blue ground), swapped in through the same tokens, so each sport has its own look. Inside Tennis the rules hold: one lit accent, red for elimination and misses, green for calls, mono numbers, legend-cut frames, ruled boards, bulbs for chances and no new motion.
 
 - **Navigation.** A Football · Tennis switch beside the logo (decision U6). Tennis has its own section tabs: Tournaments, Matches, Players and Model, under `#tennis/...` routes.
 - **Tournament page.** The hero is the favourite's title chance at poster scale, with surface, level and dates as dim captions. A ruled "Title odds" board lists player, seed, country code, rating, and reach-round chances as hairline meters. The draw view reuses the Champions League bracket's ruled cells, split into eighths for 128-player draws, with a section strip to move between them. Each match shows two bulbs whose brightness is the chance and a ruled box on the winner. Below that, a race chart of title chances by day uses solid amber, `--series-2` and `--series-3` lines for the top three, with end labels.
@@ -222,7 +222,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 | 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | PR #136: frozen surface Elo, 2012–19 fit, 2020–25 replay, history through 2026. Open: market score, Challengers ablation, numerical baselines, the one-time 2026 holdout |
 | 3. Draw engine and tournament forecasts | B | 1, 2 (rating interface) | M | Codex | 22 Dec | PR #137: exact draw engine, 2023–25 major replays; title odds use the calibrated blend. Open: non-major replays, 2026 holdout. Qualifier mixing is in PR #138 |
 | 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | PR #138: exporter, validator, receipts, observation ledger, qualifier-seat mixing, ratings licence. Publishing and `ENABLE_TENNIS` are in Task 6's PR |
-| 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | Pending |
+| 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | PR #140: sport switch behind `ENABLE_TENNIS`, tennis palette, tournament and match views, credits. Open: site copy that still says football where it means the site |
 | 6. Refresh workflow and cron cadence | C | platform Task 2, 4 | M | Claude | 2 Jan | Pending |
 | 7. Player pages | C | 4, 5 | M | Codex | 12 Jan | Pending |
 | 8. Market scorecard from tennis-data.co.uk | C | 4, 6 | S | Claude | 20 Jan | PR #139: season download, strict join, paired scorecard from 300 published matches. Open: a site view for the scorecard |

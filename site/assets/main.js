@@ -1,5 +1,5 @@
 import { COMPS, $, loadCrests, loadRun } from "./core.js";
-import { BACKTEST_ENABLED } from "./features.js";
+import { BACKTEST_ENABLED, TENNIS } from "./features.js";
 import { showHome } from "./home.js";
 import { showTables } from "./tables.js";
 import { showMatches } from "./matches.js";
@@ -9,14 +9,27 @@ import { showMatch } from "./match.js";
 import { showWhatIf } from "./whatif.js";
 
 const VIEWS = ["home", "tables", "matches", "clubs", "model", "match", "backtest", "whatif"];
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const query = new URLSearchParams(location.search);
+// ENABLE_TENNIS: "live" shows the switch to everyone; "preview" (the hidden
+// rehearsal) and a local checkout show it only with ?tennis=1.
+const tennisOn = TENNIS === "live" || (query.get("tennis") === "1" && (local || TENNIS === "preview"));
+if (tennisOn) {
+  VIEWS.push("tennis");
+  $("sports").hidden = false;
+}
 const THEME_KEY = "floodlight-theme";
 let lastComp = COMPS[0].slug, lastView = null, lastArg = null;
+
+function themeColor() {
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+}
 
 function setTheme(theme, save = false) {
   const resolved = theme === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = resolved;
   document.documentElement.style.colorScheme = resolved;
-  document.querySelector('meta[name="theme-color"]').content = resolved === "light" ? "#F4F1EB" : "#131312";
+  themeColor();
   const action = resolved === "light" ? "Switch to dark mode" : "Switch to light mode";
   $("theme-toggle").setAttribute("aria-label", action);
   $("theme-toggle").title = action;
@@ -29,10 +42,24 @@ addEventListener("storage", (e) => { if (e.key === THEME_KEY) setTheme(e.newValu
 setTheme(document.documentElement.dataset.theme);
 $("tabs").querySelector('[data-view="backtest"]').hidden = !BACKTEST_ENABLED;
 
-const askPreview = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).get("ask") === "1";
+const askPreview = local && query.get("ask") === "1";
 const loadAsk = () => import("./ask.js");
 $("ask-launch").addEventListener("click", () => loadAsk().then(({ toggle }) => toggle()));
 try { if (askPreview || localStorage.getItem("floodlight.ask.session")) loadAsk(); } catch { if (askPreview) loadAsk(); }
+
+function switchSport(tennis) {
+  document.documentElement.dataset.sport = tennis ? "tennis" : "football";
+  $("tabs").hidden = tennis;
+  $("tennis-tabs").hidden = !tennis;
+  $("tn-preview").hidden = !tennis || TENNIS === "live";
+  $("sport-football").setAttribute("aria-current", String(!tennis));
+  $("sport-tennis").setAttribute("aria-current", String(tennis));
+  $(tennis ? "sport-tennis" : "sport-football").href = location.hash || "#home";
+  document.querySelector(".top .logo").href = tennis ? "#tennis" : "#home";
+  if (tennis && $("ask-launch").getAttribute("aria-expanded") === "true") $("ask-launch").click();
+  if (!tennis && lastView === "tennis") document.title = "Floodlight · Football forecasts";
+  themeColor();
+}
 
 function route() {
   const parts = location.hash.slice(1).split("/");
@@ -40,6 +67,7 @@ function route() {
   if (head === "backtest" && !BACKTEST_ENABLED) { history.replaceState(null, "", `#${lastComp}`); return route(); }
   const isComp = COMPS.some((c) => c.slug === head);
   const view = isComp || head === "tables" ? "tables" : VIEWS.includes(head) ? head : "home";
+  if (tennisOn) switchSport(view === "tennis");
   if (isComp) lastComp = head;
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
   const tab = view === "match" ? "matches" : view;
@@ -53,7 +81,14 @@ function route() {
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
   if (view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) scrollTo(0, 0);
   lastView = view; lastArg = key;
-  if (view === "home") showHome();
+  if (view === "tennis") {
+    const hash = location.hash;
+    import("./tennis.js").then(({ showTennis }) => {
+      if (location.hash === hash) return showTennis(parts.slice(1));
+    }).catch(() => {
+      if (location.hash === hash) $("view-tennis").innerHTML = '<p class="note" role="alert">Tennis data unavailable. Check the local rehearsal export or <a href="#home">return to Football</a>.</p>';
+    });
+  } else if (view === "home") showHome();
   else if (view === "tables") showTables(lastComp);
   else if (view === "matches") showMatches(arg);
   else if (view === "match") showMatch(arg, sub);

@@ -14,6 +14,8 @@ concurrency:
 
 env:
   ENABLE_BACKTEST: ${{ vars.ENABLE_BACKTEST }}
+  # Tennis views: unset (off), "preview" (?tennis=1 only) or "live".
+  ENABLE_TENNIS: ${{ vars.ENABLE_TENNIS }}
   PYTHONDONTWRITEBYTECODE: "1"
   PYTHONHASHSEED: "0"
   OPENBLAS_NUM_THREADS: "1"
@@ -104,13 +106,14 @@ jobs:
       - run: python -m pip install -c requirements-lock.txt playwright
       - name: Validate the exact site revision being deployed
         run: python scripts/validate_site_data.py --data site/data
-      - name: Configure Backtest availability
+      - name: Configure Backtest and Tennis availability
         run: |
           backtest_enabled=false
           if [ "$ENABLE_BACKTEST" = 1 ]; then
             backtest_enabled=true
           fi
-          printf 'export const BACKTEST_ENABLED = %s;\n' "$backtest_enabled" > site/assets/features.js
+          case "$ENABLE_TENNIS" in preview|live) tennis=$ENABLE_TENNIS ;; *) tennis=off ;; esac
+          printf 'export const BACKTEST_ENABLED = %s;\nexport const TENNIS = "%s";\n' "$backtest_enabled" "$tennis" > site/assets/features.js
       # Versioned script and style URLs, so browsers never run cached code against the new files.
       - run: python scripts/stamp_assets.py site
       - name: Load every view of the build in headless Chromium

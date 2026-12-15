@@ -1588,3 +1588,85 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 #opponent-chart button { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; background: var(--panel); border: 0; padding: 0; border-radius: 50%; color: var(--ink); font: 10px var(--mono); cursor: pointer; }
 #opponent-chart .crest, #opponent-chart img { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 #opponent-chart .on { outline: 2px solid var(--amber); outline-offset: 1px; z-index: 1; }
+
+/* ---------- local two-sport rehearsal ---------- */
+.top-in:has(.sports:not([hidden])) {
+  grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "brand sports tabs utility"; column-gap: 24px;
+}
+.sports { grid-area: sports; display: flex; gap: 14px; }
+.sports a { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dim); font: 800 14px/1 var(--sign); text-transform: uppercase; letter-spacing: .1em; text-decoration: none; }
+.sports a::before { content: ""; border-radius: 50%; width: 9px; height: 9px; border: 1px solid var(--dim); }
+.sports a[aria-current="true"] { color: var(--amber); }
+.sports a[aria-current="true"]::before { background: currentColor; border-color: currentColor; }
+.sports a:not([aria-current="true"]):hover { color: var(--ink); }
+#sport-tennis::before { width: 14px; height: 14px; border: 0; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cmask id='a'%3E%3Ccircle cx='8' cy='8' r='8' fill='white'/%3E%3Cpath d='M-1 9Q9 9 9-1M7 17Q7 7 17 7' stroke='black' stroke-width='1.3' fill='none'/%3E%3C/mask%3E%3Cpath d='M0 0h16v16H0z' mask='url(%23a)'/%3E%3C/svg%3E") center / contain; }
+:root[data-sport="tennis"] {
+  --bg: #081a30; --panel: #0e2542; --bulb-off: #1b3650; --rule: #385779; --rule-2: #203954;
+  --ink: #f1f7fd; --ink-2: #c0d3e7; --dim: #92adc9; --amber: #ddfb43; --amber-t: #8ad6ff;
+  --red: #ff928d; --series-2: #6dcaff; --series-3: #f0a2d3;
+}
+:root[data-sport="tennis"][data-theme="light"] {
+  --bg: #eef6fc; --panel: #f8fcff; --bulb-off: #c8dcec; --rule: #8faec6; --rule-2: #c8dcec;
+  --ink: #071d39; --ink-2: #2b4866; --dim: #4c6279; --amber: #4d6905; --amber-t: #005f9c;
+  --red: #aa333a; --series-2: #006ab2; --series-3: #a33f80;
+}
+:root[data-sport="tennis"] :is(.status, #ask-launch, .foot) { display: none; }
+#tn-preview, .tn-stamp { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; color: var(--amber-t); }
+.tn-controls { display: flex; align-items: center; gap: 12px; margin-top: 20px; }
+.tn-controls .chip { text-decoration: none; min-height: 44px; }
+.tn-controls .chip[aria-current="true"] { color: var(--amber); border-color: var(--amber); }
+.tn-controls select { min-height: 44px; }
+.tn-controls option { background: var(--bg); }
+.tn-stamp { margin-left: auto; }
+.tn-hero { background-color: var(--panel); }
+.tn-hero legend { color: var(--amber-t); }
+.tn-hero .caption b { display: block; color: var(--amber); }
+.tn-hero .caption span { white-space: nowrap; }
+.tn-hero .hero-in { min-height: 185px; gap: 16px; }
+.tn-hero h1 { font-size: clamp(48px, 7vw, 95px); }
+.tn-hero .numeral { font-size: clamp(144px, 22vw, 300px); line-height: .8; margin: 0 0 .04em; }
+.tn-outlook:has(#tn-chart) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+.tn-odds .board .tn-name { min-width: 90px; font: 700 17px/1.1 var(--sign); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.tn-name small { font: 500 10px/1 var(--mono); color: var(--dim); }
+#tn-board td i { display: block; margin-top: 3px; width: 100%; min-width: 36px; height: 2px; background: var(--bulb-off); }
+#tn-board td i::before { content: ""; display: block; background: currentColor; height: 100%; width: var(--w); }
+#tn-board td.tn-round i::before { background: var(--amber-t); }
+#tn-sections { margin: 0 0 16px; }
+#tn-draw { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(236px, 1fr); gap: 20px; overflow-x: auto; }
+.tn-pairs { flex: 1; display: grid; grid-auto-rows: 1fr; gap: 12px; }
+#view-tennis .tn-pending { color: var(--dim); }
+#view-tennis .tm { padding: 7px 8px; gap: 7px; color: var(--ink); font-size: 15px; }
+#view-tennis .tm.win { outline: 1px solid var(--amber); outline-offset: -1px; }
+#view-tennis .tm em { margin-left: 0; min-width: 4ch; text-align: right; color: var(--amber); font-size: 12px; }
+#view-tennis .nm { white-space: normal; overflow-wrap: anywhere; }
+.tn-bulb { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.tn-sets { display: flex; gap: 8px; margin-left: auto; font: 500 12px var(--mono); color: var(--ink-2); }
+.tn-days { display: flex; margin-top: 24px; overflow-x: auto; border-block: 1px solid var(--rule); }
+.tn-days .day { flex: 1; min-width: 58px; outline-offset: -2px; }
+.tn-match { display: grid; align-items: center; grid-template-columns: 1fr 2fr 1fr; gap: 16px; padding: 12px 0; }
+.tn-match + .tn-match { border-top: 1px solid var(--rule-2); }
+.tn-match > :not(.tie) { color: var(--dim); text-transform: uppercase; font-size: 11px; }
+.tn-match > :last-child { text-align: right; }
+.tn-match header b { color: var(--ink); }
+.tn-hit { color: var(--green-t); }
+.tn-miss { color: var(--red); }
+@media (max-width: 1160px) {
+  .top-in:has(.sports:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "brand sports utility" "tabs tabs tabs"; }
+  .tn-outlook:has(#tn-chart) { display: block; }
+}
+@media (max-width: 700px) {
+  .top-in:has(.sports:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand utility" "sports sports" "tabs tabs"; column-gap: 8px; }
+  .top-in:has(.sports:not([hidden])) .logo { font-size: 20px; gap: 5px; padding: 12px 0; }
+  .top-in:has(.sports:not([hidden])) .status { display: none; }
+  .sports { border-block: 1px solid var(--rule-2); gap: 22px; }
+  .tn-controls { flex-wrap: wrap; gap: 8px; }
+  .tn-stamp { width: 100%; margin: 6px 0 0; }
+  .tn-hero .hero-in { gap: 10px; min-height: 0; }
+  .tn-hero .numeral { font-size: clamp(90px, 34vw, 170px); margin: 4px 0 0; mask-size: 6px 6px; }
+  .tn-hero h1 { font-size: clamp(40px, 10vw, 64px); }
+  .tn-hero .caption { font-size: 11px; margin-top: 12px; }
+  .tn-odds .tn-round { display: none; }
+  .tn-odds .lit { width: 28%; }
+  .tn-match { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .tn-match .tie { grid-row: 2; grid-column: 1 / -1; }
+}

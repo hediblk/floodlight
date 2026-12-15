@@ -129,14 +129,19 @@ export function placeLabel(boxes, candidates, [x0, y0, x1, y1]) {
 export function timeSeriesChart({
   dates, series, W, H, pad, top = 100, ticks = [0, 25, 50, 75, 100], unit = "%", firstLabel = "",
   baseMs = NaN, endLabels = false, legend = false, crosshair = false, tipRow, formatEnd, aria, showCrest = false, tickMarks = false,
+  colors = clubColors(series.map((s) => s.id)), daily = false,
 }) {
   const times = dates.map(dayMs), t0 = times[0], t1 = times.at(-1);
   const x = (ms) => pad.l + ((ms - t0) / (t1 - t0)) * (W - pad.l - pad.r);
   const y = (v) => H - pad.b - (v / top) * (H - pad.t - pad.b);
-  const colors = clubColors(series.map((s) => s.id));
   const grid = yGrid({ W, pad, y, ticks, fmt: (v) => `${v}${unit}`, offset: tickMarks ? 8 : 6 });
-  const months = monthTicks(t0, t1);
-  const axis = [];
+  const axis = [], months = daily ? [] : monthTicks(t0, t1);
+  if (daily) {
+    const step = Math.max(1, Math.ceil(times.length * 58 / (W - pad.l - pad.r)));
+    for (let i = 0; i < times.length; i += step) {
+      axis.push(`<text class="tick" x="${x(times[i])}" y="${H - 8}" text-anchor="middle">${utcDate(dates[i])}</text>`);
+    }
+  }
   if (firstLabel && (months.length ? x(months[0]) - pad.l : Infinity) >= 64) {
     axis.push(`<text class="tick" x="${pad.l}" y="${H - 8}" text-anchor="start">${firstLabel}</text>`);
   }

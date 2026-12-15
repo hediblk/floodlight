@@ -1,0 +1,33 @@
+{
+  "schema_version":1, "mode":"rehearsal", "source":"snapshot", "generated_at":"2027-01-15T10:00:00Z",
+  "id":"atp:999-2027", "tour":"atp", "slug":"999", "season":2027, "name":"Harbour Open", "level":"250", "surface":"hard",
+  "start":"2027-01-12", "end":"2027-01-17", "best_of":3, "draw_size":8, "status":"current",
+  "players": {
+    "atp:1":{"name":"Nico Valenti","country":"ITA"}, "atp:2":{"name":"Luca Morel","country":"FRA"},
+    "atp:3":{"name":"Tomás Ferrer","country":"ESP"}, "atp:4":{"name":"Owen Lee","country":"GBR"},
+    "atp:5":{"name":"Jules Osei","country":"CAN"}, "atp:6":{"name":"Max Keller","country":"GER"},
+    "atp:7":{"name":"Leo Mori","country":"JPN"}, "atp:8":{"name":"Rafael Costa","country":"BRA"}
+  },
+  "matches": [
+    {"id":"atp:a","round":"QF","slot":0,"players":["atp:1","atp:2"],"scheduled":"2027-01-14T17:00:00Z","court":"Centre Court","status":"completed","winner":"atp:1","retired":false,"score":[[6,3],[6,4]],"p":[0.7,0.3],"at":"2027-01-14T16:30:00Z","qualifying":false},
+    {"id":"atp:b","round":"QF","slot":1,"players":["atp:3","atp:4"],"scheduled":"2027-01-15T11:00:00Z","court":"Court 1","status":"scheduled","winner":null,"retired":false,"score":[],"p":[0.64,0.36],"at":"2027-01-15T10:00:00Z","qualifying":false},
+    {"id":"atp:c","round":"QF","slot":2,"players":["atp:5","atp:6"],"scheduled":"2027-01-15T13:00:00Z","court":"Court 1","status":"scheduled","winner":null,"retired":false,"score":[],"p":[0.53,0.47],"at":"2027-01-15T10:00:00Z","qualifying":false},
+    {"id":"atp:d","round":"QF","slot":3,"players":["atp:7","atp:8"],"scheduled":"2027-01-15T13:00:00Z","court":"Centre Court","status":"scheduled","winner":null,"retired":false,"score":[],"p":[0.24,0.76],"at":"2027-01-15T10:00:00Z","qualifying":false}
+  ],
+  "draw": [
+    {"match_id":"atp:a","players":["atp:1","atp:2"],"round":"QF","slot":0,"seeds":[1,null],"entries":[null,"Q"]},
+    {"match_id":"atp:b","players":["atp:3","atp:4"],"round":"QF","slot":1,"seeds":[4,null]},
+    {"match_id":"atp:c","players":["atp:5","atp:6"],"round":"QF","slot":2,"seeds":[3,null]},
+    {"match_id":"atp:d","players":["atp:7","atp:8"],"round":"QF","slot":3,"seeds":[null,2]},
+    {"match_id":null,"players":["atp:1",null],"round":"SF","slot":0},
+    {"match_id":null,"players":[null,null],"round":"SF","slot":1},
+    {"match_id":null,"players":[null,null],"round":"F","slot":0}
+  ],
+  "reach":{"atp:1":[1,0.64,0.38],"atp:2":[0,0,0],"atp:3":[0.64,0.25,0.13],"atp:4":[0.36,0.11,0.04],"atp:5":[0.53,0.22,0.09],"atp:6":[0.47,0.16,0.06],"atp:7":[0.24,0.08,0.03],"atp:8":[0.76,0.54,0.27]},
+  "history":[
+    {"at":"2027-01-12T10:00:00Z","reach":{"atp:1":[0.65,0.46,0.25],"atp:2":[0.35,0.17,0.10],"atp:3":[0.60,0.24,0.11],"atp:4":[0.40,0.13,0.07],"atp:5":[0.54,0.23,0.10],"atp:6":[0.46,0.19,0.08],"atp:7":[0.27,0.10,0.06],"atp:8":[0.73,0.48,0.23]}},
+    {"at":"2027-01-13T10:00:00Z","reach":{"atp:1":[0.62,0.40,0.22],"atp:2":[0.38,0.17,0.10],"atp:3":[0.65,0.28,0.15],"atp:4":[0.35,0.15,0.07],"atp:5":[0.56,0.24,0.10],"atp:6":[0.44,0.16,0.07],"atp:7":[0.23,0.10,0.04],"atp:8":[0.77,0.50,0.25]}},
+    {"at":"2027-01-14T10:00:00Z","reach":{"atp:1":[0.70,0.45,0.25],"atp:2":[0.30,0.15,0.08],"atp:3":[0.64,0.27,0.13],"atp:4":[0.36,0.13,0.06],"atp:5":[0.53,0.22,0.10],"atp:6":[0.47,0.16,0.07],"atp:7":[0.24,0.08,0.04],"atp:8":[0.76,0.54,0.27]}},
+    {"at":"2027-01-15T10:00:00Z","reach":{"atp:1":[1,0.64,0.38],"atp:2":[0,0,0],"atp:3":[0.64,0.25,0.13],"atp:4":[0.36,0.11,0.04],"atp:5":[0.53,0.22,0.09],"atp:6":[0.47,0.16,0.06],"atp:7":[0.24,0.08,0.03],"atp:8":[0.76,0.54,0.27]}}
+  ]
+}

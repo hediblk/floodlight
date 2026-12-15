@@ -1,0 +1,8 @@
+{
+  "schema_version":1, "mode":"rehearsal", "source":"snapshot", "generated_at":"2027-01-14T19:00:00Z",
+  "id":"wta:998-2027", "tour":"wta", "slug":"998", "season":2027, "name":"Garden Classic", "level":"500", "surface":"grass",
+  "start":"2027-01-14", "end":"2027-01-19", "best_of":3, "draw_size":32, "status":"current",
+  "players":{"wta:1":{"name":"Lina Marin","country":"ROU"},"wta:2":{"name":"Anna Stone","country":"AUS"}},
+  "matches":[{"id":"wta:z","round":"Q1","slot":null,"players":["wta:1","wta:2"],"scheduled":"2027-01-14T11:00:00Z","court":null,"status":"walkover","winner":"wta:2","score":[],"retired":false,"qualifying":true,"p":null,"at":null}],
+  "draw":[], "reach":{}, "history":[]
+}

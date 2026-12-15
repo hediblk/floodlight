@@ -48,7 +48,8 @@ def attach_listeners(page, problems, *, prefix="", optional=None):
 
 def mock_backtest(page, enabled, seasons=None):
     page.route("**/assets/features.js*", lambda r: r.fulfill(
-        status=200, content_type="text/javascript", body=f"export const BACKTEST_ENABLED = {'true' if enabled else 'false'};"))
+        status=200, content_type="text/javascript",
+        body=f"export const BACKTEST_ENABLED = {'true' if enabled else 'false'};\nexport const TENNIS = \"off\";"))
     if seasons is not None:
         page.route("**/data/backtest/index.json", lambda r: r.fulfill(
             status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": list(seasons)})))
@@ -355,6 +356,56 @@ def check_backtest_ui(context, base, fixture_path):
     return failures
 
 
+def check_tennis_ui(context, base):
+    page = context.new_page()
+    problems, requested = [], []
+    page.set_default_timeout(8000)
+    page.on("request", lambda req: requested.append(req.url) if "/tennis/" in req.url or "/tennis.js" in req.url else None)
+    page.goto(base + "#tennis", wait_until="networkidle")
+    if requested or page.locator("#sports").is_visible() or not page.locator("#view-home").is_visible():
+        problems.append("off by default: unexpected tennis route, switch or request")
+
+    fixture = ROOT / "tests/fixtures/tennis-ui"
+    for path in fixture.rglob("*.json"):
+        page.route(f"**/data/tennis/{path.relative_to(fixture)}", (lambda file: lambda route: route.fulfill(path=file))(path))
+    attach_listeners(page, problems)
+    page.goto(base + "?tennis=1#la-liga", wait_until="networkidle")
+    if requested:
+        problems.append("loaded tennis before the switch was used")
+    try:
+        page.locator("#sport-tennis").press("Enter")
+        page.locator("#tn-board tbody tr:first-child .lit", has_text="38%").wait_for()
+        if page.locator("#tn-chart .ln").count() != 3 or page.locator("#tn-draw .tm.win").count() != 1:
+            problems.append("missing title race or winner")
+        if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+            problems.append("tournament scrolls horizontally")
+        page.locator("#tn-matches").click()
+        page.locator(".tn-match", has_text="11:00 UTC").wait_for()
+        page.locator(".tn-days a").first.click()
+        page.locator(".tn-hit", has_text="Called").wait_for()
+        page.locator("#theme-toggle").click()
+        page.locator(".tn-controls a", has_text="WTA").click()
+        page.locator(".tn-match", has_text="walkover").wait_for()
+        if page.locator(".tn-match em").all_text_contents() != ["–", "–"] or page.locator(".tn-hit, .tn-miss").count():
+            problems.append("invented a forecast or verdict for a walkover")
+        if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+            problems.append("match day scrolls horizontally")
+        page.locator("#tn-tournaments").click()
+        page.locator(".tn-hero", has_text="Title odds pending").wait_for()
+        if page.locator("#tn-board").count() or not page.locator(".tn-stamp", has_text="14 Jan").count():
+            problems.append("incomplete draw reused odds or lost the event timestamp")
+        page.locator("#sport-football").click()
+        page.locator('html[data-sport="football"][data-theme="light"] #view-tables').wait_for()
+        if not page.url.endswith("#la-liga") or page.locator("#tennis-tabs").is_visible():
+            problems.append("did not restore football navigation")
+        page.locator("#theme-toggle").click()
+    except PlaywrightTimeout as exc:
+        problems.append(str(exc))
+    finally:
+        page.close()
+    return problems
+
+
 def check_matchups(context, base, site):
     if not (site / "data/matchups.json").exists():
         return []
@@ -403,6 +454,7 @@ def check(site, backtest_data=None):
         for width, viewport in VIEWPORTS.items():
             ctx = browser.new_context(viewport=viewport, timezone_id="UTC", locale="en-GB")
             ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
+            failures += [f"{width} #tennis: {p}" for p in check_tennis_ui(ctx, base)]
             if width == "desktop":
                 failures += [f"{width} #backtest: {p}" for p in check_backtest_ui(ctx, base, bt_fixture)]
             else:
