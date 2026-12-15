@@ -97,7 +97,7 @@ def check_event(e):
             continue
         require(reach.keys() <= players, "unknown draw player")
         rounds = len(next(iter(reach.values())))
-        require(e["draw_size"] == 2 ** rounds, "draw depth mismatch")
+        require(len(reach) == e["draw_size"] and (len(reach) - 1).bit_length() == rounds, "draw depth mismatch")
         for p in reach.values():
             require(len(p) == rounds and p == sorted(p, reverse=True), "invalid round chances")
         for i in range(rounds):

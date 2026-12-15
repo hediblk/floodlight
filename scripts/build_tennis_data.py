@@ -52,8 +52,10 @@ def match_row(row):
 def draw_forecast(event, bracket, ratings):
     if not bracket or not bracket.get("available") or not event["surface"] or not event["best_of"]:
         return [], {}
-    size = event["draw_size"]
-    if not size or size < 2 or size & (size - 1):
+    entrants = event["draw_size"]
+    size = bracket.get("seat_count") or entrants
+    if (not entrants or not size or size < 2 or size > 256 or size & (size - 1)
+            or not size // 2 < entrants <= size or bracket.get("progression_mismatches")):
         return [], {}
     depth = size.bit_length() - 1
     rounds = ([f"R{i}" for i in range(1, depth - 2)] + ["QF", "SF", "F"])[-depth:]
@@ -75,9 +77,28 @@ def draw_forecast(event, bracket, ratings):
             winners[rnd, slot] = m["winner"]
         draw.append({**row, "players": players, "seeds": [p.get("seed") for p in row["players"]],
                      "entries": [p.get("entry") for p in row["players"]]})
-    # A missing feed row isn't a bye. Never guess a slot, qualifier or winner.
-    if (None in slots or len(set(slots)) != size or len({r["match_id"] for r in draw}) != len(matches)
+    if (len({r["match_id"] for r in draw}) != len(matches)
             or len({(r["round"], r["slot"]) for r in draw}) != len(draw)):
+        return [], {}
+    # Legacy ESPN pages omit byes. A complete first-round census and the
+    # known winner of the adjacent match uniquely identify an R2 bye player.
+    if size > entrants:
+        holes = {slot for slot in range(size // 2) if slots[2 * slot] is None}
+        if len(holes) != size - entrants:
+            return [], {}
+        for row in draw:
+            if row["round"] != rounds[1]:
+                continue
+            a = 2 * row["slot"]
+            missing = holes.intersection((a, a + 1))
+            if len(missing) != 1:
+                continue
+            slot = missing.pop()
+            bye = set(row["players"]) - {winners.get((1, slot ^ 1))}
+            if len(bye) == 1:
+                slots[2 * slot] = winners[1, slot] = bye.pop()
+    known = [p for p in slots if p is not None]
+    if len(known) != entrants or len(set(known)) != entrants:
         return [], {}
     for row in draw:
         rnd = rounds.index(row["round"]) + 1
