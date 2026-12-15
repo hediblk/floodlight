@@ -358,6 +358,8 @@ def check_backtest_ui(context, base, fixture_path):
 
 def check_tennis_ui(context, base):
     page = context.new_page()
+    # Pinned off, so this checks the gate the same way whatever ENABLE_TENNIS the deploy sets.
+    mock_backtest(page, False)
     problems, requested = [], []
     page.set_default_timeout(8000)
     page.on("request", lambda req: requested.append(req.url) if "/tennis/" in req.url or "/tennis.js" in req.url else None)

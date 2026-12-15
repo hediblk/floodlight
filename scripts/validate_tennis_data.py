@@ -11,7 +11,7 @@ from validate_site_data import (
 TOURS = ("atp", "wta")
 RESULT = {"completed", "retired", "walkover", "defaulted"}
 STATUS = enum(*RESULT, "scheduled", "cancelled", "unknown", "in_progress", "suspended", "delayed", "postponed")
-HEADER = {"schema_version": const(1), "generated_at": ts, "mode": const("rehearsal")}
+HEADER = {"schema_version": const(1), "generated_at": ts, "mode": enum("rehearsal", "published")}
 METADATA = {
     "id": STR, "slug": SLUG, "tour": enum(*TOURS), "season": POS_INT, "name": STR,
     "level": OPT_STR, "surface": opt(enum("hard", "clay", "grass")), "start": opt(day),
@@ -160,4 +160,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=Path("out/tennis"))
     validate(parser.parse_args().data)
-    print("Validated tennis rehearsal")
+    print("Validated tennis data")

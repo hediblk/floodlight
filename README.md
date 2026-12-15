@@ -93,6 +93,8 @@ PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site   # after: py
 3. `scripts/refresh_site.sh`, which runs `scripts/build_site_data.py --refresh` (in-process forecasts + history/receipts/ratings/notes), `scripts/fetch_events.py` (ESPN + UEFA match detail and UCL xG), `scripts/build_insights.py` (`profiles.json` + `highlights.json`), optional `scripts/build_squads.py` and optional `scripts/build_backtest_data.py` when `ENABLE_BACKTEST=1`. Failed competitions retain prior published JSON and timestamps.
 4. `scripts/validate_site_data.py`, `scripts/state.sh push` (R2), `scripts/state.sh d1` (D1 query tables), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deployment ([ADR 0006](docs/adr/0006-cloudflare-hosting.md)).
 
+The last step's checks and deployment live in the shared [deploy workflow](.github/workflows/deploy.yml), which the [tennis refresh](docs/tennis-refresh.md) also uses. Tennis is off unless the repository variable `ENABLE_TENNIS` is `preview` or `live`, and its data has its own R2 archive (`scripts/state.sh pull tennis`).
+
 Local preview: `scripts/state.sh pull && python3 -m http.server -d site 8000`.
 
 ## Data quirks and limits

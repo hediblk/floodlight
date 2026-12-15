@@ -31,8 +31,12 @@ def save(path, data):
                                ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+# "published" once the views are live (ENABLE_TENNIS=live); every other export is a rehearsal.
+MODE = "rehearsal"
+
+
 def header(at):
-    return {"schema_version": 1, "generated_at": at, "mode": "rehearsal"}
+    return {"schema_version": 1, "generated_at": at, "mode": MODE}
 
 
 def person(row):
@@ -214,7 +218,9 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source,
                 and utc(earlier["at"]) < utc(scheduled) and mid not in receipts
                 and (not started or utc(earlier["at"]) < utc(started))
                 and m["status"] in {"completed", "retired", "in_progress", "suspended"}):
-            receipts[mid] = {**header(earlier["at"]), "scheduled": scheduled, "players": pair,
+            # The mode the forecast was shown under, not the mode at freeze time.
+            receipts[mid] = {**header(earlier["at"]), "mode": old.get("mode", "rehearsal"),
+                             "scheduled": scheduled, "players": pair,
                              "p": earlier["p"], "model": earlier["model"], "event_id": meta["id"]}
         receipt = receipts.get(mid)
         if receipt:
@@ -422,16 +428,20 @@ def refresh(out, data, at, **kwargs):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build isolated, unpublished tennis rehearsal files.")
+    global MODE
+    parser = argparse.ArgumentParser(description="Build the tennis files, staged outside site/data.")
     parser.add_argument("--data", type=Path, required=True, help="Normalized snapshot, not raw ESPN data")
     parser.add_argument("--as-of", required=True, help="UTC forecast origin, e.g. 2026-02-03T00:00:00Z")
     parser.add_argument("--out", type=Path, default=Path("out/tennis"))
     parser.add_argument("--replay", action="store_true", help="Use previous completed UTC days instead of final_seen_at")
     parser.add_argument("--history", type=Path, help="Disjoint normalized ratings history before the snapshot")
     parser.add_argument("--calibration", type=Path, help="Optional saved calibration; never refitted")
+    parser.add_argument("--mode", choices=("rehearsal", "published"), default="rehearsal",
+                        help="published only when the views are live; the market scorecard counts those receipts")
     args = parser.parse_args()
     if os.environ.get("ENABLE_TENNIS") != "1":
-        parser.error("set ENABLE_TENNIS=1 for a rehearsal")
+        parser.error("set ENABLE_TENNIS=1 to export tennis")
+    MODE = args.mode
     try:
         at = utc(args.as_of).isoformat()
         counts = refresh(args.out, load(args.data), at, replay=args.replay,
@@ -439,7 +449,7 @@ def main():
                          calibration=Calibration.load(args.calibration) if args.calibration else None)
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
-    print("Tennis rehearsal: %d fresh, %d retained" % counts)
+    print("Tennis %s: %d fresh, %d retained" % (MODE, *counts))
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ Floodlight forecasts domestic league tables (`PL`, `PD`, `BL1`, `SA`, `FL1`) and
 | `site/data/`, `data/odds/` | Published JSON, history and archived odds (in R2; fetch via `scripts/state.sh pull`) |
 | `tests/` | Offline pytest suite (numerical regression, contract, refresh, timing, identities) |
 | `docs/`, `docs/adr/` | Contracts, plans, protection specs and ADRs (see [ADR 0010](docs/adr/0010-consolidated-architecture.md)) |
-| `.github/workflows/checks.yml`, `site.yml`, `workers/cron/` | PR checks, daily refresh + Cloudflare deploy, 01:00 UTC cron Worker |
+| `.github/workflows/checks.yml`, `site.yml`, `tennis.yml`, `deploy.yml`, `workers/cron/` | PR checks, daily football refresh, tennis refresh ([runbook](docs/tennis-refresh.md)), shared Cloudflare deploy, cron Worker (01:00 UTC football, half-hourly tennis) |
 
 ## Where to start
 
