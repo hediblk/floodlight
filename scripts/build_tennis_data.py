@@ -10,6 +10,7 @@ import tempfile
 from zoneinfo import ZoneInfo
 
 from tennis.draw import forecast_draw
+from tennis.evaluation import eligible
 from tennis.ratings import Calibration, Ratings
 from validate_tennis_data import (
     METADATA, RESULT, TOURS, check_event, event_file, load, require, unique, utc, validate,
@@ -110,7 +111,7 @@ def draw_forecast(event, bracket, ratings):
     return draw, {pid: [round(p, 7) for p in values] for pid, values in reach.items()}
 
 
-def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source):
+def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source, observed):
     event = {**meta, **header(at), "status": status(meta, at), "model": ratings.model_id,
              "source": source, "players": dict(old.get("players", {})), "matches": [],
              "history": old.get("history", [])}
@@ -125,7 +126,8 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source)
         earlier = previous.get(mid)
         # The prior snapshot represents the last observable pre-start forecast, not a replay.
         started = row.get("started_seen_at")
-        if (source == "snapshot" and earlier and earlier["p"] and earlier["players"] == pair and scheduled
+        current = not observed or utc(row["last_seen_at"]) == observed
+        if (current and source == "snapshot" and earlier and earlier["p"] and earlier["players"] == pair and scheduled
                 and utc(earlier["at"]) < utc(scheduled) and mid not in receipts
                 and (not started or utc(earlier["at"]) < utc(started))
                 and m["status"] in {"completed", "retired", "in_progress", "suspended"}):
@@ -136,7 +138,7 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source)
             if (receipt["players"] == pair and receipt["event_id"] == meta["id"] and scheduled
                     and utc(receipt["generated_at"]) < utc(scheduled)):
                 m.update(p=receipt["p"], at=receipt["generated_at"], model=receipt["model"])
-        elif (not started and m["status"] == "scheduled" and scheduled and utc(at) < utc(scheduled)
+        elif (current and not started and m["status"] == "scheduled" and scheduled and utc(at) < utc(scheduled)
               and row.get("best_of") and row.get("surface")):
             p = ratings.probability(*pair, row["surface"], row["best_of"], qualifying=m["qualifying"])
             m.update(p=[round(p, 7), round(1 - p, 7)], at=at, model=ratings.model_id)
@@ -177,6 +179,11 @@ def rankings(stage, tour, ratings, players, at):
 def build(stage, data, at, *, replay=False, history=None, calibration=None):
     index = validate(stage) if (stage / "index.json").exists() else {"tours": dict.fromkeys(TOURS, [])}
     source = "replay" if replay else "snapshot"
+    observed = utc(data["observed_at"]) if data.get("observed_at") else None
+    if observed:
+        require(not replay and observed < utc(at), "observations must precede snapshot origin")
+        if index.get("generated_at"):
+            require(observed >= utc(index["generated_at"]), "stale ledger capture")
     if "generated_at" in index:
         require(index["source"] == source, "use separate output for replays and snapshots")
         require(utc(index["generated_at"]) <= utc(at), "cannot refresh backwards")
@@ -187,6 +194,8 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
     previous = {e["id"]: e for group in index["tours"].values() for e in group}
     prior = {eid: load(stage / info["file"]) for eid, info in previous.items()}
     players = {p["id"]: p for p in (history or {}).get("players", []) + data["players"]}
+    if calibration:
+        require(utc(at).year > 2019, "calibration includes results through 2019")
     ratings = Ratings(calibration)
     cutoff = None
     if history:
@@ -194,14 +203,18 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
         dates = [utc(row["scheduled_at"]) for row in data["matches"] if row["scheduled_at"]]
         dates.extend(utc(m["scheduled"]) for e in prior.values() for m in e["matches"] if m["scheduled"])
         first = min(dates, default=utc(at))
-        historical = [m for m in history["matches"] if m["status"] in {"completed", "retired"}
-                      and m.get("scheduled_at") and m.get("surface") and m.get("best_of")]
-        if historical:
-            cutoff = max(utc(m["scheduled_at"]) for m in historical)
-            require(cutoff.date() < min(first, utc(at)).date(), "history must end before snapshot days")
-            require(not {m["id"] for m in historical}.intersection(m["id"] for m in data["matches"]),
-                    "overlapping historical and snapshot IDs")
-            ratings.fit(historical, as_of=first, live=False)
+        # Same validity rules as the walk-forward evaluation. Keep the separate
+        # boundary check below: never silently trim a history that leaks dates.
+        dated, skipped = eligible(history["matches"], through=9999)
+        if skipped:
+            print(f"Excluded from rating history: {skipped}", file=sys.stderr)
+        require(dated, "empty rating history")
+        historical = [m for _, m in dated]
+        cutoff = dated[-1][0]
+        require(cutoff.date() < min(first, utc(at)).date(), "history must end before snapshot days")
+        require(not {m["id"] for m in historical}.intersection(m["id"] for m in data["matches"]),
+                "overlapping historical and snapshot IDs")
+        ratings.fit(historical, as_of=first, live=False)
     if index.get("history_cutoff"):
         require(cutoff and cutoff >= utc(index["history_cutoff"]), "history cutoff moved backwards")
     rows = defaultdict(list)
@@ -216,6 +229,9 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
         try:
             require(rows[eid], "empty snapshot")
             matches = rows[eid]
+            if observed:
+                latest = max(utc(m["last_seen_at"]) for m in matches)
+                require(latest == observed, "tournament not refreshed in latest capture")
             require(event["tour"] in TOURS, "unknown tour")
             if eid in prior:
                 old = prior[eid]
@@ -269,7 +285,7 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
             receipts = load(path) if path.exists() else {}
             old = prior.get(eid, {})
             event = make_event(meta, rows[eid], players, data.get("draws", {}).get(eid),
-                               ratings, old, receipts, at, source)
+                               ratings, old, receipts, at, source, observed)
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             print(f"Skipped {eid}: {exc}", file=sys.stderr)
             continue
