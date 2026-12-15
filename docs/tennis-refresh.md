@@ -47,6 +47,8 @@ Football's push excludes `site/data/tennis`, and tennis has its own archive, so 
 
 [`workers/cron/tennis.mjs`](../workers/cron/tennis.mjs) checks each half-hour tick against the stored index. In each active tournament's local time, from 08:00 to 23:00, a Slam or 1000 is due every hour and other events every three hours. When nothing is on, one run at 06:00 UTC. Football's 01:00 UTC dispatch is unchanged.
 
+ESPN can list both ASB Classic tours from Jan 4, after women's qualifying starts. Once the first index exists, the Worker also polls on the [2027 Auckland qualifying weekends](https://www.asbclassic.co.nz/en/information/frequently-asked-questions) (Jan 2–3 WTA, Jan 9–10 ATP), even if the index omits Auckland. The first 08:00 local tick is **Jan 1 at 19:00 UTC**. These windows do not bootstrap missing state, set match times or guarantee ESPN coverage. Rehearse offline with `node --test workers/cron/tennis.test.mjs`.
+
 ## Stopping
 
 Unset `ENABLE_TENNIS`. Dispatched runs then skip at once, and the next deploy (football's daily one at the latest) drops the tennis files and views. The Worker keeps dispatching skipped runs until its `*/30` trigger is removed and it is redeployed.
