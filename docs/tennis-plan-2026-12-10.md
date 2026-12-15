@@ -208,7 +208,7 @@ DESIGN.md's scoreboard rules apply unchanged: amber as the single lit accent, re
 
 Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), ADRs 0001, 0002, 0006 and 0010, and the [platform plan](platform-plan-2026-12-10.md). In addition:
 
-- **New package.** Tennis code lives in `packages/tennis/` with its own README and CLI (`tennis-forecast`). It shares nothing with `standing_prediction` beyond small utilities, and never changes football outputs.
+- **Package.** Tennis code lives in `src/tennis/`, beside the football packages, with `python -m tennis.<module>` entry points and scripts under `scripts/` (changed from the planned `packages/tennis/` and `tennis-forecast` CLI, so one install and one test run cover both sports). It shares nothing with `standing_prediction` beyond small utilities, and never changes football outputs.
 - **Sources and credit.** ESPN for live data; ESPN, tennis-data.co.uk and the Sackmann mirror for history; tennis-data.co.uk for prices. Credit tennis-data.co.uk and Jeff Sackmann (CC BY-NC-SA 4.0) in the footer and on the Model page. Ratings that use the mirror's data are published under CC BY-NC-SA.
 - **No leakage.** The origin, result-availability and quote rules in [Evaluation](#evaluation) apply to replays and live runs alike.
 - **Request volume.** At most one request per second to ESPN. Fetch a finished match's detail once. Cache raw payloads under `.cache/`.
@@ -218,7 +218,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 
 | Task | Wave | Depends on | Size | Suggested agent | Target | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | Pending |
+| 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | PR #135: ESPN ingest, draws, 186-row metadata. Open: mirror Challengers and qualifying, tennis-data.co.uk results before 2010, player-ID joins with an override file, core athlete records, WTA 125 surfaces |
 | 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | Pending |
 | 3. Draw engine and tournament forecasts | B | 1, 2 (rating interface) | M | Codex | 22 Dec | Pending |
 | 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | Pending |
@@ -236,9 +236,9 @@ Tasks 7, 8 and 9 can land in the launch week or just after without moving the la
 
 ### 1. ESPN ingestion, history and tournament metadata
 
-`packages/tennis/` with an ESPN client (scoreboards by date and season, core athlete records, the web bracket page), normalised to one match table per tour and season. Backfill ATP 2010–2026 and WTA 2012–2026 from ESPN, and add the mirror's Challenger and qualifying matches to May 2026 and tennis-data.co.uk's tour-level results before ESPN's coverage starts (ATP 2000–2009, WTA 2007–2011).
+`src/tennis/` with an ESPN client (scoreboards by date and season, core athlete records, the web bracket page), normalised to one match table per tour and season. Backfill ATP 2010–2026 and WTA 2012–2026 from ESPN, and add the mirror's Challenger and qualifying matches to May 2026 and tennis-data.co.uk's tour-level results before ESPN's coverage starts (ATP 2000–2009, WTA 2007–2011).
 
-- **Tournament metadata.** `packages/tennis/tournaments.csv`, keyed by ESPN tournament id (stable across seasons, e.g. 154 for the Australian Open): level, surface, best of, draw size and time zone. About 200 rows, with surfaces filled from tennis-data.co.uk where it covers the event and by hand otherwise; list mismatches.
+- **Tournament metadata.** `src/tennis/tournaments.csv`, keyed by ESPN tournament id (stable across seasons, e.g. 154 for the Australian Open): level, surface, best of, draw size and time zone. About 200 rows, with surfaces filled from tennis-data.co.uk where it covers the event and by hand otherwise; list mismatches.
 - **Identity.** ESPN athlete ids; birth date, hand and height from the core API, fetched once per player. Map Sackmann player ids and tennis-data.co.uk names ("Djokovic N.") to ESPN ids by name, date window and tournament, with a committed override file. A match present in two sources is kept once; report every unmatched row and duplicate.
 - **Statuses.** Final, retired, walkover and defaulted are distinct; suspended matches are not results.
 - **Brackets.** Parse `bracketLocation` and `roundId` from the bracket page. Check that round-one pairs reproduce round two for every 2025–2026 draw and report any that don't.

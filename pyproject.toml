@@ -29,7 +29,8 @@ football-fit-goal-shape = "forecast_calibration.calibrate:main_goal_shape"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["standing_prediction*", "champions_league*", "forecast_calibration*"]
+include = ["standing_prediction*", "champions_league*", "forecast_calibration*", "tennis*"]
 
 [tool.setuptools.package-data]
 standing_prediction = ["calibrated_weights.json", "goal_market_calibration.json", "goal_market_calibration_poisson.json", "goal_shape.json"]
+tennis = ["tournaments.csv"]
