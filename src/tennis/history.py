@@ -65,9 +65,9 @@ def annotate(dataset, reference_file):
             continue
         key = candidates[0]
         _, _, surface, level = key
+        # The mirror is season-specific; tournaments.csv holds the current format.
         if event["surface"] and event["surface"] != surface:
-            dataset["issues"].append({"id": event["id"], "kind": "surface_conflict"})
-            continue
+            dataset["issues"].append({"id": event["id"], "kind": "metadata_surface_differs"})
         main_draw, ranks, formats = reference[key]
         best_of = 5 if event["tour"] == "atp" and level == "G" else 3
         event.update(surface=surface, level=level, best_of=best_of, reference_event=key[0])
@@ -90,6 +90,10 @@ def annotate(dataset, reference_file):
                     row["ranks"] = [next(iter(v)) for v in values]
 
 
+# The pinned mirror's last results; later events take tournaments.csv's format.
+MIRROR_END = date(2026, 5, 25)
+
+
 def prepare(cache, mirror, through):
     client = Client(cache, offline=True)
     parts = []
@@ -103,13 +107,18 @@ def prepare(cache, mirror, through):
             annotate(part, mirror / f"{tour}_matches_{year}.csv")
             parts.append(part)
     data = merge_observations(parts)
-    linked = {e["id"] for e in data["events"] if e.get("reference_event")}
+    for event in data["events"]:
+        if (not event.get("reference_event") and event["start"]
+                and date.fromisoformat(event["start"]) > MIRROR_END and event["surface"] and event["best_of"]):
+            event["format_source"] = "tournaments.csv"
+    linked = {e["id"] for e in data["events"] if e.get("reference_event") or e.get("format_source")}
     data["coverage"] = {
         "matched": len(linked), "total": len(data["events"]),
         "unmatched": [e["id"] for e in data["events"] if e["id"] not in linked],
         "issues": dict(Counter(i["kind"] for i in data["issues"])),
     }
-    # Never silently fall back to the modern surface of an unverified event.
+    # Mirror-linked events, plus complete tournaments.csv rows after the mirror ends.
+    # Older unlinked events are dropped: their current surface may be wrong for that season.
     data["events"] = [e for e in data["events"] if e["id"] in linked]
     data["matches"] = [m for m in data["matches"] if m["event_id"] in linked]
     return data
@@ -119,7 +128,8 @@ def main():
     parser = argparse.ArgumentParser(description="Offline ESPN/Sackmann event crosswalk for evaluation")
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--mirror", type=Path, required=True)
-    parser.add_argument("--through", type=int, choices=(2019, 2025), default=2025)
+    parser.add_argument("--through", type=int, choices=range(2019, 2027), default=2025,
+                        help="2025 for evaluation; 2026 for the rating history behind live forecasts")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     data = prepare(args.cache, args.mirror, args.through)
