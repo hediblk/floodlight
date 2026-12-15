@@ -1,5 +1,5 @@
 import { COMPS, $, loadCrests, loadRun } from "./core.js";
-import { BACKTEST_ENABLED } from "./features.js";
+import { BACKTEST_ENABLED, TENNIS } from "./features.js";
 import { showHome } from "./home.js";
 import { showTables } from "./tables.js";
 import { showMatches } from "./matches.js";
@@ -9,11 +9,12 @@ import { showMatch } from "./match.js";
 import { showWhatIf } from "./whatif.js";
 
 const VIEWS = ["home", "tables", "matches", "clubs", "model", "match", "backtest", "whatif"];
-// A local rehearsal, never a query-string switch on the published site.
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const query = new URLSearchParams(location.search);
-const tennisPreview = local && query.get("tennis") === "1";
-if (tennisPreview) {
+// ENABLE_TENNIS: "live" shows the switch to everyone; "preview" (the hidden
+// rehearsal) and a local checkout show it only with ?tennis=1.
+const tennisOn = TENNIS === "live" || (query.get("tennis") === "1" && (local || TENNIS === "preview"));
+if (tennisOn) {
   VIEWS.push("tennis");
   $("sports").hidden = false;
 }
@@ -49,7 +50,8 @@ try { if (askPreview || localStorage.getItem("floodlight.ask.session")) loadAsk(
 function switchSport(tennis) {
   document.documentElement.dataset.sport = tennis ? "tennis" : "football";
   $("tabs").hidden = tennis;
-  $("tennis-tabs").hidden = $("tn-preview").hidden = !tennis;
+  $("tennis-tabs").hidden = !tennis;
+  $("tn-preview").hidden = !tennis || TENNIS === "live";
   $("sport-football").setAttribute("aria-current", String(!tennis));
   $("sport-tennis").setAttribute("aria-current", String(tennis));
   $(tennis ? "sport-tennis" : "sport-football").href = location.hash || "#home";
@@ -65,7 +67,7 @@ function route() {
   if (head === "backtest" && !BACKTEST_ENABLED) { history.replaceState(null, "", `#${lastComp}`); return route(); }
   const isComp = COMPS.some((c) => c.slug === head);
   const view = isComp || head === "tables" ? "tables" : VIEWS.includes(head) ? head : "home";
-  if (tennisPreview) switchSport(view === "tennis");
+  if (tennisOn) switchSport(view === "tennis");
   if (isComp) lastComp = head;
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
   const tab = view === "match" ? "matches" : view;

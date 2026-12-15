@@ -48,7 +48,8 @@ def attach_listeners(page, problems, *, prefix="", optional=None):
 
 def mock_backtest(page, enabled, seasons=None):
     page.route("**/assets/features.js*", lambda r: r.fulfill(
-        status=200, content_type="text/javascript", body=f"export const BACKTEST_ENABLED = {'true' if enabled else 'false'};"))
+        status=200, content_type="text/javascript",
+        body=f"export const BACKTEST_ENABLED = {'true' if enabled else 'false'};\nexport const TENNIS = \"off\";"))
     if seasons is not None:
         page.route("**/data/backtest/index.json", lambda r: r.fulfill(
             status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": list(seasons)})))

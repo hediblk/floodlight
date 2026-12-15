@@ -44,10 +44,14 @@ function hero(event, rows) {
 function odds(event, rows) {
   const n = rows[0][1].length;
   const seeds = new Map();
+  const drawn = new Set();
   for (const slot of event.draw) slot.players.forEach((id, i) => {
     const seed = slot.seeds?.[i] || slot.entries?.[i];
+    if (id) drawn.add(id);
     if (seed) seeds.set(id, seed);
   });
+  // Players still in qualifying hold a share of the open seats.
+  for (const [id] of rows) if (!drawn.has(id)) seeds.set(id, "Q");
   const headings = ["R128", "R64", "R32", "R16", "QF", "SF", "Final", "Title"].slice(-n);
   const players = rows.map(([id, probabilities], i) => {
     const cells = probabilities.map((p, j) =>
@@ -189,7 +193,8 @@ export async function showTennis([section, tour, season, slug, day]) {
   const draw = tab === "tournaments" && bracket(event);
   root.innerHTML = selector(index, event, tab) + (tab === "matches" ? matches(event, day)
     : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows)}${raceChart(event, rows)}</div>` : "") + (draw?.html || ""))
-    + `<p class="note">Win chances are pre-match. A dash means no forecast. All times UTC. · <a class="more" href="${path(tab === "matches" ? "tournaments" : "matches", event)}">${tab === "matches" ? "See tournament" : "See matches"} ▸</a></p>`;
+    + `<p class="note">Win chances are pre-match. A dash means no forecast. All times UTC. · <a class="more" href="${path(tab === "matches" ? "tournaments" : "matches", event)}">${tab === "matches" ? "See tournament" : "See matches"} ▸</a></p>`
+    + `<p class="note tn-credit">Results and draws: ESPN. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. Tournament details and closing prices: <a href="https://www.tennis-data.co.uk/">tennis-data.co.uk</a>.</p>`;
   $("tn-event").onchange = (e) => { location.hash = e.target.value; };
   const more = $("tn-more");
   if (more) more.onclick = () => {
