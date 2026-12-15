@@ -144,3 +144,36 @@ def test_wimbledon_mens_qualifying_final_is_best_of_five():
         fake_match(1, "Qualifying 1st Round", 11, 12), fake_match(2, "Qualifying Final", 11, 12),
     ]}, "188-2026")]}
     assert [m["best_of"] for m in normalize_scoreboard("atp", payload)["matches"]] == [3, 5]
+
+
+def test_legacy_draw_uses_verified_round_slot_and_athlete_pair():
+    html = """
+    <select id="matchTypes">
+      <option value="/tennis/bracket?id=154&amp;matchType=1&amp;year=2026" selected>Singles</option>
+    </select>
+    <div class="bracket lite">
+      <div class="round-text">First Round</div>
+      <div class="game round--1" data-draw-order="2">
+        <div class="team winner"><div class="seed">12</div><a href="/tennis/player/_/id/1/one">One</a></div>
+        <div class="team"><div class="seed"></div><a href="/tennis/player/_/id/2/two">Two</a></div>
+      </div>
+    </div>
+    """
+    dataset = merge_observations([normalize_scoreboard("atp", {"events": [
+        fake_event({"mens-singles": [fake_match(123, "Round 1", 1, 2)]})
+    ]})])
+
+    class FakeClient:
+        def bracket(self, tour, tournament_id, season):
+            return parse_bracket(html, tour=tour, tournament_id=tournament_id, season=season)
+
+    attach_draws(dataset, FakeClient())
+    draw = dataset["draws"]["atp:154-2026"]
+    assert draw["available"] and draw["seat_count"] == 128
+    assert draw["rows"] == [{
+        "round": "R1", "slot": 1, "match_id": "atp:123",
+        "players": [{"id": "atp:1", "seed": 12, "entry": None}, {"id": "atp:2", "seed": None, "entry": None}],
+    }]
+    assert dataset["matches"][0]["slot"] == 1 and not dataset["issues"]
+    with pytest.raises(DrawUnavailable):
+        parse_bracket(html, tour="wta", tournament_id="154", season=2026)

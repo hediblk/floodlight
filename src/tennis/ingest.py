@@ -156,12 +156,14 @@ def normalize_scoreboard(tour: str, payload: dict, *, metadata: dict | None = No
             if status in TERMINAL and len(winners) != 1:
                 issues.append({"kind": "invalid_winner", "id": mid, "value": winners})
             scheduled_at = utc_stamp(match.get("startDate") or match.get("date")) if match.get("timeValid", True) else None
+            best_of = config.get("best_of")
+            if qualifying:
+                override = config.get("qualifying_final_best_of") if rd == "Q3" else None
+                best_of = override or 3
             matches.append({
                 "id": mid, "event_id": event_id, "tour": tour, "round": rd, "qualifying": qualifying,
                 "slot": None, "scheduled_at": scheduled_at, "court": (match.get("venue") or {}).get("court"),
-                "surface": config.get("surface"),
-                "best_of": (config.get("qualifying_final_best_of") if rd == "Q3" else None) or 3
-                if qualifying else config.get("best_of"),
+                "surface": config.get("surface"), "best_of": best_of,
                 "status": status, "player_ids": player_ids, "winner_id": winners[0] if len(winners) == 1 else None,
                 "score": [[int(a), int(b)] for (a, _), (b, _) in zip(*lines) if a is not None and b is not None],
                 "tiebreak": [[ta, tb] for (a, ta), (b, tb) in zip(*lines) if a is not None and b is not None],
@@ -215,10 +217,29 @@ def attach_draws(dataset: dict, client: Client) -> None:
             dataset["issues"].append({"kind": "draw_unavailable", "id": eid, "message": str(exc)})
             continue
         dataset["draws"][eid] = draw
+        # A 28-player or 48-player knockout bracket has 32 or 64 seats;
+        # ESPN's legacy pages leave first-round positions with byes blank.
+        draw_size = event.get("draw_size")
+        draw["seat_count"] = 1 << (draw_size - 1).bit_length() if draw_size else None
         matches = by_event.get(eid, {})
         joined, positioned = set(), {}
+        pairs = {}
+        for candidate in matches.values():
+            if not candidate["qualifying"] and all(candidate["player_ids"]):
+                key = (candidate["round"], frozenset(candidate["player_ids"]))
+                pairs.setdefault(key, []).append(candidate)
         for spot in draw["rows"]:
             row = matches.get(spot["match_id"])
+            # ESPN's legacy pages supply only round, order and athlete IDs.
+            if spot["match_id"] is None and all(player["id"] for player in spot["players"]):
+                key = (spot["round"], frozenset(player["id"] for player in spot["players"]))
+                candidates = pairs.get(key, [])
+                if len(candidates) == 1:
+                    row = candidates[0]
+                    spot["match_id"] = row["id"]
+                else:
+                    dataset["issues"].append({"kind": "legacy_draw_unmatched_pair", "id": eid,
+                                              "round": spot["round"], "slot": spot["slot"]})
             if row is None:
                 if spot["match_id"] is not None:
                     dataset["issues"].append({"kind": "draw_match_not_in_scoreboard", "id": spot["match_id"]})

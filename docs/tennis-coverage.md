@@ -66,3 +66,14 @@ A first annual backfill check read **2,690 ATP singles matches across 65 ESPN
 events in 2010**. The coverage report surfaced 61 events without bundled
 metadata and 23 matches without recognized round labels. Counts describe the
 source, not proof of complete tour or qualifying coverage.
+
+### Earlier January rehearsal events
+
+The 2026 Brisbane and Auckland pages instead use a legacy HTML bracket:
+`data-draw-order`, displayed round labels and linked ESPN athlete IDs, with no
+match IDs. Join a legacy matchup only when the round and unordered athlete pair
+identify exactly one scoreboard match. Missing first-round slots (including
+byes) are left absent. `draw.seat_count` reports the knockout seat count implied
+by known event metadata; it may exceed `event.draw_size` (actual entrants).
+The cached rehearsal replay matched all 136 main-draw rows and 56 downstream
+pairs for the four ATP/WTA draws, with zero issues.

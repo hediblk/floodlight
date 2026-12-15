@@ -5,7 +5,9 @@ import hashlib
 import json
 import re
 import time
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 TOURS = ("atp", "wta")
@@ -13,8 +15,8 @@ GROUPS = {"atp": "mens-singles", "wta": "womens-singles"}
 BRACKET_TYPES = {"atp": 1, "wta": 2}
 ROUND_LABELS = {
     "round 1": "R1", "first round": "R1", "round 2": "R2", "second round": "R2",
-    "round 3": "R3", "round 4": "R4", "quarterfinal": "QF", "quarterfinals": "QF",
-    "semifinal": "SF", "semifinals": "SF", "final": "F",
+    "round 3": "R3", "third round": "R3", "round 4": "R4", "fourth round": "R4", "quarterfinal": "QF", "quarterfinals": "QF",
+    "semifinal": "SF", "semifinals": "SF", "final": "F", "finals": "F",
     "qualifying 1st round": "Q1", "qualifying 2nd round": "Q2",
     "qualifying 3rd round": "Q3", "qualifying final": "Q3",
     "qualifying round": "QR", "round robin": "RR",
@@ -73,7 +75,7 @@ class Client:
 def parse_bracket(html: str, *, tour: str, tournament_id: str, season: int) -> dict:
     start = re.search(r"""window\s*\[\s*['"]__espnfitt__['"]\s*\]\s*=\s*""", html)
     if not start:
-        raise DrawUnavailable("ESPN bracket bootstrap not found")
+        return _parse_legacy_bracket(html, tour, tournament_id, season)
     try:
         payload, _ = json.JSONDecoder().raw_decode(html, start.end())
         bracket = payload["page"]["content"]["bracket"]
@@ -126,3 +128,88 @@ def parse_bracket(html: str, *, tour: str, tournament_id: str, season: int) -> d
             "players": [player("competitorOne"), player("competitorTwo")],
         })
     return {"available": True, "reason": None, "rows": sorted(rows, key=lambda x: (x["round"], x["slot"]))}
+
+
+class _LegacyBracket(HTMLParser):
+    """Retain only the provider's own round, draw order and player links."""
+
+    def __init__(self, tour: str):
+        super().__init__(convert_charrefs=True)
+        self.tour = tour
+        self.depth = 0
+        self.bracket = self.game = self.team = self.text_depth = None
+        self.active_text = self.round = None
+        self.text_fragments = []
+        self.identity = []
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = set(attrs.get("class", "").split())
+        if tag == "option" and "selected" in attrs:
+            query = parse_qs(urlparse(attrs.get("value") or "").query)
+            expected_keys = ("matchType", "id", "year")
+            if all(len(query.get(k, [])) == 1 for k in expected_keys):
+                self.identity.append(tuple(query[k][0] for k in expected_keys))
+        if self.team and tag == "a":
+            m = re.match(r"^/tennis/player/_/id/(\d+)(?:/|$)", urlparse(attrs.get("href") or "").path)
+            if m and int(m[1]) > 0:
+                self.team[1]["id"] = f"{self.tour}:{m[1]}"
+        if tag != "div":
+            return
+        self.depth += 1
+        if "bracket" in classes:
+            self.bracket = self.depth
+        elif self.bracket is not None and "round-text" in classes:
+            self._capture("round")
+        elif self.bracket is not None and "game" in classes and attrs.get("data-draw-order", "").isdigit():
+            order = int(attrs["data-draw-order"])
+            self.game = (self.depth, {"match_id": None, "round": self.round, "slot": order - 1, "players": []})
+        elif self.game and "team" in classes:
+            self.team = (self.depth, {"id": None, "seed": None, "entry": None})
+        elif self.team and "seed" in classes:
+            self._capture("seed")
+
+    def _capture(self, name):
+        self.active_text = name
+        self.text_depth = self.depth
+        self.text_fragments = []
+
+    def handle_data(self, text):
+        if self.active_text is not None:
+            self.text_fragments.append(text)
+
+    def handle_endtag(self, tag):
+        if tag != "div":
+            return
+        if self.text_depth == self.depth:
+            value = "".join(self.text_fragments).strip().lower()
+            if self.active_text == "round":
+                self.round = ROUND_LABELS.get(value)
+            elif value.isdecimal():
+                self.team[1]["seed"] = int(value)
+            self.active_text = self.text_depth = None
+        if self.team and self.team[0] == self.depth:
+            self.game[1]["players"].append(self.team[1])
+            self.team = None
+        if self.game and self.game[0] == self.depth:
+            self.rows.append(self.game[1])
+            self.game = None
+        if self.bracket == self.depth:
+            self.bracket = None
+        self.depth = max(0, self.depth - 1)
+
+
+def _parse_legacy_bracket(html: str, tour: str, tournament_id: str, season: int) -> dict:
+    parser = _LegacyBracket(tour)
+    parser.feed(html)
+    expected = (str(BRACKET_TYPES[tour]), str(tournament_id), str(season))
+    if expected not in parser.identity or not parser.rows:
+        raise DrawUnavailable("No matching ESPN bracket payload or legacy draw")
+    seen = set()
+    for row in parser.rows:
+        key = (row["round"], row["slot"])
+        if row["round"] is None or row["slot"] < 0 or len(row["players"]) != 2 or key in seen:
+            raise DrawUnavailable("Invalid or duplicate ESPN legacy draw position")
+        seen.add(key)
+    return {"available": True, "reason": None, "rows": sorted(parser.rows, key=lambda x: (x["round"], x["slot"]))}
