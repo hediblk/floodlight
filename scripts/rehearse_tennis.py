@@ -75,6 +75,42 @@ def rehearse(out):
     validate(out)
 
 
+def rehearse_qualifiers(out):
+    """A draw published before qualifying ends: the open seat takes the live qualifiers' mix."""
+    require(not out.exists(), "use a fresh rehearsal destination")
+    eid = "atp:998-2027"
+    data = {"schema_version": 1, "events": [{
+        "id": eid, "espn_id": "998", "tour": "atp", "season": 2027, "name": "Qualifier Open",
+        "level": "250", "surface": "hard", "best_of": 3, "draw_size": 4,
+        "start": "2027-01-10", "end": "2027-01-17", "tz": "UTC",
+    }], "players": [{"id": f"atp:{n}", "name": f"Player {n}"} for n in range(7)], "matches": [], "draws": {}}
+    def match(mid, rd, pair, qualifying, status="scheduled", winner=None, slot=None):
+        data["matches"].append({
+            "id": f"atp:{mid}", "event_id": eid, "tour": "atp", "player_ids": [f"atp:{p}" for p in pair],
+            "qualifying": qualifying, "status": status, "winner_id": winner and f"atp:{winner}",
+            "scheduled_at": {"Q1": "2027-01-11T10:00:00Z", "Q3": "2027-01-12T10:00:00Z"}.get(rd, "2027-01-13T10:00:00Z"),
+            "final_seen_at": "2027-01-11T12:00:00Z" if winner else None,
+            "round": rd, "slot": slot, "surface": "hard", "best_of": 3,
+        })
+    # Qualifying: four players for one seat; two have reached the final round.
+    match("q1", "Q1", (3, 4), True, "completed", 3)
+    match("q2", "Q1", (5, 6), True, "completed", 5)
+    match("q3", "Q3", (3, 5), True)
+    match("m0", "SF", (0, 1), False, slot=0)
+    data["draws"][eid] = {"available": True, "rows": [
+        {"round": "SF", "slot": 0, "match_id": "atp:m0", "players": [{"id": "atp:0"}, {"id": "atp:1"}]},
+        {"round": "SF", "slot": 1, "match_id": None, "players": [{"id": "atp:2"}, {"id": None, "entry": "Q"}]},
+        {"round": "F", "slot": 0, "match_id": None, "players": [{"id": None}, {"id": None}]},
+    ]}
+    refresh(out, data, "2027-01-12T00:00:00Z")
+    event = load(out / "events/2027/atp-998.json")
+    reach = event["reach"]
+    require(set(reach) == {f"atp:{n}" for n in (0, 1, 2, 3, 5)}, "qualifier seat not mixed")
+    require(abs(reach["atp:3"][0] + reach["atp:5"][0] + reach["atp:2"][0] - 1) < 1e-6, "seat mass lost")
+    require(len(event["draw"]) == 3, "pending rows dropped")
+    validate(out)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Rehearse a synthetic two-tour refresh without network or credentials.")
     parser.add_argument("--out", type=Path, default=Path("out/rehearsal/tennis"))
@@ -82,4 +118,5 @@ if __name__ == "__main__":
     if os.environ.get("ENABLE_TENNIS") != "1":
         parser.error("set ENABLE_TENNIS=1 for a rehearsal")
     rehearse(args.out)
-    print(f"Verified pre-start receipts, bracket fallback, retained tournament and rollback in {args.out}")
+    rehearse_qualifiers(args.out.parent / "qualifiers" / "tennis")
+    print(f"Verified pre-start receipts, bracket fallback, retained tournament, rollback and a qualifier seat in {args.out.parent}")
