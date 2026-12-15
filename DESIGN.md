@@ -45,3 +45,23 @@ Light mode also defines `--on-accent: #FCFAF6`, `--pitch-line: #817465`, removes
 - **Backtest (`#backtest`, gated):** Strategy builder (presets, advanced disclosure), ROI hero, period breakdown (calibration 2015/16–2025/26 vs 2026/27 replays vs published receipts), season-reset bankroll charts, local saved strategy comparison and paginated bet ledger.
 - **Download cards (`cards.js`):** Portrait `1080×1350` & Landscape `1200×675` canvas PNGs for Match preview, Full time, How we did, and The race, reading active theme CSS tokens.
 - **Ask (`ask.js`):** 420 px docked panel (≥1200 px), overlay (768–1199 px), full-screen dialog (<768 px). Frame `Ask` tag opposite `<legend>`, amber/dashed About ticket, 5 remaining-question bulbs, Point mode (`outline: 1px dashed var(--amber)`), thread with amber `{{numbers}}`, inline `charts.js` line/bar charts, evidence board, provenance tag and dashed subject/refresh dividers.
+
+## Tennis rehearsal (local only)
+
+The **Football · Tennis** switch beside the wordmark remembers each sport's last hash on this page. No tennis navigation, module or JSON requests on a normal visit. Only on loopback, `?tennis=1` exposes the switch. The same 3×3 bulbs, condensed lettering, ruled frames and shared theme toggle carry across. On Tennis the lit accent becomes ball yellow (`#ddfb43`), the secondary ink sky blue (`#8ad6ff`), and the ground deep blue (`#081a30`). Light mode uses dark olive and blue on ice for contrast. Football keeps its orange bulbs, competition tabs, refresh status and Ask.
+
+- `#tennis` opens a tournament. The ATP/WTA switch and tournament picker carry through to `#tennis/matches`. Detailed routes are `#tennis/{tournaments|matches}/<tour>/<season>/<slug>[/YYYY-MM-DD]`. The timestamp is the **event's** forecast origin, not the index refresh time.
+- **Tournaments** shows the favourite, title odds and chances of reaching each round. The daily title race uses the exported history when at least two origins exist. Phones keep the title column and scroll the draw inside its frame. A 128-player draw has eight sections of 16 and a closing eight. Without reach probabilities the hero shows the event instead; matches are still accessible.
+- **Matches** groups by UTC day, including qualifying. Each pair has two bulbs and numeric chances, a ruled winner and set scores. A dash is a missing forecast, not 0%. No verdict for an unforecast match, equal chances, a walkover or retirement. No client-side forecasting.
+
+Preview from the repository root with football data already present (`scripts/state.sh pull`). Use an isolated mirror, not the published data directory:
+
+```sh
+preview=$(mktemp -d)
+cp -R site/. "$preview/"
+mkdir -p "$preview/data/tennis"
+cp -R tests/fixtures/tennis-ui/. "$preview/data/tennis/"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$preview"
+```
+
+Open [the local preview](http://127.0.0.1:8000/?tennis=1#tennis). The labelled sample is synthetic. To review a real rehearsal export, substitute the generated `out/tennis/.` for `tests/fixtures/tennis-ui/.` in a fresh mirror. `scripts/check_site.py` intercepts the local preview's tennis requests with the fixture on desktop and phone. The preview does not enable publication, schedule a refresh, or add player, model or Ask routes for tennis.

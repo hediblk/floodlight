@@ -1,0 +1,7 @@
+{
+  "schema_version":1, "mode":"rehearsal", "source":"snapshot", "sample":true, "generated_at":"2027-01-15T10:00:00Z",
+  "tours": {
+    "atp":[{"id":"atp:999-2027","tour":"atp","slug":"999","name":"Harbour Open","season":2027,"level":"250","surface":"hard","start":"2027-01-12","end":"2027-01-17","status":"current","generated_at":"2027-01-15T10:00:00Z","file":"events/2027/atp-999.json"}],
+    "wta":[{"id":"wta:998-2027","tour":"wta","slug":"998","name":"Garden Classic","season":2027,"level":"500","surface":"grass","start":"2027-01-14","end":"2027-01-19","status":"current","generated_at":"2027-01-14T19:00:00Z","file":"events/2027/wta-998.json"}]
+  }
+}
