@@ -218,7 +218,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 
 | Task | Wave | Depends on | Size | Suggested agent | Target | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | Pending |
+| 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | ESPN ingest and 2026 AO replay implemented; remaining source joins and metadata |
 | 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | Pending |
 | 3. Draw engine and tournament forecasts | B | 1, 2 (rating interface) | M | Codex | 22 Dec | Pending |
 | 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | Pending |
