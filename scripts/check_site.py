@@ -41,7 +41,8 @@ def attach_listeners(page, problems, *, prefix="", optional=None):
     page.on("console", lambda msg: msg.type == "error" and not is_opt(msg.location.get("url", ""))
             and problems.append(f"{prefix}console: {msg.text}"))
     page.on("pageerror", lambda exc: problems.append(f"{prefix}exception: {exc}"))
-    page.on("requestfailed", lambda req: problems.append(f"{prefix}request failed: {req.url}"))
+    page.on("requestfailed", lambda req: not is_opt(req.url)
+            and problems.append(f"{prefix}request failed: {req.url}"))
     page.on("response", lambda res: res.status >= 400 and not (res.status == 404 and is_opt(res.url))
             and problems.append(f"{prefix}HTTP {res.status}: {res.url}"))
 
@@ -434,7 +435,7 @@ def check_tennis_modes(context, base):
         page.on("request", lambda req: requested.append(req.url)
                 if any(part in req.url for part in ("/tennis/", "/tennis-demo/", "/tennis.js")) else None)
         if expected == "missing":
-            page.route("**/data/tennis/index.json", lambda r: r.fulfill(status=404))
+            page.route("**/data/tennis/index.json", lambda r: r.fulfill(status=404, body="Not found"))
         else:
             data = "tennis-demo" if expected == "demo" else "tennis"
             for path in fixture.rglob("*.json"):
