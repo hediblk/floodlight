@@ -1,0 +1,77 @@
+import argparse
+from copy import deepcopy
+from pathlib import Path
+import os
+
+from build_tennis_data import refresh
+from validate_tennis_data import TOURS, load, require, validate
+
+
+def sample():
+    data = {"schema_version": 1, "matches": [], "players": [], "events": [], "draws": {}}
+    for tour in TOURS:
+        eid = f"{tour}:999-2027"
+        data["events"].append({
+            "id": eid, "espn_id": "999", "tour": tour, "season": 2027, "name": "Rehearsal Open",
+            "level": "grand_slam", "surface": "hard", "best_of": 3, "draw_size": 4,
+            "start": "2027-01-12", "end": "2027-01-17", "tz": "Australia/Melbourne",
+        })
+        draw = data["draws"][eid] = {"available": True, "rows": []}
+        for n in range(4):
+            data["players"].append({"id": f"{tour}:{n}", "name": f"{tour.upper()} Player {n}"})
+        for slot, start in enumerate(("2027-01-15T01:00:00Z", "2027-01-15T08:00:00Z")):
+            pair = [f"{tour}:{2 * slot + i}" for i in range(2)]
+            mid = f"{tour}:m{slot}"
+            data["matches"].append({
+                "id": mid, "event_id": eid, "tour": tour, "player_ids": pair, "qualifying": False,
+                "status": "scheduled", "scheduled_at": start, "round": "SF", "slot": slot,
+                "surface": "hard", "best_of": 3,
+            })
+            draw["rows"].append({"round": "SF", "slot": slot, "match_id": mid,
+                                 "players": [{"id": pid} for pid in pair]})
+    return data
+
+
+def rehearse(out):
+    require(not out.exists(), "use a fresh rehearsal destination")
+    data = sample()
+    refresh(out, data, "2027-01-14T23:00:00Z")
+    origin = "2027-01-15T00:30:00Z"
+    refresh(out, data, origin)
+    files = {tour: out / f"events/2027/{tour}-999.json" for tour in TOURS}
+    require(load(files["atp"])["reach"]["atp:0"] == [.5, .25], "unexpected initial draw")
+    missing = deepcopy(data)
+    missing["matches"] = missing["matches"][:2]
+    missing["draws"]["atp:999-2027"] = {"available": False}
+    retained = files["wta"].read_bytes()
+    require(refresh(out, missing, "2027-01-15T02:00:00Z") == (1, 1), "expected one retention")
+    require(retained == files["wta"].read_bytes(), "changed retained event")
+    require(not load(files["atp"])["reach"], "odds survived a missing bracket")
+    receipt = out / "history/2027/tennis-forecasts/atp.json"
+    saved = load(receipt)
+    require(set(saved) == {"atp:m0"} and saved["atp:m0"]["generated_at"] == origin, "wrong origin")
+    data["matches"][0].update(status="completed", winner_id="atp:0", score=[[6, 3], [6, 4]],
+                              final_seen_at="2027-01-15T02:10:00Z")
+    at = "2027-01-15T03:00:00Z"
+    refresh(out, data, at)
+    require(saved == load(receipt), "receipt changed after result")
+    require(load(files["atp"])["reach"]["atp:1"] == [0, 0], "loser still alive in draw")
+    before = (out / "index.json").read_bytes()
+    try:
+        refresh(out, {**data, "matches": []}, "2027-01-15T04:00:00Z")
+    except ValueError:
+        pass
+    else:
+        raise ValueError("empty refresh incorrectly accepted")
+    require(before == (out / "index.json").read_bytes(), "changed index on failed refresh")
+    validate(out)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Rehearse a synthetic two-tour refresh without network or credentials.")
+    parser.add_argument("--out", type=Path, default=Path("out/rehearsal/tennis"))
+    args = parser.parse_args()
+    if os.environ.get("ENABLE_TENNIS") != "1":
+        parser.error("set ENABLE_TENNIS=1 for a rehearsal")
+    rehearse(args.out)
+    print(f"Verified pre-start receipts, bracket fallback, retained tournament and rollback in {args.out}")

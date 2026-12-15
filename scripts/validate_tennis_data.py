@@ -1,0 +1,153 @@
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+
+from validate_site_data import (
+    NONNEG_INT, NUM, OPT_STR, OPT_TS, POS_INT, PROB, SLUG, STR, arr, const, day, enum, finite,
+    is_bool, mapping, obj, opt, require, ts, unique,
+)
+
+TOURS = ("atp", "wta")
+RESULT = {"completed", "retired", "walkover", "defaulted"}
+STATUS = enum(*RESULT, "scheduled", "cancelled", "unknown", "in_progress", "suspended")
+HEADER = {"schema_version": const(1), "generated_at": ts, "mode": const("rehearsal")}
+METADATA = {
+    "id": STR, "slug": SLUG, "tour": enum(*TOURS), "season": POS_INT, "name": STR,
+    "level": OPT_STR, "surface": opt(enum("hard", "clay", "grass")), "start": opt(day),
+    "end": opt(day), "status": enum("current", "upcoming", "recent", "unknown"),
+    "file": STR, "generated_at": ts, "tz": OPT_STR,
+}
+SOURCE = enum("snapshot", "replay")
+PLAYER = {"name": STR, "country": OPT_STR}
+REACH = mapping(STR, arr(PROB, lo=1))
+PAIR = arr(STR, 2, 2, uniq=True)
+P = arr(PROB, 2, 2)
+MATCH = obj({
+    "id": STR, "round": OPT_STR, "slot": opt(NONNEG_INT), "scheduled": OPT_TS,
+    "court": OPT_STR, "status": STATUS, "players": PAIR, "score": arr(arr(NONNEG_INT, 2, 2)),
+    "winner": OPT_STR, "qualifying": is_bool, "retired": is_bool, "p": opt(P), "at": OPT_TS,
+})
+EVENT = obj({
+    **HEADER, **METADATA, "source": SOURCE, "best_of": opt(enum(3, 5)), "draw_size": opt(POS_INT),
+    "players": mapping(STR, obj(PLAYER)), "matches": arr(MATCH, lo=1),
+    "draw": arr(obj({"round": STR, "slot": NONNEG_INT, "players": PAIR, "match_id": STR})),
+    "model": STR, "reach": REACH, "history": arr(obj({"at": ts, "reach": REACH})),
+})
+RANKINGS = obj({
+    **HEADER, "tour": enum(*TOURS), "players": arr(obj({
+        **PLAYER, "id": STR, "rank": POS_INT, "overall": NUM, "hard": NUM, "clay": NUM,
+        "grass": NUM, "n": NONNEG_INT, "last_match": OPT_STR,
+        "history": arr(obj({"week": day, "overall": NUM})),
+    })),
+})
+RECEIPTS = mapping(STR, obj({**HEADER, "scheduled": ts, "players": PAIR, "p": P, "model": STR, "event_id": STR}))
+
+
+def utc(s):
+    value = datetime.fromisoformat(s)
+    require(value.utcoffset() is not None and not value.utcoffset(), f"expected UTC: {s}")
+    return value
+
+
+def load(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    finite(data)
+    return data
+
+
+def event_file(e):
+    SLUG(e["slug"], "slug")
+    require(e["tour"] in TOURS and type(e["season"]) is int, "invalid tour/season")
+    return f'events/{e["season"]}/{e["tour"]}-{e["slug"]}.json'
+
+
+def check_event(e):
+    finite(e)
+    EVENT(e, e["id"])
+    require(e["file"] == event_file(e), "bad event path")
+    unique(e["matches"], "id")
+    players = set(e["players"])
+    origin = utc(e["generated_at"])
+    matches = {m["id"]: m for m in e["matches"]}
+    for m in matches.values():
+        require(players.issuperset(m["players"]), f'unknown players: {m["id"]}')
+        if m["scheduled"]:
+            utc(m["scheduled"])
+        require((m["winner"] in m["players"]) if m["status"] in RESULT else m["winner"] is None,
+                f'invalid winner: {m["id"]}')
+        require(m["retired"] == (m["status"] == "retired"), "retired flag mismatch")
+        if m["p"] is not None:
+            require(m["scheduled"] and m["at"] and utc(m["at"]) < utc(m["scheduled"])
+                    and utc(m["at"]) <= origin and abs(sum(m["p"]) - 1) < 1e-6, "invalid forecast")
+        else:
+            require(m["at"] is None, "timestamp without a forecast")
+    positions = set()
+    for row in e["draw"]:
+        key = row["round"], row["slot"]
+        match = matches.get(row["match_id"])
+        require(key not in positions and match and set(row["players"]) == set(match["players"]),
+                f"bad draw row: {key}")
+        positions.add(key)
+    dates = [utc(pt["at"]).date() for pt in e["history"]]
+    require(dates == sorted(set(dates)) and all(utc(pt["at"]) <= origin for pt in e["history"]),
+            "invalid event history")
+    for reach in [e["reach"], *(pt["reach"] for pt in e["history"])]:
+        if not reach:
+            continue
+        require(reach.keys() <= players, "unknown draw player")
+        rounds = len(next(iter(reach.values())))
+        require(e["draw_size"] == 2 ** rounds, "draw depth mismatch")
+        for p in reach.values():
+            require(len(p) == rounds and p == sorted(p, reverse=True), "invalid round chances")
+        for i in range(rounds):
+            expected = 2 ** (rounds - 1 - i)
+            require(abs(sum(p[i] for p in reach.values()) - expected) < .0001, "round mass mismatch")
+
+
+def validate(root):
+    index = load(root / "index.json")
+    obj({**HEADER, "source": SOURCE, "history_cutoff": OPT_TS,
+         "tours": obj({t: arr(obj(METADATA)) for t in TOURS})})(index, "index")
+    if index["history_cutoff"]:
+        require(utc(index["history_cutoff"]) < utc(index["generated_at"]), "future history cutoff")
+    summaries = [e for tour in TOURS for e in index["tours"][tour]]
+    require(summaries, "empty index")
+    unique(summaries, "file")
+    unique(summaries, "id")
+    all_matches = set()
+    for tour in TOURS:
+        board = load(root / f"players-{tour}.json")
+        RANKINGS(board, tour)
+        require(board["tour"] == tour and utc(board["generated_at"]) <= utc(index["generated_at"]),
+                "bad rankings metadata")
+        unique(board["players"], "id")
+        for i, player in enumerate(board["players"], 1):
+            require(player["rank"] == i and player["id"].startswith(tour + ":"), "invalid player rank/id")
+            weeks = [row["week"] for row in player["history"]]
+            require(weeks == sorted(set(weeks)), "invalid weekly history")
+        for info in index["tours"][tour]:
+            require(info["tour"] == tour and info["file"] == event_file(info), "invalid event reference")
+            e = load(root / info["file"])
+            check_event(e)
+            require(index["source"] == e["source"] and all(e[k] == info[k] for k in METADATA)
+                    and utc(e["generated_at"]) <= utc(index["generated_at"]), "event/index mismatch")
+            for m in e["matches"]:
+                require(m["id"] not in all_matches and m["id"].startswith(tour + ":"), "duplicate or foreign match")
+                all_matches.add(m["id"])
+        for path in (root / "history").glob(f"*/tennis-forecasts/{tour}.json"):
+            require(index["source"] == "snapshot", "replays must not contain receipts")
+            receipts = load(path)
+            RECEIPTS(receipts, str(path))
+            for mid, r in receipts.items():
+                require(mid.startswith(tour + ":") and utc(r["generated_at"]) < utc(r["scheduled"])
+                        and utc(r["generated_at"]) <= utc(index["generated_at"])
+                        and abs(sum(r["p"]) - 1) < 1e-6, f"invalid receipt: {mid}")
+    return index
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", type=Path, default=Path("out/tennis"))
+    validate(parser.parse_args().data)
+    print("Validated tennis rehearsal")

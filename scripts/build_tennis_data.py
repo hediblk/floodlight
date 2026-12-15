@@ -1,0 +1,291 @@
+import argparse
+from collections import defaultdict
+from datetime import date, timedelta
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from zoneinfo import ZoneInfo
+
+from tennis.draw import forecast_draw
+from tennis.ratings import Calibration, Ratings
+from validate_tennis_data import (
+    METADATA, RESULT, TOURS, check_event, event_file, load, require, unique, utc, validate,
+)
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True, allow_nan=False,
+                               ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def header(at):
+    return {"schema_version": 1, "generated_at": at, "mode": "rehearsal"}
+
+
+def person(row):
+    return {"name": row["name"], "country": row.get("country") or None}
+
+
+def status(event, at):
+    today = utc(at).astimezone(ZoneInfo(event.get("tz") or "UTC")).date()
+    if not event.get("start") or not event.get("end"):
+        return "unknown"
+    if today < date.fromisoformat(event["start"]):
+        return "upcoming"
+    return "recent" if today > date.fromisoformat(event["end"]) else "current"
+
+
+def match_row(row):
+    return {
+        "id": row["id"], "round": row.get("round"), "slot": row.get("slot"),
+        "scheduled": row.get("scheduled_at"), "court": row.get("court") or None,
+        "status": row["status"], "players": row["player_ids"], "score": row.get("score") or [],
+        "winner": row.get("winner_id"), "retired": row["status"] == "retired",
+        "qualifying": row["qualifying"], "p": None, "at": None,
+    }
+
+
+def draw_forecast(event, bracket, ratings):
+    if not bracket or not bracket.get("available") or not event["surface"] or not event["best_of"]:
+        return [], {}
+    size = event["draw_size"]
+    if not size or size < 2 or size & (size - 1):
+        return [], {}
+    depth = size.bit_length() - 1
+    rounds = ([f"R{i}" for i in range(1, depth - 2)] + ["QF", "SF", "F"])[-depth:]
+    matches = {m["id"]: m for m in event["matches"] if not m["qualifying"]}
+    slots = [None] * size
+    draw, winners = [], {}
+    for row in bracket["rows"]:
+        m = matches.get(row["match_id"])
+        players = [p["id"] for p in row["players"]]
+        if (not m or len(players) != 2 or set(players) != set(m["players"])
+                or row["round"] not in rounds or row["slot"] != m["slot"] or row["round"] != m["round"]):
+            return [], {}
+        rnd, slot = rounds.index(row["round"]) + 1, row["slot"]
+        if type(slot) is not int or slot < 0 or slot >= size >> rnd:
+            return [], {}
+        if rnd == 1:
+            slots[slot * 2:slot * 2 + 2] = players
+        if m["winner"]:
+            winners[rnd, slot] = m["winner"]
+        draw.append({**row, "players": players, "seeds": [p.get("seed") for p in row["players"]],
+                     "entries": [p.get("entry") for p in row["players"]]})
+    # A missing feed row isn't a bye. Never guess a slot, qualifier or winner.
+    if (None in slots or len(set(slots)) != size or len({r["match_id"] for r in draw}) != len(matches)
+            or len({(r["round"], r["slot"]) for r in draw}) != len(draw)):
+        return [], {}
+    for row in draw:
+        rnd = rounds.index(row["round"]) + 1
+        if rnd > 1 and {winners.get((rnd - 1, row["slot"] * 2 + i)) for i in (0, 1)} != set(row["players"]):
+            return [], {}
+    chance = lambda a, b: ratings.probability(a, b, event["surface"], event["best_of"])
+    reach = forecast_draw(slots, chance, winners=winners)
+    return draw, {pid: [round(p, 7) for p in values] for pid, values in reach.items()}
+
+
+def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source):
+    event = {**meta, **header(at), "status": status(meta, at), "model": ratings.model_id,
+             "source": source, "players": dict(old.get("players", {})), "matches": [],
+             "history": old.get("history", [])}
+    event["slug"] = str(meta["espn_id"])
+    event["file"] = event_file(event)
+    previous = {m["id"]: m for m in old.get("matches", [])}
+    for row in rows:
+        m = match_row(row)
+        mid, pair, scheduled = m["id"], m["players"], m["scheduled"]
+        for pid in pair:
+            event["players"][pid] = person(players[pid])
+        earlier = previous.get(mid)
+        # The prior snapshot represents the last observable pre-start forecast, not a replay.
+        if (source == "snapshot" and earlier and earlier["p"] and earlier["players"] == pair and scheduled
+                and utc(earlier["at"]) < utc(scheduled) and mid not in receipts
+                and (m["status"] in RESULT | {"in_progress", "suspended"} or utc(scheduled) <= utc(at))
+                and m["status"] not in {"cancelled", "unknown", "walkover", "defaulted"}):
+            receipts[mid] = {**header(earlier["at"]), "scheduled": scheduled, "players": pair,
+                             "p": earlier["p"], "model": old["model"], "event_id": meta["id"]}
+        receipt = receipts.get(mid)
+        if receipt:
+            if (receipt["players"] == pair and receipt["event_id"] == meta["id"] and scheduled
+                    and utc(receipt["generated_at"]) < utc(scheduled)):
+                m.update(p=receipt["p"], at=receipt["generated_at"])
+        elif (m["status"] == "scheduled" and scheduled and utc(at) < utc(scheduled)
+              and row.get("best_of") and row.get("surface")):
+            p = ratings.probability(*pair, row["surface"], row["best_of"], qualifying=m["qualifying"])
+            m.update(p=[round(p, 7), round(1 - p, 7)], at=at)
+        event["matches"].append(m)
+    try:
+        event["draw"], event["reach"] = draw_forecast(event, bracket, ratings)
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
+        print(f'Ignoring invalid draw {meta["id"]}: {exc}', file=sys.stderr)
+        event["draw"], event["reach"] = [], {}
+    if event["reach"]:
+        history = event["history"]
+        if not history or utc(history[-1]["at"]).date() != utc(at).date():
+            history.append({"at": at, "reach": event["reach"]})
+    check_event(event)
+    return event
+
+
+def rankings(stage, tour, ratings, players, at):
+    path = stage / f"players-{tour}.json"
+    prior = {p["id"]: p["history"] for p in load(path)["players"]} if path.exists() else {}
+    rows = [r for r in ratings.rows() if r["tour"] == tour]
+    today = utc(at).date()
+    week = (today - timedelta(days=today.weekday())).isoformat()
+    board = []
+    for i, row in enumerate(sorted(rows, key=lambda r: (-r["overall"], r["id"])), 1):
+        pid = row["id"]
+        history = prior.get(pid, [])
+        if i <= 300 and (not history or history[-1]["week"] != week):
+            history.append({"week": week, "overall": row["overall"]})
+        board.append({**row, **person(players[pid]), "rank": i, "history": history})
+    save(path, {**header(at), "tour": tour, "players": board, "model": ratings.model_id})
+
+
+def build(stage, data, at, *, replay=False, history=None, calibration=None):
+    index = validate(stage) if (stage / "index.json").exists() else {"tours": dict.fromkeys(TOURS, [])}
+    source = "replay" if replay else "snapshot"
+    if "generated_at" in index:
+        require(index["source"] == source, "use separate output for replays and snapshots")
+        require(utc(index["generated_at"]) <= utc(at), "cannot refresh backwards")
+    require(data["schema_version"] == 1, "unsupported source schema")
+    unique(data["events"], "id")
+    unique(data["players"], "id")
+    unique(data["matches"], "id")
+    previous = {e["id"]: e for group in index["tours"].values() for e in group}
+    players = {p["id"]: p for p in (history or {}).get("players", []) + data["players"]}
+    ratings = Ratings(calibration)
+    cutoff = None
+    if history:
+        require(history["schema_version"] == 1, "unsupported history schema")
+        first = min((utc(row["scheduled_at"]) for row in data["matches"] if row["scheduled_at"]),
+                    default=utc(at))
+        historical = [m for m in history["matches"] if m["status"] in {"completed", "retired"}
+                      and m.get("scheduled_at") and m.get("surface") and m.get("best_of")]
+        if historical:
+            cutoff = max(utc(m["scheduled_at"]) for m in historical)
+            require(cutoff.date() < min(first, utc(at)).date(), "history must end before snapshot days")
+            require(not {m["id"] for m in historical}.intersection(m["id"] for m in data["matches"]),
+                    "overlapping historical and snapshot IDs")
+            ratings.fit(historical, as_of=first, live=False)
+    if index.get("history_cutoff"):
+        require(cutoff and cutoff >= utc(index["history_cutoff"]), "history cutoff moved backwards")
+    rows = defaultdict(list)
+    for row in data["matches"]:
+        rows[row["event_id"]].append(row)
+    require(rows.keys() <= {e["id"] for e in data["events"]}, "orphan match")
+    snapshots = {}
+    for event in data["events"]:
+        eid = event["id"]
+        try:
+            require(rows[eid], "empty snapshot")
+            matches = rows[eid]
+            require(event["tour"] in TOURS, "unknown tour")
+            if eid in previous:
+                old = load(stage / previous[eid]["file"])
+                incoming = {r["id"]: r for r in matches}
+                for m in old["matches"]:
+                    require(m["id"] in incoming, "partial tournament snapshot")
+                    if m["status"] in RESULT:
+                        require(incoming[m["id"]]["status"] in RESULT, "result disappeared")
+            for row in matches:
+                require(row["tour"] == event["tour"] and all(pid in players for pid in row["player_ids"]),
+                        f'invalid match identity: {row["id"]}')
+                require(len(set(row["player_ids"])) == len(row["player_ids"]) == 2 and
+                        all(p.startswith(event["tour"] + ":") for p in row["player_ids"]), "invalid players")
+                if row["status"] in RESULT:
+                    require(row["winner_id"] in row["player_ids"], "invalid result")
+                    if replay:
+                        visible = row["scheduled_at"] and utc(row["scheduled_at"]).date() < utc(at).date()
+                    else:
+                        visible = (row.get("final_seen_at") and utc(row["final_seen_at"]) < utc(at)
+                                   and (not row["scheduled_at"] or utc(row["scheduled_at"]) <= utc(row["final_seen_at"])))
+                    require(visible, f'result not yet observed: {row["id"]}')
+            snapshots[eid] = event
+        except (ValueError, TypeError, KeyError) as exc:
+            print(f"Skipped {eid}: {exc}", file=sys.stderr)
+    ratings.fit([row for eid in snapshots for row in rows[eid]
+                 if row.get("surface") and row.get("best_of")], as_of=at, live=not replay)
+    fresh = set()
+    for eid, meta in snapshots.items():
+        tour, season = meta["tour"], meta["season"]
+        try:
+            event_file({"tour": tour, "season": season, "slug": str(meta["espn_id"])})
+            path = stage / "history" / str(season) / "tennis-forecasts" / f"{tour}.json"
+            receipts = load(path) if path.exists() else {}
+            old = load(stage / previous[eid]["file"]) if eid in previous else {}
+            event = make_event(meta, rows[eid], players, data.get("draws", {}).get(eid),
+                               ratings, old, receipts, at, source)
+        except (ValueError, TypeError, KeyError, IndexError) as exc:
+            print(f"Skipped {eid}: {exc}", file=sys.stderr)
+            continue
+        save(stage / event["file"], event)
+        if not replay:
+            save(path, receipts)
+        previous[eid] = {key: event[key] for key in METADATA}
+        fresh.add(eid)
+    require(fresh, "no tournament refreshed")
+    tours = {}
+    for tour in TOURS:
+        tours[tour] = sorted((e for e in previous.values() if e["tour"] == tour),
+                             key=lambda e: (e["start"] or "", e["id"]))
+        if all(e["id"] in fresh for e in tours[tour]) or not (stage / f"players-{tour}.json").exists():
+            rankings(stage, tour, ratings, players, at)
+    save(stage / "index.json", {**header(at), "tours": tours, "source": source,
+                               "history_cutoff": cutoff.isoformat() if cutoff else None})
+    validate(stage)
+    return len(fresh), len(previous) - len(fresh)
+
+
+def refresh(out, data, at, **kwargs):
+    require(out.name == "tennis" and not out.is_symlink(), "use a dedicated directory ending in /tennis")
+    require(out.resolve() != (Path(__file__).resolve().parents[1] / "site/data/tennis"),
+            "stage outside the football site")
+    require(not out.exists() or not any(out.iterdir()) or (out / "index.json").is_file(),
+            "output is not a tennis rehearsal directory")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        stage, backup = Path(tmp) / "new", Path(tmp) / "previous"
+        if out.exists():
+            require(not any(p.is_symlink() for p in out.rglob("*")), "unexpected symlink in state")
+            shutil.copytree(out, stage)
+        counts = build(stage, data, at, **kwargs)
+        if out.exists():
+            out.rename(backup)
+        try:
+            stage.rename(out)
+        except OSError:
+            if backup.exists():
+                backup.rename(out)
+            raise
+        return counts
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build isolated, unpublished tennis rehearsal files.")
+    parser.add_argument("--data", type=Path, required=True, help="Normalized snapshot, not raw ESPN data")
+    parser.add_argument("--as-of", required=True, help="UTC forecast origin, e.g. 2026-02-03T00:00:00Z")
+    parser.add_argument("--out", type=Path, default=Path("out/tennis"))
+    parser.add_argument("--replay", action="store_true", help="Use previous completed UTC days instead of final_seen_at")
+    parser.add_argument("--history", type=Path, help="Disjoint normalized ratings history before the snapshot")
+    parser.add_argument("--calibration", type=Path, help="Optional saved calibration; never refitted")
+    args = parser.parse_args()
+    if os.environ.get("ENABLE_TENNIS") != "1":
+        parser.error("set ENABLE_TENNIS=1 for a rehearsal")
+    try:
+        at = utc(args.as_of).isoformat()
+        counts = refresh(args.out, load(args.data), at, replay=args.replay,
+                         history=load(args.history) if args.history else None,
+                         calibration=Calibration.load(args.calibration) if args.calibration else None)
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+    print("Tennis rehearsal: %d fresh, %d retained" % counts)
+
+
+if __name__ == "__main__":
+    main()

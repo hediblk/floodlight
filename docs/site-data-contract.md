@@ -54,3 +54,28 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests/test_site_contract.py tests/
 2. Partial failure retains the failed competition's previous JSON and timestamps without relabelling it fresh; all-six failure fails refresh.
 3. The complete staged dataset (fresh + retained) must pass `scripts/validate_site_data.py` before `scripts/state.sh push` (R2), `scripts/state.sh d1` (non-blocking), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deploy.
 4. Additive fields are backwards-compatible. Removing/renaming fields, changing units/tuple order or tightening nullability requires updating validator, exporter, consumers, tests and retained data together.
+
+## Tennis rehearsal (isolated, opt-in, schema 1)
+
+Run `ENABLE_TENNIS=1 PYTHONPATH=src python scripts/rehearse_tennis.py` in a fresh checkout for an offline example, then
+`python scripts/validate_tennis_data.py --data out/rehearsal/tennis`. These are **not published predictions**.
+The validator reuses the football validator's zero-dependency primitives, without adding a tennis dependency to the football pipeline.
+
+To export a normalized, complete snapshot of an event from the ingestion CLI:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src ENABLE_TENNIS=1 python scripts/build_tennis_data.py \
+    --data out/ao2026.json --as-of 2026-02-03T00:00:00Z --replay --out out/ao/tennis
+python scripts/validate_tennis_data.py --data out/ao/tennis
+```
+
+| Path relative to the tennis root | Meaning |
+| --- | --- |
+| `index.json` | UTC `generated_at`, `source` (snapshot/replay), `history_cutoff`, and `tours.atp` and `tours.wta` arrays of event summaries. Each summary includes an event-relative `file`, tour, season, dates, local status and its **own** original `generated_at`. |
+| `events/<season>/<tour>-<espn_id>.json` | One tournament including qualifying. `players` keyed by tour-scoped ID; `matches` carry two IDs in score/probability order, set scores, `winner`, `scheduled`, `status`, `at` and `p`; the last two are null together when unknown. `draw` is main-draw slots in bracket order with zero-based slots, seeds and entry codes. `reach[id]` is a 0–1 array of probabilities of winning each round through the title. `history` stores the first available reach snapshot each UTC day. |
+| `players-<tour>.json` | Model, tour, ranked players (among supplied rated history), overall and surface Elo, match counts and latest date. The first refresh each UTC week records an overall snapshot for the top 300. |
+| `history/<season>/tennis-forecasts/<tour>.json` | Snapshot rehearsals only. Match ID → `{mode, schema_version, event_id, players, scheduled, generated_at, p, model}`. `mode` is always `rehearsal`. Never join these to a published-market scorecard. |
+
+- **Availability:** supply only matches, bracket information and players observable at the origin. This is not a time machine for a completed feed. For snapshots, a terminal result requires `final_seen_at < as_of`; a completed archive without observation times needs `--replay`, which permits earlier UTC days only and cannot create receipts. Keep replay and snapshot trees separate. Optional `--history` is disjoint, normalized rating history ending before the snapshot's first UTC match day and the origin; its latest eligible match date cannot regress. Use `--calibration` only for a reviewed frozen artifact. Without one, forecasts are explicitly raw Elo.
+- **Receipts:** new match forecasts require a scheduled, unstarted two-player match, surface and format. At observed start or scheduled time, copy the last eligible pre-start forecast from the preceding snapshot, only for matching participants in the same order. Never create one from a first-seen result or rewrite an archived one. `generated_at < scheduled`. Matches first seen as walkovers/defaults get no receipt.
+- **Fallback:** a missing or inconsistent bracket hides draw chances rather than treating an unknown as a bye. Incomplete tournament snapshots retain the original file and timestamp. A new invalid event is skipped. Failure of every attempted tournament or of the combined checks leaves previous state in place. Supply one writer per output directory, outside `site/data`; staging, previous state and receipts are tennis-only. No football state upload, deployment or external mutation is involved.
