@@ -221,7 +221,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 | 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | PR #135: ESPN ingest, draws, 186-row metadata. Open: mirror Challengers and qualifying, tennis-data.co.uk results before 2010, player-ID joins with an override file, core athlete records, WTA 125 surfaces |
 | 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | PR #136: frozen surface Elo, 2012–19 fit, 2020–25 replay, history through 2026. Open: market score, Challengers ablation, numerical baselines, the one-time 2026 holdout |
 | 3. Draw engine and tournament forecasts | B | 1, 2 (rating interface) | M | Codex | 22 Dec | PR #137: exact draw engine, 2023–25 major replays; title odds use the calibrated blend. Open: non-major replays, 2026 holdout. Qualifier mixing is in PR #138 |
-| 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | Pending |
+| 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | PR #138: exporter, validator, receipts, observation ledger, qualifier-seat mixing, ratings licence. Publishing and `ENABLE_TENNIS` are in Task 6's PR |
 | 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | Pending |
 | 6. Refresh workflow and cron cadence | C | platform Task 2, 4 | M | Claude | 2 Jan | Pending |
 | 7. Player pages | C | 4, 5 | M | Codex | 12 Jan | Pending |

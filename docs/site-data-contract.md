@@ -54,3 +54,46 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests/test_site_contract.py tests/
 2. Partial failure retains the failed competition's previous JSON and timestamps without relabelling it fresh; all-six failure fails refresh.
 3. The complete staged dataset (fresh + retained) must pass `scripts/validate_site_data.py` before `scripts/state.sh push` (R2), `scripts/state.sh d1` (non-blocking), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deploy.
 4. Additive fields are backwards-compatible. Removing/renaming fields, changing units/tuple order or tightening nullability requires updating validator, exporter, consumers, tests and retained data together.
+
+## Tennis rehearsal (isolated, opt-in, schema 1)
+
+Run `ENABLE_TENNIS=1 PYTHONPATH=src python scripts/rehearse_tennis.py` in a fresh checkout for an offline example, then
+`python scripts/validate_tennis_data.py --data out/rehearsal/tennis`. These are **not published predictions**.
+The validator reuses the football validator's zero-dependency primitives, without adding a tennis dependency to the football pipeline.
+
+To export a normalized, complete snapshot of an event from the ingestion CLI:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src ENABLE_TENNIS=1 python scripts/build_tennis_data.py \
+    --data out/ao2026.json --as-of 2026-02-03T00:00:00Z --replay --out out/ao/tennis
+python scripts/validate_tennis_data.py --data out/ao/tennis
+```
+
+| Path relative to the tennis root | Meaning |
+| --- | --- |
+| `index.json` | UTC `generated_at`, `source` (snapshot/replay), `history_cutoff`, and `tours.atp` and `tours.wta` arrays of event summaries. Each summary includes an event-relative `file`, tour, season, dates, local status and its **own** original `generated_at`. |
+| `events/<season>/<tour>-<espn_id>.json` | One tournament including qualifying. `players` keyed by tour-scoped ID; `matches` carry two IDs in score/probability order, set scores, `winner`, `scheduled`, `status`, `at` and `p`; the last two are null together when unknown. `draw` is main-draw slots in bracket order with zero-based slots, seeds and entry codes; a **pending** row (an open qualifier seat, a later round) has `null` players and may have no `match_id` or scoreboard match yet. `reach[id]` is a 0–1 array of probabilities of winning each round through the title. Before qualifying ends, `reach` also lists every live qualifier (see Qualifier seats), so it can have more players than `draw_size`; each round's chances still add up to the number of players left. `history` stores the first available reach snapshot each UTC day. |
+| `players-<tour>.json` | Model, tour, `licence` (`name`, `url`, `credit`: the ratings use the Sackmann mirror, so they are CC BY-NC-SA 4.0), ranked players (among supplied rated history), overall and surface Elo, match counts and latest date. The first refresh each UTC week records an overall snapshot for the top 300. |
+| `history/<season>/tennis-forecasts/<tour>.json` | Snapshot rehearsals only. Match ID → `{mode, schema_version, event_id, players, scheduled, generated_at, p, model}`. `mode` is always `rehearsal`. Never join these to a published-market scorecard. |
+
+- **Availability:** supply only matches, bracket information and players observable at the origin. This is not a time machine for a completed feed. For snapshots, a terminal result requires `final_seen_at < as_of`. Use the cumulative observation ledger (`--data out/tennis-observations/normalized.json`), not an unstamped scrape. Its capture time must precede the origin and cannot predate the last refresh. Stale ledger entries cannot mint new forecasts. Keep input cumulative per active tournament; omitted events retain their previous results in ratings. A completed archive without observation times needs `--replay`, which permits earlier UTC days only and cannot create receipts. Keep replay and snapshot trees separate. Optional `--history` is disjoint, normalized rating history ending before the snapshot's first UTC match day and the origin; its latest eligible match date cannot regress. The same eligibility filter as the walk-forward evaluation excludes invalid results and prints counts. Use `--calibration src/tennis/tennis_calibration.json` with a post-2019 origin, after reviewing the artifact and its training cutoff. Without one, forecasts are explicitly raw Elo.
+- **Receipts:** new match forecasts require a scheduled, unstarted two-player match, surface and format. On observing play in progress, suspended play, completion or retirement, copy the last eligible pre-start forecast from the preceding snapshot, only for matching participants in the same order. Never create one from a first-seen result or rewrite an archived one. `generated_at < scheduled`. Matches first seen as walkovers/defaults get no receipt. A delayed start can move; the scheduled time alone never freezes a receipt. Omit incomplete future player pairs until both identities are known.
+- **Qualifier seats:** qualifiers are drawn into the open seats after qualifying, so every open seat takes the same mix of the players still alive in qualifying. A player's weight is their chance to come through: the rating chance in a listed match, then the average chance against the live field for each round still to play (rounds: Q1–Q3 at Slams, Q1 and Q3 elsewhere; counted from the Q1 field before Q2 is listed). The chances are scaled so that exactly the open seats fill, and a player who has already won the last round counts in full. Seats are mixed independently, so two adjacent open seats can hold the same qualifier at once; that pairing is scored as even. Lucky losers count as ordinary entrants once named. If the qualifying field doesn't divide into the open seats, draw chances stay hidden. Checked on the 2026 Australian Open with the 16 qualifier seats left open: 128 players per tour, every round adds up.
+- **Fallback:** a missing or inconsistent bracket hides draw chances rather than treating an unknown as a bye. For a provider that omits bye rows, identify a bye only if the number of missing first-round matches equals the known bye count and the other feeder's verified winner uniquely identifies the round-two entrant. Incomplete tournament snapshots retain the original file and timestamp. A new invalid event is skipped. Failure of every attempted tournament or of the combined checks leaves previous state in place. Supply one writer per output directory, outside `site/data`; staging, previous state and receipts are tennis-only. No football state upload, deployment or external mutation is involved.
+
+### Manual rehearsal, not a production refresh
+
+`.github/workflows/tennis.yml` is dispatch-only, with a separate `tennis-refresh` concurrency group.
+It runs the offline example and checks local-time cadence. Optional `replay_ao` also fetches both
+2026 Melbourne draws from ESPN. Neither path publishes, uploads artifacts or writes durable state.
+The pure rule in `workers/cron/tennis.mjs` is **not** connected to a scheduled handler. It considers
+half-hour ticks, local 08:00 through 23:00 inclusive, hourly for a Slam or 1000 and every three hours
+for other events. When no dated, zoned event is active, only 06:00 UTC is due. An unrecognized IANA
+zone is a configuration error, not a guessed offset.
+
+Before live activation, review provider rights and coverage, exercise fresh observation capture and
+calibrated history on live draws, and measure timing. Keep tennis in a separate state object outside
+the football archive; serialize deployment under a shared `site-deploy` lock and re-pull **both**
+sports' latest validated state inside that lock before browser checks and deploy. Do not point
+`scripts/state.sh push` at a mixed rehearsal tree. There is no Worker dispatch, bucket write, D1
+migration, or change to football's production path in this rehearsal.
