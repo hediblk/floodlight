@@ -10,7 +10,7 @@ from validate_site_data import (
 
 TOURS = ("atp", "wta")
 RESULT = {"completed", "retired", "walkover", "defaulted"}
-STATUS = enum(*RESULT, "scheduled", "cancelled", "unknown", "in_progress", "suspended")
+STATUS = enum(*RESULT, "scheduled", "cancelled", "unknown", "in_progress", "suspended", "delayed", "postponed")
 HEADER = {"schema_version": const(1), "generated_at": ts, "mode": const("rehearsal")}
 METADATA = {
     "id": STR, "slug": SLUG, "tour": enum(*TOURS), "season": POS_INT, "name": STR,
@@ -26,6 +26,7 @@ P = arr(PROB, 2, 2)
 MATCH = obj({
     "id": STR, "round": OPT_STR, "slot": opt(NONNEG_INT), "scheduled": OPT_TS,
     "court": OPT_STR, "status": STATUS, "players": PAIR, "score": arr(arr(NONNEG_INT, 2, 2)),
+    "final_seen_at": OPT_TS, "best_of": opt(enum(3, 5)), "surface": opt(enum("hard", "clay", "grass")),
     "winner": OPT_STR, "qualifying": is_bool, "retired": is_bool, "p": opt(P), "at": OPT_TS,
 })
 EVENT = obj({
@@ -77,7 +78,10 @@ def check_event(e):
         require((m["winner"] in m["players"]) if m["status"] in RESULT else m["winner"] is None,
                 f'invalid winner: {m["id"]}')
         require(m["retired"] == (m["status"] == "retired"), "retired flag mismatch")
+        if e["source"] == "snapshot" and m["status"] in RESULT:
+            require(m["final_seen_at"] and utc(m["final_seen_at"]) < origin, "unobserved result")
         if m["p"] is not None:
+            STR(m["model"], "forecast model")
             require(m["scheduled"] and m["at"] and utc(m["at"]) < utc(m["scheduled"])
                     and utc(m["at"]) <= origin and abs(sum(m["p"]) - 1) < 1e-6, "invalid forecast")
         else:

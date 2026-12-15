@@ -40,6 +40,15 @@ def rehearse(out):
     refresh(out, data, origin)
     files = {tour: out / f"events/2027/{tour}-999.json" for tour in TOURS}
     require(load(files["atp"])["reach"]["atp:0"] == [.5, .25], "unexpected initial draw")
+    receipt = out / "history/2027/tennis-forecasts/atp.json"
+    data["matches"][0]["status"] = "delayed"
+    data["matches"].append({**data["matches"][0], "id": "atp:tbd", "player_ids": [None, None]})
+    refresh(out, data, "2027-01-15T01:15:00Z")
+    require(not load(receipt), "froze a delayed match on the scheduled clock")
+    data["matches"][0].update(status="scheduled", scheduled_at="2027-01-15T01:50:00Z")
+    origin = "2027-01-15T01:30:00Z"
+    refresh(out, data, origin)
+    data["matches"][0]["status"] = "in_progress"
     missing = deepcopy(data)
     missing["matches"] = missing["matches"][:2]
     missing["draws"]["atp:999-2027"] = {"available": False}
@@ -47,7 +56,6 @@ def rehearse(out):
     require(refresh(out, missing, "2027-01-15T02:00:00Z") == (1, 1), "expected one retention")
     require(retained == files["wta"].read_bytes(), "changed retained event")
     require(not load(files["atp"])["reach"], "odds survived a missing bracket")
-    receipt = out / "history/2027/tennis-forecasts/atp.json"
     saved = load(receipt)
     require(set(saved) == {"atp:m0"} and saved["atp:m0"]["generated_at"] == origin, "wrong origin")
     data["matches"][0].update(status="completed", winner_id="atp:0", score=[[6, 3], [6, 4]],

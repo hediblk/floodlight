@@ -46,6 +46,7 @@ def match_row(row):
         "status": row["status"], "players": row["player_ids"], "score": row.get("score") or [],
         "winner": row.get("winner_id"), "retired": row["status"] == "retired",
         "qualifying": row["qualifying"], "p": None, "at": None,
+        "final_seen_at": row.get("final_seen_at"), "best_of": row.get("best_of"), "surface": row.get("surface"),
     }
 
 
@@ -123,21 +124,26 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source)
             event["players"][pid] = person(players[pid])
         earlier = previous.get(mid)
         # The prior snapshot represents the last observable pre-start forecast, not a replay.
+        started = row.get("started_seen_at")
         if (source == "snapshot" and earlier and earlier["p"] and earlier["players"] == pair and scheduled
                 and utc(earlier["at"]) < utc(scheduled) and mid not in receipts
-                and (m["status"] in RESULT | {"in_progress", "suspended"} or utc(scheduled) <= utc(at))
-                and m["status"] not in {"cancelled", "unknown", "walkover", "defaulted"}):
+                and (not started or utc(earlier["at"]) < utc(started))
+                and m["status"] in {"completed", "retired", "in_progress", "suspended"}):
             receipts[mid] = {**header(earlier["at"]), "scheduled": scheduled, "players": pair,
-                             "p": earlier["p"], "model": old["model"], "event_id": meta["id"]}
+                             "p": earlier["p"], "model": earlier["model"], "event_id": meta["id"]}
         receipt = receipts.get(mid)
         if receipt:
             if (receipt["players"] == pair and receipt["event_id"] == meta["id"] and scheduled
                     and utc(receipt["generated_at"]) < utc(scheduled)):
-                m.update(p=receipt["p"], at=receipt["generated_at"])
-        elif (m["status"] == "scheduled" and scheduled and utc(at) < utc(scheduled)
+                m.update(p=receipt["p"], at=receipt["generated_at"], model=receipt["model"])
+        elif (not started and m["status"] == "scheduled" and scheduled and utc(at) < utc(scheduled)
               and row.get("best_of") and row.get("surface")):
             p = ratings.probability(*pair, row["surface"], row["best_of"], qualifying=m["qualifying"])
-            m.update(p=[round(p, 7), round(1 - p, 7)], at=at)
+            m.update(p=[round(p, 7), round(1 - p, 7)], at=at, model=ratings.model_id)
+        elif (not started and earlier and earlier["players"] == pair and earlier["p"] and scheduled
+              and utc(earlier["at"]) < utc(scheduled) and m["status"] in {"scheduled", "delayed", "postponed"}):
+            # Retain the pre-match candidate without freezing it just because the clock passed.
+            m.update(p=earlier["p"], at=earlier["at"], model=earlier["model"])
         event["matches"].append(m)
     try:
         event["draw"], event["reach"] = draw_forecast(event, bracket, ratings)
@@ -179,13 +185,15 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
     unique(data["players"], "id")
     unique(data["matches"], "id")
     previous = {e["id"]: e for group in index["tours"].values() for e in group}
+    prior = {eid: load(stage / info["file"]) for eid, info in previous.items()}
     players = {p["id"]: p for p in (history or {}).get("players", []) + data["players"]}
     ratings = Ratings(calibration)
     cutoff = None
     if history:
         require(history["schema_version"] == 1, "unsupported history schema")
-        first = min((utc(row["scheduled_at"]) for row in data["matches"] if row["scheduled_at"]),
-                    default=utc(at))
+        dates = [utc(row["scheduled_at"]) for row in data["matches"] if row["scheduled_at"]]
+        dates.extend(utc(m["scheduled"]) for e in prior.values() for m in e["matches"] if m["scheduled"])
+        first = min(dates, default=utc(at))
         historical = [m for m in history["matches"] if m["status"] in {"completed", "retired"}
                       and m.get("scheduled_at") and m.get("surface") and m.get("best_of")]
         if historical:
@@ -198,7 +206,9 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
         require(cutoff and cutoff >= utc(index["history_cutoff"]), "history cutoff moved backwards")
     rows = defaultdict(list)
     for row in data["matches"]:
-        rows[row["event_id"]].append(row)
+        if None in row["player_ids"] and row["status"] not in RESULT:
+            continue  # Unresolved placeholders are not two-player matchups.
+        rows[row["event_id"]].append(dict(row))
     require(rows.keys() <= {e["id"] for e in data["events"]}, "orphan match")
     snapshots = {}
     for event in data["events"]:
@@ -207,13 +217,18 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
             require(rows[eid], "empty snapshot")
             matches = rows[eid]
             require(event["tour"] in TOURS, "unknown tour")
-            if eid in previous:
-                old = load(stage / previous[eid]["file"])
+            if eid in prior:
+                old = prior[eid]
                 incoming = {r["id"]: r for r in matches}
                 for m in old["matches"]:
                     require(m["id"] in incoming, "partial tournament snapshot")
                     if m["status"] in RESULT:
-                        require(incoming[m["id"]]["status"] in RESULT, "result disappeared")
+                        incoming_row = incoming[m["id"]]
+                        require(incoming_row["status"] in RESULT, "result disappeared")
+                        require(m["winner"] == incoming_row["winner_id"] and m["status"] == incoming_row["status"]
+                                and m["players"] == incoming_row["player_ids"], "terminal result changed")
+                        if m.get("final_seen_at"):
+                            incoming_row["final_seen_at"] = m["final_seen_at"]
             for row in matches:
                 require(row["tour"] == event["tour"] and all(pid in players for pid in row["player_ids"]),
                         f'invalid match identity: {row["id"]}')
@@ -225,13 +240,26 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
                         visible = row["scheduled_at"] and utc(row["scheduled_at"]).date() < utc(at).date()
                     else:
                         visible = (row.get("final_seen_at") and utc(row["final_seen_at"]) < utc(at)
-                                   and (not row["scheduled_at"] or utc(row["scheduled_at"]) <= utc(row["final_seen_at"])))
+                                   and (row["status"] in {"walkover", "defaulted"} or not row["scheduled_at"]
+                                        or utc(row["scheduled_at"]) <= utc(row["final_seen_at"])))
                     require(visible, f'result not yet observed: {row["id"]}')
+                if row.get("started_seen_at"):
+                    require(utc(row["started_seen_at"]) < utc(at), "start not yet observed")
             snapshots[eid] = event
         except (ValueError, TypeError, KeyError) as exc:
             print(f"Skipped {eid}: {exc}", file=sys.stderr)
-    ratings.fit([row for eid in snapshots for row in rows[eid]
-                 if row.get("surface") and row.get("best_of")], as_of=at, live=not replay)
+    # Preserve the rating contribution of retained/absent tournaments. Only
+    # previously validated observations may stand in for a failed snapshot.
+    inputs = [r for eid in snapshots for r in rows[eid]]
+    for eid in prior.keys() - snapshots.keys():
+        old = prior[eid]
+        for pid, player in old["players"].items():
+            players.setdefault(pid, player)
+        for m in old["matches"]:
+            if m["status"] in RESULT:
+                inputs.append({**m, "scheduled_at": m["scheduled"], "winner_id": m["winner"],
+                               "player_ids": m["players"], "level": old["level"]})
+    ratings.fit([r for r in inputs if r.get("surface") and r.get("best_of")], as_of=at, live=not replay)
     fresh = set()
     for eid, meta in snapshots.items():
         tour, season = meta["tour"], meta["season"]
@@ -239,7 +267,7 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
             event_file({"tour": tour, "season": season, "slug": str(meta["espn_id"])})
             path = stage / "history" / str(season) / "tennis-forecasts" / f"{tour}.json"
             receipts = load(path) if path.exists() else {}
-            old = load(stage / previous[eid]["file"]) if eid in previous else {}
+            old = prior.get(eid, {})
             event = make_event(meta, rows[eid], players, data.get("draws", {}).get(eid),
                                ratings, old, receipts, at, source)
         except (ValueError, TypeError, KeyError, IndexError) as exc:
@@ -255,7 +283,7 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
     for tour in TOURS:
         tours[tour] = sorted((e for e in previous.values() if e["tour"] == tour),
                              key=lambda e: (e["start"] or "", e["id"]))
-        if all(e["id"] in fresh for e in tours[tour]) or not (stage / f"players-{tour}.json").exists():
+        if any(e["id"] in fresh for e in tours[tour]) or not (stage / f"players-{tour}.json").exists():
             rankings(stage, tour, ratings, players, at)
     save(stage / "index.json", {**header(at), "tours": tours, "source": source,
                                "history_cutoff": cutoff.isoformat() if cutoff else None})
