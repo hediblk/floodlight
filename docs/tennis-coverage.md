@@ -52,11 +52,10 @@ not committed.
   by default: include `--draws` only for the tournaments you want to replay.
   Overlaps are deduplicated by source ID and reported (including whether the
   records differ); a non-final observation cannot replace a recorded final.
-- The bundled metadata covers the four majors and selected January rehearsal
-  series. Review other tournaments and year-specific changes before using the
-  rest for surface replay; provide a verified CSV using `--metadata`. Missing
-  metadata is counted and absent fields stay null. No cross-provider player
-  joins, athlete-detail enrichment, or Challenger history are shipped here.
+- The bundled metadata (`src/tennis/tournaments.csv`) has 186 rows; see
+  [Tournament metadata](#tournament-metadata). Missing metadata is counted and
+  absent fields stay null. No cross-provider player joins, athlete-detail
+  enrichment, or Challenger history are shipped here.
 - ESPN's JSON and embedded page data are unofficial interfaces. Treat a schema
   change or event/tour redirect as no usable draw, not a new bracket. Ready-to-
   replay snapshot acquisition is not permission to redistribute raw provider
@@ -77,3 +76,33 @@ byes) are left absent. `draw.seat_count` reports the knockout seat count implied
 by known event metadata; it may exceed `event.draw_size` (actual entrants).
 The cached rehearsal replay matched all 136 main-draw rows and 56 downstream
 pairs for the four ATP/WTA draws, with zero issues.
+
+## Tournament metadata
+
+`src/tennis/tournaments.csv` describes every ESPN singles event of 2025 and 2026
+except the Next Gen Finals (short sets, not modelled): 117 tour-level events and
+69 WTA 125 events. Keys are ESPN tournament IDs, which stay the same across seasons.
+
+| Rows | Level | Surface, best of | Draw size | Time zone |
+| ---: | --- | --- | --- | --- |
+| 117 | `grand_slam`, `1000`, `500`, `250`, `finals` | tennis-data.co.uk 2026 (2025 if the event wasn't played in 2026) | Distinct main-draw entrants on ESPN; 8 for the Finals | Host city in tennis-data.co.uk |
+| 69 | `125` | **Blank**: neither tennis-data.co.uk nor the mirror lists WTA 125 events | Distinct main-draw entrants on ESPN | Host city from the event name; blank for 4 unclear ones |
+
+How the rows were joined, on 15 December 2026: each ESPN event was matched to the
+tennis-data.co.uk tournament that started within 14 days and shared the most
+main-draw player pairs (surname and first initial). The best match needed at least
+3 pairs and a third of the event's pairs, and twice as many as the next candidate.
+All 117 tour-level events passed; the weakest joins were Houston (10 of 27 pairs)
+and Rio (14 of 31); both are clay events, as joined.
+
+Limits:
+
+- A row holds the **current** format. Events that changed surface or level (for
+  example Stuttgart's men's event, clay until 2014) are wrong for older seasons.
+  Rating history (`tennis.history`) therefore takes surfaces and formats from the
+  season-specific mirror whenever it covers the event, and uses this file only
+  after the mirror ends (25 May 2026).
+- WTA 125 matches have no surface, so ratings skip them and the site shows them
+  without forecasts. Fill a surface only from a checked source.
+- Events new in 2027 have no row. They are reported as
+  `missing_tournament_metadata`; add a row before their draw.

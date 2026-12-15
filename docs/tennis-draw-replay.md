@@ -12,6 +12,16 @@ in this small replay. These are historical estimates, not live forecasts.
 | | Overall Elo | 1.463 | 13.503 |
 | | Seeds | 2.148 | 16.512 |
 
+**Decision: title odds use the calibrated blend.** The gaps above are noise.
+Replayed again on 15 December 2026 (same numbers), the blend's paired title loss
+minus overall Elo's is +0.051 ± 0.124 (1 SE) over the 24 openings and
++0.029 ± 0.023 over the 284 later origins, which share draws and so overstate
+the sample. On the sum of reach Brier scores the blend is ahead at later origins
+(−0.078 ± 0.060). The match-level evidence is far larger: −0.0047 ± 0.0010 log
+loss on 38,142 matches. As for football, model choices are judged on match log
+loss and titles serve as a check. Revisit if the 2026 holdout draws (16 majors)
+point the same way.
+
 The opening estimate uses the as-played first-round roster at 00:00 UTC
 on the first main-draw day. This is **not** a draw-ceremony reconstruction:
 replacement and qualifying information may have changed in between. No later

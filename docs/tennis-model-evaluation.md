@@ -89,7 +89,9 @@ Crosswalk by tour, season, start within 14 days and at least three common
 unordered player-name pairs covering at least half of **both** draws.
 These retrospective fixture joins recover static descriptors, not winners,
 scores or model features about the draw. For ranking, require a single rank
-per normalized name. Exclude ambiguous joins and surface conflicts. Skip
+per normalized name. Exclude ambiguous joins. Where the season's mirror row
+and `tournaments.csv` (the current format) disagree on surface, the mirror
+wins and the event is reported as `metadata_surface_differs`. Skip
 short-set Next Gen Finals and matches with missing round and no main-draw
 corroboration, rather than assign a possible qualifier a best-of-five format.
 
@@ -102,7 +104,7 @@ Thus neither tour nor WTA 125 coverage is complete. The source is mutable:
 keep local caches and compare fingerprints before comparing future runs.
 
 Place the mirror's `{tour}/{tour}_matches_{year}.csv` files directly in
-`.cache/model/mirror/` for ATP 2010–25 and WTA 2012–25. To populate a separate
+`.cache/model/mirror/` for ATP 2010–26 and WTA 2012–26. To populate a separate
 local ESPN cache once, with the same client and rate limit as ingestion:
 
 ```sh
@@ -112,7 +114,7 @@ from pathlib import Path
 from tennis.espn import Client
 client = Client(Path(".cache/model"))
 for tour, first in (("atp", 2010), ("wta", 2012)):
-    for year in range(first, 2026):
+    for year in range(first, 2027):
         client.scoreboard(tour, str(year))
 PY
 ```
@@ -134,3 +136,29 @@ python -m tennis.evaluation out/tennis/history.json \
   --fit out/tennis/reproduction.json --out out/tennis/study --sensitivity
 cmp src/tennis/tennis_calibration.json out/tennis/reproduction.json
 ```
+
+## Rating history for live forecasts
+
+Live forecasts need every 2026 result, but the mirror stops on 25 May 2026.
+`--through 2026` keeps mirror-linked events as above and adds events that
+**start after** 25 May 2026 using `src/tennis/tournaments.csv` for surface and
+format (`format_source: "tournaments.csv"` on the event). Older events that the
+mirror doesn't link stay out: their current surface may be wrong for that season.
+
+```sh
+python -m tennis.history --cache .cache/model --mirror .cache/model/mirror \
+  --through 2026 --out out/tennis-history.json
+```
+
+Checked on 15 December 2026 with the full table: the evaluation sample and the
+calibration are unchanged (refit gives `tennis-v1-db8eada3a6ad` again, completed
+log loss .62679). The 2026 history adds 7,335 eligible matches: 3,833 linked to
+the mirror and 3,502 after it ends. Before the table was filled, only the four
+majors and five January events had a format after May, so the ratings would have
+missed most of the second half of 2026. WTA 125 events after May (no verified
+surface) and the Next Gen Finals remain out.
+
+The 2026 holdout is still sealed. It can now be run once with
+`python -m tennis.evaluation out/tennis-history.json --holdout-2026
+--calibration src/tennis/tennis_calibration.json --out out/tennis/holdout-2026`;
+record the result here when it is.
