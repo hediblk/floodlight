@@ -219,7 +219,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 | Task | Wave | Depends on | Size | Suggested agent | Target | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | PR #135: ESPN ingest, draws, 186-row metadata. Open: mirror Challengers and qualifying, tennis-data.co.uk results before 2010, player-ID joins with an override file, core athlete records, WTA 125 surfaces |
-| 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | Pending |
+| 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | PR #136: frozen surface Elo, 2012–19 fit, 2020–25 replay, history through 2026. Open: market score, Challengers ablation, numerical baselines, the one-time 2026 holdout |
 | 3. Draw engine and tournament forecasts | B | 1, 2 (rating interface) | M | Codex | 22 Dec | Pending |
 | 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | Pending |
 | 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | Pending |
