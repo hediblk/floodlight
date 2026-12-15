@@ -106,3 +106,39 @@ Limits:
   without forecasts. Fill a surface only from a checked source.
 - Events new in 2027 have no row. They are reported as
   `missing_tournament_metadata`; add a row before their draw.
+
+## Is the Auckland draw usable?
+
+A parsed bracket is not necessarily a field of players. Inspect a **single fresh
+capture** rather than the cumulative ledger or a retained site file. The first
+command fetches ESPN and writes local files; the second reads only that capture
+and the bundled tournament configuration. No credentials or live jobs are needed.
+
+```sh
+export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src
+python -m tennis.ingest --dates 20270101-20270119 --tournament 925 --draws \
+  --max-age 0 --output out/asb-2027.json && \
+python scripts/check_tennis_draw.py out/asb-2027.json \
+  --event wta:925-2027 --event atp:925-2027
+```
+
+Use one `--event` to check only the active tour. The check exits 0 when all
+requested knockout fields are structurally `resolved`, 1 if any are unresolved
+or absent, 2 on invalid input. It runs the exporter's draw logic with neutral
+ratings, **not** a publish decision, validation of live forecast times or a test
+of model quality. Inspect reported issues and validate the actual export too.
+
+- `no_pairs`: not even a two-player matchup. On 15 Dec 2026 both 2027 ASB
+  brackets parsed and both scoreboards had 31 rows, but neither had a single
+  named pair. The shared calendar began Jan 4; check the order of play for
+  qualifying instead of relying on that date.
+- `no_bracket` or `incomplete_draw`: keep checking individual match coverage.
+  Don't count all the empty rows as byes. Check `check_metadata` against
+  the current format before changing the table.
+- `provisional`: open first-round seats can be mixed using qualifiers still
+  alive. Compare successive captures: as the feed places winners,
+  `r1_unknown_seats` should fall and `qualifying_winners_placed` should rise.
+  A place in the draw is not guaranteed by a qualifying result alone.
+- Replay with 2026 in the dates, file and IDs for a resolved example:
+  WTA 32 entrants (6 qualifying winners placed), ATP 28 (4 qualifying
+  winners placed and 4 byes). Each uses a 32-seat bracket.
