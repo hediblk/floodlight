@@ -296,3 +296,8 @@ All eight were settled on 10 December 2026.
 | U6 | Navigation | Football · Tennis switch beside the logo; one Tennis tab among the football tabs | **Accepted:** the switch. Tennis has its own tabs, and the football tabs don't mean anything for tennis. |
 | U7 | WTA 125 and qualifying on the site | Ratings only; ratings and pages | **Accepted:** ratings and pages. ESPN gives them free, and qualifying matches are what the first days of a Slam are made of. |
 | U8 | ESPN's bracket page | Use it; do without draws until a paid source | **Accepted:** use it, one fetch per active tournament per refresh, cached. If it changes shape, tournament odds hide and match forecasts carry on. |
+
+
+### Deployment safety update
+
+Tennis remains off by default. The link `/?tennis=demo#tennis` is a static design demo, not the 2027 rehearsal. Bootstrap requires an explicit missing-state response; the publication acknowledgment is separate from staging and is written only after a live deployment succeeds. Market workbooks remain out of the public archive and automated refresh. Earlier references to January 4 describe the start of main-draw rehearsal; Auckland WTA qualifying starts January 2 local, so collect the first before/after observation earlier. January 14 is a feed-verification window rather than a guaranteed release; see [the runbook](tennis-refresh.md).

@@ -44,6 +44,14 @@ jobs:
           python -m pip install -c requirements-lock.txt -e '.[test]'
       - run: python -m pytest -q
 
+      - name: Rehearse Tennis state and validate its export
+        env:
+          ENABLE_TENNIS: "1"
+          PYTHONPATH: src
+        run: |
+          python scripts/rehearse_tennis.py
+          python scripts/validate_tennis_data.py --data out/rehearsal/tennis
+
   browser:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04

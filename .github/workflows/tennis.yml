@@ -53,11 +53,12 @@ jobs:
         run: scripts/state.sh pull tennis
       # A second bootstrap would replace the stored observation ledger with an empty one.
       - name: Refuse to bootstrap over stored state
+        id: bootstrap
         if: inputs.bootstrap
-        run: |
-          if curl -fsI https://state.floodlightstats.com/tennis/latest.tar.gz >/dev/null; then
-            echo "::error::Tennis state already exists. Use rebuild_history instead."; exit 1
-          fi
+        run: scripts/state.sh check-bootstrap tennis
+      - name: Pull last acknowledged real publication
+        if: vars.ENABLE_TENNIS == 'live'
+        run: scripts/tennis_publication.sh pull
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -114,26 +115,21 @@ jobs:
           MODE: ${{ vars.ENABLE_TENNIS == 'live' && 'published' || 'rehearsal' }}
         run: |
           sleep 1
+          baseline=()
+          if [ "$MODE" = published ] && [ -f out/tennis-publication/deployed-at.txt ]; then
+            baseline=(--published-baseline out/tennis-publication/tennis
+              --published-at "$(cat out/tennis-publication/deployed-at.txt)")
+          fi
           python scripts/build_tennis_data.py --data out/tennis-observations/normalized.json \
             --as-of "$(date -u +%FT%TZ)" --out out/tennis --mode "$MODE" \
-            --history out/tennis-history.json --calibration src/tennis/tennis_calibration.json
-          python scripts/validate_tennis_data.py --data out/tennis
-      # Once a UTC day; tennis-data.co.uk updates its season files about weekly.
-      - name: Update the market scorecard from tennis-data.co.uk
-        continue-on-error: true
-        run: |
-          if grep -q "\"generated_at\": \"$(date -u +%F)" out/tennis-market/tennis-scorecard.json 2>/dev/null; then
-            echo "Already fetched today"; exit 0
-          fi
-          python -m pip install openpyxl==3.1.5
-          receipts=()
-          for f in out/tennis/history/*/tennis-forecasts/*.json; do [ -e "$f" ] && receipts+=(--published "$f"); done
-          python -m tennis.market --matches out/tennis-observations/normalized.json \
-            --fetch "$(date -u +%Y)" "${receipts[@]}" --out out/tennis-market
+            --history out/tennis-history.json --calibration src/tennis/tennis_calibration.json "${baseline[@]}"
+          proof=()
+          if [ "$MODE" = published ]; then proof=(--require-publication-proof); fi
+          python scripts/validate_tennis_data.py --data out/tennis "${proof[@]}"
       # Stored after any recorded capture, even if the build failed: observation times can't be
       # fetched again, and the exporter keeps the last good files. A failed fetch stores nothing.
       - name: Store tennis state in R2
-        if: ${{ !cancelled() && steps.capture.outcome == 'success' && (steps.pull.outcome == 'success' || inputs.bootstrap) && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && steps.capture.outcome == 'success' && (steps.pull.outcome == 'success' || steps.bootstrap.outcome == 'success') && github.ref == 'refs/heads/main' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STATE_TOKEN }}
         run: |

@@ -9,7 +9,7 @@ const name = (event, id) => esc(event.players[id]?.name || "To be decided");
 const path = (tab, event) => `#tennis/${tab}/${[event.tour, event.season, event.slug].map(encodeURIComponent).join("/")}`;
 const frame = (label, content, cls = "") => `<fieldset class="frame ${cls}"><legend>${label}</legend>${content}</fieldset>`;
 
-function selector(index, event, tab) {
+function selector(index, event, tab, demo) {
   const links = tours.map((tour) => {
     const events = index.tours[tour];
     if (!events.length) return "";
@@ -18,7 +18,7 @@ function selector(index, event, tab) {
   });
   const options = index.tours[event.tour].map((e) =>
     `<option value="${path(tab, e)}" ${event.id === e.id ? "selected" : ""}>${esc(e.name)} · ${esc(e.season)}</option>`);
-  const label = index.sample ? "Sample data" : event.source === "replay" ? "Replay" : "Rehearsal";
+  const label = demo ? "Historical replay" : index.sample ? "Sample data" : event.source === "replay" ? "Replay" : event.mode === "published" ? "Published" : "Rehearsal";
   return `<div class="tn-controls">
     <nav class="seg" aria-label="Tour">${links.join("")}</nav>
     <label class="chip-select"><select id="tn-event" aria-label="Tournament">${options.join("")}</select></label>
@@ -164,7 +164,7 @@ function matches(event, wanted) {
     ${frame("Matches · UTC", fixtures.join(""))}`;
 }
 
-export async function showTennis([section, tour, season, slug, day]) {
+export async function showTennis([section, tour, season, slug, day], { demo = false } = {}) {
   const hash = location.hash;
   const tab = section === "matches" ? "matches" : "tournaments";
   for (const id of ["tournaments", "matches"]) $(`tn-${id}`).setAttribute("aria-current", String(id === tab));
@@ -172,7 +172,8 @@ export async function showTennis([section, tour, season, slug, day]) {
   const active = document.activeElement;
   const tourLink = active.matches(".tn-controls a");
   root.innerHTML = '<p class="note" role="status">Loading tennis…</p>';
-  const index = await getJSON("tennis/index.json");
+  const data = demo ? "tennis-demo" : "tennis";
+  const index = await getJSON(`${data}/index.json`);
   if (location.hash !== hash) return;
   if (index.schema_version !== 1) throw Error("Unsupported tennis index");
   const events = tours.flatMap((t) => index.tours[t]);
@@ -183,7 +184,7 @@ export async function showTennis([section, tour, season, slug, day]) {
     return;
   }
   if (!/^events\/\d{4}\/(atp|wta)-[\w-]+\.json$/.test(item.file)) throw Error("Invalid tennis path");
-  const event = await getJSON(`tennis/${item.file}`);
+  const event = await getJSON(`${data}/${item.file}`);
   if (location.hash !== hash) return;
   if (event.schema_version !== 1 || event.id !== item.id || event.tour !== item.tour || !tours.includes(event.tour)) throw Error("Mismatched tennis event");
   document.title = `${event.name} · ${event.tour.toUpperCase()} · Floodlight`;
@@ -191,10 +192,11 @@ export async function showTennis([section, tour, season, slug, day]) {
   $("tn-matches").href = path("matches", event);
   const rows = Object.entries(event.reach).sort((a, b) => title(b[1]) - title(a[1]));
   const draw = tab === "tournaments" && bracket(event);
-  root.innerHTML = selector(index, event, tab) + (tab === "matches" ? matches(event, day)
+  root.innerHTML = (demo ? '<p class="note tn-credit">Historical design demo. Reconstructed forecasts, not archived live predictions.</p>' : '')
+    + selector(index, event, tab, demo) + (tab === "matches" ? matches(event, day)
     : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows)}${raceChart(event, rows)}</div>` : "") + (draw?.html || ""))
     + `<p class="note">Win chances are pre-match. A dash means no forecast. All times UTC. · <a class="more" href="${path(tab === "matches" ? "tournaments" : "matches", event)}">${tab === "matches" ? "See tournament" : "See matches"} ▸</a></p>`
-    + `<p class="note tn-credit">Results and draws: ESPN. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. Tournament details and closing prices: <a href="https://www.tennis-data.co.uk/">tennis-data.co.uk</a>.</p>`;
+    + `<p class="note tn-credit">Results and draws: ESPN. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. Closing-price comparison is not part of this view.</p>`;
   $("tn-event").onchange = (e) => { location.hash = e.target.value; };
   const more = $("tn-more");
   if (more) more.onclick = () => {

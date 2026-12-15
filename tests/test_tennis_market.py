@@ -18,7 +18,7 @@ MATCH = {
 ROW = {"Date": "22/01/2026", "Tournament": "Open", "Winner": "Jones N.", "Loser": "Doe J.",
        "Comment": "Completed", "PSW": 1.5, "PSL": 2.5, "AvgW": 1.8, "AvgL": 2.2}
 RECEIPT = {"scheduled": START, "generated_at": ORIGIN, "players": PLAYER_IDS,
-           "event_id": EVENT, "p": [0.25, 0.75], "mode": "published"}
+           "event_id": EVENT, "p": [0.25, 0.75], "mode": "published", "published_at": ORIGIN}
 
 
 def normalized(n=1):

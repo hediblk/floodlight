@@ -1670,3 +1670,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .tn-match { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .tn-match .tie { grid-row: 2; grid-column: 1 / -1; }
 }
+
+@media (max-width: 420px) {
+  #tn-preview { max-width: 11ch; text-align: right; line-height: 1.2; }
+}

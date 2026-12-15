@@ -40,19 +40,38 @@ jobs:
         run: python scripts/validate_site_data.py --data site/data
       # Tennis never blocks football: without stored tennis files the views show no tournaments.
       - name: Add stored tennis files
+        id: tennis_files
         if: env.ENABLE_TENNIS == 'preview' || env.ENABLE_TENNIS == 'live'
         continue-on-error: true
         run: |
           scripts/state.sh pull tennis
-          python scripts/validate_tennis_data.py --data out/tennis
-          cp -R out/tennis site/data/tennis
+          proof=()
+          if [ "$ENABLE_TENNIS" = live ]; then proof=(--require-publication-proof); fi
+          python scripts/validate_tennis_data.py --data out/tennis "${proof[@]}"
+          if [ "$ENABLE_TENNIS" = live ]; then
+            python -c 'import json; assert json.load(open("out/tennis/index.json"))["mode"] == "published"'
+          fi
+          rm -rf site/data/.tennis-staging
+          cp -R out/tennis site/data/.tennis-staging
+          mv -T site/data/.tennis-staging site/data/tennis
+      - name: Add static design demo (not live tennis data)
+        run: |
+          python scripts/validate_tennis_data.py --demo --data tests/fixtures/tennis-demo
+          cp -R tests/fixtures/tennis-demo site/data/tennis-demo
+      - name: Remove incomplete tennis staging
+        if: always()
+        run: rm -rf site/data/.tennis-staging
       - name: Configure Backtest and Tennis availability
+        env:
+          TENNIS_FILES: ${{ steps.tennis_files.outcome }}
         run: |
           backtest_enabled=false
           if [ "$ENABLE_BACKTEST" = 1 ]; then
             backtest_enabled=true
           fi
-          case "$ENABLE_TENNIS" in preview|live) tennis=$ENABLE_TENNIS ;; *) tennis=off ;; esac
+          tennis=off
+          if [ "$ENABLE_TENNIS" = preview ]; then tennis=preview; fi
+          if [ "$ENABLE_TENNIS" = live ] && [ "$TENNIS_FILES" = success ]; then tennis=live; fi
           printf 'export const BACKTEST_ENABLED = %s;\nexport const TENNIS = "%s";\n' "$backtest_enabled" "$tennis" > site/assets/features.js
       # Versioned script and style URLs, so browsers never run cached code against the new files.
       - run: python scripts/stamp_assets.py site
@@ -62,8 +81,15 @@ jobs:
           python scripts/check_site.py --site site
       # Deploys the checked, stamped site/ above; wrangler.jsonc names the Worker and domain.
       - name: Deploy to Cloudflare
+        id: ship
         if: github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy
+      - name: Acknowledge the exact tennis tree after a successful live deploy
+        if: steps.ship.outcome == 'success' && steps.tennis_files.outcome == 'success' && env.ENABLE_TENNIS == 'live'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STATE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/tennis_publication.sh acknowledge
