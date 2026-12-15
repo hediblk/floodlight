@@ -33,4 +33,4 @@ include = ["standing_prediction*", "champions_league*", "forecast_calibration*",
 
 [tool.setuptools.package-data]
 standing_prediction = ["calibrated_weights.json", "goal_market_calibration.json", "goal_market_calibration_poisson.json", "goal_shape.json"]
-tennis = ["tournaments.csv"]
+tennis = ["tournaments.csv", "tennis_calibration.json"]

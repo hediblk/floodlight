@@ -1,0 +1,30 @@
+{
+  "id": "tennis-v1-db8eada3a6ad",
+  "parameters": {
+    "k": 250.0,
+    "qualifying_start": 1500.0,
+    "start": 1500.0,
+    "surface_weight": 0.5,
+    "update_retirements": true,
+    "use_challengers": false
+  },
+  "ranking_slopes": {
+    "atp": 0.6401347618,
+    "wta": 0.5648189136
+  },
+  "sample_sizes": {
+    "atp3": 16306,
+    "atp5": 3924,
+    "wta3": 18871
+  },
+  "slopes": {
+    "atp3": 0.7750117787,
+    "atp5": 1.1278842736,
+    "wta3": 0.8170879949
+  },
+  "training_sha256": "49c5492a10acd453b1eead699847f1bbcdf49269a25ced316401cf20a21a1f92",
+  "training_years": [
+    2012,
+    2019
+  ]
+}
