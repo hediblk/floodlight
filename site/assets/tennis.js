@@ -1,5 +1,6 @@
 import { $, esc, getJSON, bulb, utcDate, when, pct1 } from "./core.js";
 import { SERIES, timeSeriesChart, watchChart } from "./charts.js";
+import { TENNIS } from "./features.js";
 
 const root = $("view-tennis");
 const tours = ["atp", "wta"];
@@ -187,12 +188,16 @@ export async function showTennis([section, tour, season, slug, day], { demo = fa
   const event = await getJSON(`${data}/${item.file}`);
   if (location.hash !== hash) return;
   if (event.schema_version !== 1 || event.id !== item.id || event.tour !== item.tour || !tours.includes(event.tour)) throw Error("Mismatched tennis event");
-  document.title = `${event.name} · ${event.tour.toUpperCase()} · Floodlight`;
+  // A stale deployment or retained rehearsal event must not pass as a live forecast.
+  if (!demo && TENNIS === "live" && [index, event].some((file) =>
+    file.source !== "snapshot" || file.mode !== "published" || file.sample)) throw Error("Unpublished tennis data");
+  const nameplate = demo ? `${event.name} ${event.season} replay` : event.name;
+  document.title = `${nameplate} · ${event.tour.toUpperCase()} · Floodlight`;
   $("tn-tournaments").href = path("tournaments", event);
   $("tn-matches").href = path("matches", event);
   const rows = Object.entries(event.reach).sort((a, b) => title(b[1]) - title(a[1]));
   const draw = tab === "tournaments" && bracket(event);
-  root.innerHTML = (demo ? '<p class="note tn-credit">Historical design demo. Reconstructed forecasts, not archived live predictions.</p>' : '')
+  root.innerHTML = (demo ? `<p class="note tn-credit">These forecasts were reconstructed for the ${esc(event.season)} replay, not published before the matches.</p>` : '')
     + selector(index, event, tab, demo) + (tab === "matches" ? matches(event, day)
     : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows)}${raceChart(event, rows)}</div>` : "") + (draw?.html || ""))
     + `<p class="note">Win chances are pre-match. A dash means no forecast. All times UTC. · <a class="more" href="${path(tab === "matches" ? "tournaments" : "matches", event)}">${tab === "matches" ? "See tournament" : "See matches"} ▸</a></p>`

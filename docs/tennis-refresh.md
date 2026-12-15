@@ -12,7 +12,7 @@ The repository variable `ENABLE_TENNIS` controls the refreshing tennis views (it
 | `preview` | runs | files ship under `data/tennis/`; views open only with `?tennis=1` | `mode: "rehearsal"` |
 | `live` | runs | views open for everyone | `mode: "published"`; the market scorecard counts these receipts |
 
-Tennis is not in the default navigation while off. Open `/?tennis=demo#tennis` to see a static, clearly labeled design demo. It does not fetch live data, use the state bucket, or start the cron Worker. The `preview` query link is unlisted, not private.
+While the live switch is hidden, Football Home links to the static 2026 Australian Open replay (`/?tennis=demo#tennis`). It does not fetch live data, use the state bucket, or start the cron Worker. The `preview` query link is unlisted, not private.
 
 A published receipt must reference a forecast in the exact tree acknowledged after a successful live deployment, with acknowledgment before the scheduled and observed start. A staged or preview forecast alone never counts. If acknowledgment fails, keep the last acknowledged tree; undercount rather than call an unpublished forecast public.
 

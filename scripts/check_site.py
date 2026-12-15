@@ -367,10 +367,24 @@ def check_tennis_ui(context, base):
     mock_backtest(page, False)
     problems, requested = [], []
     page.set_default_timeout(8000)
-    page.on("request", lambda req: requested.append(req.url) if "/tennis/" in req.url or "/tennis.js" in req.url else None)
+    page.on("request", lambda req: requested.append(req.url)
+            if any(part in req.url for part in ("/tennis/", "/tennis-demo/", "/tennis.js")) else None)
     page.goto(base + "#tennis", wait_until="networkidle")
     if requested or page.locator("#sports").is_visible() or not page.locator("#view-home").is_visible():
         problems.append("off by default: unexpected tennis route, switch or request")
+
+    demo = ROOT / "tests/fixtures/tennis-demo"
+    for path in demo.rglob("*.json"):
+        page.route(f"**/data/tennis-demo/{path.relative_to(demo)}", (lambda file: lambda route: route.fulfill(path=file))(path))
+    page.locator("#tennis-replay", has_text="2026 Australian Open replay").press("Enter")
+    page.locator(".tn-stamp", has_text="Historical replay").wait_for()
+    if "2026 replay" not in page.title() or any("/data/tennis/" in url for url in requested):
+        problems.append("home invitation did not open the isolated 2026 replay")
+    page.locator("#sport-football").click()
+    page.locator("#view-home .h-races-list").wait_for()
+    if page.locator("#tennis-replay").is_visible() or page.locator("#sport-tennis").text_content() != "Tennis demo":
+        problems.append("returned to a duplicate or unlabelled demo link")
+    requested.clear()
 
     fixture = ROOT / "tests/fixtures/tennis-ui"
     for path in fixture.rglob("*.json"):
@@ -424,6 +438,7 @@ def check_tennis_modes(context, base):
         ("preview", "", "hidden"), ("preview", "?tennis=1", "preview"),
         ("preview", "?tennis=1", "missing"), ("live", "", "live"),
         ("off", "?tennis=demo", "demo"), ("live", "?tennis=demo", "demo"),
+        ("live", "", "retained-rehearsal"),
     ]
     failures = []
     for mode, query, expected in cases:
@@ -441,7 +456,7 @@ def check_tennis_modes(context, base):
             for path in fixture.rglob("*.json"):
                 payload = json.loads(path.read_text())
                 payload.pop("sample", None)
-                if expected == "live":
+                if expected == "live" or (expected == "retained-rehearsal" and path.name == "index.json"):
                     payload["mode"] = "published"
                 elif expected == "demo":
                     payload["source"] = "replay"
@@ -455,7 +470,7 @@ def check_tennis_modes(context, base):
                 if requested or page.locator("#sports").is_visible() or page.locator("#view-tennis").is_visible():
                     problems.append("gated deep link exposed Tennis or fetched its data")
             else:
-                if expected == "missing":
+                if expected in ("missing", "retained-rehearsal"):
                     page.locator("#view-tennis [role=alert]", has_text="No tennis data available yet").wait_for()
                 else:
                     page.locator(".tn-match", has_text="walkover").wait_for()
@@ -468,7 +483,7 @@ def check_tennis_modes(context, base):
                         problems.append("demo did not use its isolated historical data namespace")
                 elif expected == "live":
                     page.locator(".tn-stamp", has_text="Published").wait_for()
-                if page.locator("#tn-preview").is_visible() != (expected != "live"):
+                if page.locator("#tn-preview").is_visible() != (expected == "demo" or mode == "preview"):
                     problems.append("wrong preview badge")
                 if page.locator("#tabs").is_visible() or not page.locator("#sports").is_visible():
                     problems.append("wrong sport navigation")
