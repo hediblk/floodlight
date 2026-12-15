@@ -225,7 +225,7 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 | 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | Pending |
 | 6. Refresh workflow and cron cadence | C | platform Task 2, 4 | M | Claude | 2 Jan | Pending |
 | 7. Player pages | C | 4, 5 | M | Codex | 12 Jan | Pending |
-| 8. Market scorecard from tennis-data.co.uk | C | 4, 6 | S | Claude | 20 Jan | Pending |
+| 8. Market scorecard from tennis-data.co.uk | C | 4, 6 | S | Claude | 20 Jan | PR #139: season download, strict join, paired scorecard from 300 published matches. Open: a site view for the scorecard |
 | 9. Model page, ADR and docs | C | 2, 3 | S | Claude | 12 Jan | Pending |
 
 **Critical path:** 1 → 2 → 3 → 4 → 6 → rehearsal from 4 January → launch on 14 January. Task 5 runs beside 2–4 against a fixture in this plan's shape. Platform Task 2 must merge by 28 December. If it slips, tennis temporarily commits its state to git as football does today, and only the cron Worker piece is pulled forward, since GitHub's `schedule` runs 6–10 hours late and can't drive hourly refreshes. Splitting Task 2 so the cron Worker lands first removes that risk.

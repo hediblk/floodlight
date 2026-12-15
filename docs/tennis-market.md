@@ -1,23 +1,32 @@
 # Tennis closing-price comparison
 
-This offline step implements the comparison in [tennis plan, Task 8](tennis-plan-2026-12-10.md#8-market-scorecard-from-tennis-datacouk).
+This step implements the comparison in [tennis plan, Task 8](tennis-plan-2026-12-10.md#8-market-scorecard-from-tennis-datacouk).
 It reads the normalized singles results plus frozen published receipts and/or
 walk-forward predictions. Prices are **evaluation only**, never a model feature.
-There is no live odds service, paid poll, site deployment or D1 write.
+There is no live odds service or paid poll.
+
+## Source and rights
+
+[tennis-data.co.uk](https://www.tennis-data.co.uk/alldata.php) is treated as
+authorised for use and publication (plan decision U3, 10 December 2026), with
+credit to the site. Floodlight is non-commercial (U2). The season files may
+therefore be stored in the tennis state archive and the aggregate scorecard may
+be published. Keep raw season files out of Git.
 
 ## Run
 
-Provide locally obtained, authorized [tennis-data.co.uk](https://www.tennis-data.co.uk/alldata.php)
-season files. Do not put download links, files or raw prices in Git, the site or
-public R2 archives. No automated downloader is included. Confirm publication
-rights separately before enabling any public output.
+`--fetch YEAR` downloads both tours' season workbooks for that year from
+tennis-data.co.uk (the links sit under a token path, read from `data.php` on each
+run) and records the download completion time as the observation time. The
+daily tennis refresh runs it for the current season. `--prices` still accepts a
+local file with its download time.
 
 Use a UTF-8 CSV with headers, or an XLSX workbook with the data on the active
 sheet (optional `python -m pip install openpyxl`). Older XLS files need exporting
 to CSV. Required columns: `Date` (UK day/month/year, ISO day or Excel date),
 `Tournament`, `Winner`, `Loser`, `Comment`, plus `PSW/PSL` and/or `AvgW/AvgL`.
 Use one snapshot per tour and season with the **actual file download time**.
-For example, with the paths and times set locally:
+For example, with local files instead of a download:
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m tennis.market \
@@ -78,6 +87,13 @@ nothing here dispatches the football refresh.
   1e-15), binary Brier and ten calibration bins for the lexicographically first
   player ID, independent of winner/loser ordering. No significance claims.
 
-Only the aggregate file is a candidate for future publication. All paths default
-to ignored `out/` storage. On failure, check the process exit status rather than
+Only the aggregate file is for publication; the site has no tennis scorecard view
+yet, so it stays in the tennis state until one exists. All paths default to
+ignored `out/` storage. On failure, check the process exit status rather than
 treating existing files as new. There is no new source of live predictions.
+
+## Check
+
+On 15 December 2026, `--fetch 2026` against the 2026 Australian Open joined 221 of
+its 244 completed main-draw matches to a closing price. The rest are name
+differences for the alias file; every unjoined row is listed in `audit.json`.

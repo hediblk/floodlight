@@ -4,16 +4,35 @@ import hashlib
 import io
 import json
 import math
+import re
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from statistics import fmean
+from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 
 MIN_PUBLISHED = 300
 TOURS = ("atp", "wta")
+SITE = "https://tennis-data.co.uk/"
+
+
+def download(year, folder):
+    # The season links sit under a token path that changes; read it from the data page.
+    get = lambda url: urlopen(Request(url, headers={"User-Agent": "FloodlightStats/1.0"}), timeout=60).read()
+    page = get(SITE + "data.php").decode("latin-1")
+    folder.mkdir(parents=True, exist_ok=True)
+    files = []
+    for tour, suffix in (("atp", ""), ("wta", "w")):
+        link = re.search(rf'href="([^"]*/{year}{suffix}/{year}\.xlsx)"', page, re.I)
+        if not link:
+            raise ValueError(f"No {tour.upper()} {year} season file on tennis-data.co.uk")
+        target = folder / f"{tour}-{year}.xlsx"
+        target.write_bytes(get(SITE + link[1]))
+        files.append((tour, datetime.now(timezone.utc).isoformat(), target))
+    return files
 
 
 def _utc(value):
@@ -291,9 +310,11 @@ def _load(path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Offline tennis closing-price comparison")
     parser.add_argument("--matches", required=True, type=Path, help="normalized ingestion JSON")
-    parser.add_argument("--prices", nargs=3, action="append", required=True,
+    parser.add_argument("--prices", nargs=3, action="append", default=[],
                         metavar=("TOUR", "OBSERVED_AT", "FILE"),
                         help="one local snapshot per season and tour; ISO download time with zone")
+    parser.add_argument("--fetch", type=int, action="append", default=[], metavar="YEAR",
+                        help="download both tours' season files from tennis-data.co.uk now")
     parser.add_argument("--published", type=Path, action="append", default=[], help="frozen receipt map")
     parser.add_argument("--replay", type=Path, help="walk-forward JSON with predictions")
     parser.add_argument("--aliases", type=Path, help="event/player name overrides")
@@ -301,9 +322,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if "site" in args.out.resolve().parts:
         parser.error("Use a private output directory, not site/")
+    if not args.prices and not args.fetch:
+        parser.error("Supply --prices or --fetch")
+    downloads = [f for year in args.fetch for f in download(year, args.out / "downloads")]
     generated = datetime.now(timezone.utc)
     prices = []
-    for tour, observed, path in args.prices:
+    for tour, observed, path in args.prices + downloads:
         if tour not in TOURS or _utc(observed) > generated:
             parser.error("Supply atp or wta and the actual download time, not a future date")
         prices.append(_archive(args.out / "seasons", tour, _utc(observed), path))
