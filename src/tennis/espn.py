@@ -119,6 +119,8 @@ def parse_bracket(html: str, *, tour: str, tournament_id: str, season: int) -> d
                 "id": f"{tour}:{pid}" if str(pid).isdecimal() and int(pid) > 0 else None,
                 "seed": int(seed) if str(seed).isdecimal() and int(seed) > 0 else None,
                 "entry": raw.get("entryCode"),
+                # Shown for players the scoreboard hasn't listed yet ("J. Sinner").
+                "name": raw.get("name") or None,
             }
 
         rows.append({

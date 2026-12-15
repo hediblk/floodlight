@@ -17,6 +17,14 @@ from validate_tennis_data import (
 )
 
 
+# The ratings use Jeff Sackmann's data (through the mirror), so they share its licence.
+LICENCE = {
+    "name": "CC BY-NC-SA 4.0", "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "credit": "Ratings use Jeff Sackmann's tennis data (tennis-sackmann-archive mirror), "
+              "ESPN results and tennis-data.co.uk tournament details.",
+}
+
+
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True, allow_nan=False,
@@ -51,6 +59,51 @@ def match_row(row):
     }
 
 
+def qualifier_mix(event, ratings, seats, placed):
+    """Each open seat's mix of the players still alive in qualifying, or None if unknown."""
+    qual = [m for m in event["matches"] if m["qualifying"]]
+    if not qual or any(m["round"] not in ("Q1", "Q2", "Q3") for m in qual):
+        return None
+    entrants = {p for m in qual if m["round"] == "Q1" for p in m["players"]}
+    lost = {p for m in qual if m["winner"] for p in m["players"] if p != m["winner"]}
+    # Qualifiers already in the main draw count; lucky losers (who lost) don't.
+    qualifiers = seats + len(placed & {p for m in qual for p in m["players"]} - lost)
+    # Slams play three qualifying rounds and label them Q1-Q3; other events
+    # play two, labelled Q1 and Q3. Before Q2 is listed, count from the field.
+    rounds = 3 if any(m["round"] == "Q2" for m in qual) else round(len(entrants) / qualifiers).bit_length() - 1
+    if rounds not in (2, 3) or len(entrants) != qualifiers * 2 ** rounds:
+        return None
+    wins = defaultdict(int)
+    for m in qual:
+        if m["winner"]:
+            wins[m["winner"]] += 1
+    alive = sorted({p for m in qual for p in m["players"]} - lost - placed)
+    win = lambda a, b: ratings.probability(a, b, event["surface"], 3, qualifying=True)
+    odds = {}
+    for p in alive:
+        left = rounds - wins[p]
+        if left <= 0:
+            odds[p] = 1.0
+            continue
+        pending = next((m for m in qual if not m["winner"] and p in m["players"]), None)
+        chance = 1.0
+        if pending:
+            chance, left = win(p, next(q for q in pending["players"] if q != p)), left - 1
+        # Later opponents are unknown: use the average chance against the live field.
+        others = [q for q in alive if q != p]
+        if left and others:
+            chance *= (sum(win(p, q) for q in others) / len(others)) ** left
+        odds[p] = chance
+    sure = [p for p, x in odds.items() if x == 1.0]
+    rest = sum(x for x in odds.values() if x < 1.0)
+    target = seats - len(sure)
+    if target < 0 or (target and not rest):
+        return None
+    # Scale the uncertain chances so that exactly the open seats are filled.
+    weights = {p: (1.0 if x == 1.0 else x * target / rest) / seats for p, x in odds.items()}
+    return {p: w for p, w in weights.items() if w > 0}
+
+
 def draw_forecast(event, bracket, ratings):
     if not bracket or not bracket.get("available") or not event["surface"] or not event["best_of"]:
         return [], {}
@@ -63,31 +116,37 @@ def draw_forecast(event, bracket, ratings):
     rounds = ([f"R{i}" for i in range(1, depth - 2)] + ["QF", "SF", "F"])[-depth:]
     matches = {m["id"]: m for m in event["matches"] if not m["qualifying"]}
     slots = [None] * size
+    listed = set()  # first-round matches present in the bracket
     draw, winners = [], {}
     for row in bracket["rows"]:
         m = matches.get(row["match_id"])
         players = [p["id"] for p in row["players"]]
-        if (not m or len(players) != 2 or set(players) != set(m["players"])
-                or row["round"] not in rounds or row["slot"] != m["slot"] or row["round"] != m["round"]):
+        # A row whose players are still unknown (a qualifier seat, a later round)
+        # is pending: it may have no scoreboard match yet, and never has a result.
+        if (len(players) != 2 or row["round"] not in rounds
+                or (m and (set(players) != set(m["players"]) or row["slot"] != m["slot"] or row["round"] != m["round"]))
+                or (not m and None not in players and any(m2["round"] == row["round"] and m2["slot"] == row["slot"]
+                                                          for m2 in matches.values()))):
             return [], {}
         rnd, slot = rounds.index(row["round"]) + 1, row["slot"]
         if type(slot) is not int or slot < 0 or slot >= size >> rnd:
             return [], {}
         if rnd == 1:
             slots[slot * 2:slot * 2 + 2] = players
-        if m["winner"]:
+            listed.add(slot)
+        if m and m["winner"]:
             winners[rnd, slot] = m["winner"]
         draw.append({**row, "players": players, "seeds": [p.get("seed") for p in row["players"]],
                      "entries": [p.get("entry") for p in row["players"]]})
-    if (len({r["match_id"] for r in draw}) != len(matches)
+    if (not set(matches) <= {r["match_id"] for r in draw}
             or len({(r["round"], r["slot"]) for r in draw}) != len(draw)):
         return [], {}
     # Legacy ESPN pages omit byes. A complete first-round census and the
-    # known winner of the adjacent match uniquely identify an R2 bye player.
-    if size > entrants:
-        holes = {slot for slot in range(size // 2) if slots[2 * slot] is None}
-        if len(holes) != size - entrants:
-            return [], {}
+    # player already listed in round two uniquely identify each bye.
+    holes = set(range(size // 2)) - listed
+    if len(holes) != size - entrants:
+        return [], {}
+    if holes:
         for row in draw:
             if row["round"] != rounds[1]:
                 continue
@@ -96,19 +155,43 @@ def draw_forecast(event, bracket, ratings):
             if len(missing) != 1:
                 continue
             slot = missing.pop()
-            bye = set(row["players"]) - {winners.get((1, slot ^ 1))}
+            bye = set(row["players"]) - {winners.get((1, slot ^ 1)), None}
             if len(bye) == 1:
                 slots[2 * slot] = winners[1, slot] = bye.pop()
+        if any(slots[2 * slot] is None for slot in holes):
+            return [], {}
     known = [p for p in slots if p is not None]
-    if len(known) != entrants or len(set(known)) != entrants:
+    if len(set(known)) != len(known):
+        return [], {}
+    # Empty seats outside the byes wait for qualifiers.
+    open_seats = [i for i, p in enumerate(slots) if p is None and i // 2 not in holes]
+    if len(known) + len(open_seats) != entrants:
         return [], {}
     for row in draw:
         rnd = rounds.index(row["round"]) + 1
-        if rnd > 1 and {winners.get((rnd - 1, row["slot"] * 2 + i)) for i in (0, 1)} != set(row["players"]):
+        feeders = {winners.get((rnd - 1, row["slot"] * 2 + i)) for i in (0, 1)}
+        if rnd > 1 and not set(row["players"]) - {None} <= feeders:
             return [], {}
-    chance = lambda a, b: ratings.probability(a, b, event["surface"], event["best_of"])
-    reach = forecast_draw(slots, chance, winners=winners)
-    return draw, {pid: [round(p, 7) for p in values] for pid, values in reach.items()}
+    entries = list(slots)
+    if open_seats:
+        mix = qualifier_mix(event, ratings, len(open_seats), set(known))
+        if not mix:
+            return [], {}
+        # Every open seat takes the same mix. Tag candidates by seat so the engine
+        # keeps the seats apart, then add their chances back together.
+        for seat in open_seats:
+            entries[seat] = {f"{p}~{seat}": w for p, w in mix.items()}
+    base = lambda key: key.split("~")[0]
+    # Seats are mixed independently, so two open seats drawn together can both hold
+    # the same qualifier. That pairing can't happen; an even chance keeps the mass whole.
+    chance = lambda a, b: 0.5 if base(a) == base(b) else ratings.probability(
+        base(a), base(b), event["surface"], event["best_of"])
+    reach = {}
+    for key, values in forecast_draw(entries, chance, winners=winners).items():
+        total = reach.setdefault(base(key), [0.0] * len(values))
+        for i, v in enumerate(values):
+            total[i] += v
+    return draw, {pid: [round(min(1.0, p), 7) for p in values] for pid, values in reach.items()}
 
 
 def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source, observed):
@@ -147,6 +230,13 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source,
             # Retain the pre-match candidate without freezing it just because the clock passed.
             m.update(p=earlier["p"], at=earlier["at"], model=earlier["model"])
         event["matches"].append(m)
+    # Players drawn before the scoreboard lists their match still need a name.
+    for row in (bracket or {}).get("rows", []) if (bracket or {}).get("available") else []:
+        for entrant in row["players"]:
+            pid = entrant["id"]
+            if pid and pid not in event["players"]:
+                event["players"][pid] = person(players[pid]) if pid in players else {
+                    "name": entrant.get("name") or "To be decided", "country": None}
     try:
         event["draw"], event["reach"] = draw_forecast(event, bracket, ratings)
     except (ValueError, TypeError, KeyError, IndexError) as exc:
@@ -173,7 +263,7 @@ def rankings(stage, tour, ratings, players, at):
         if i <= 300 and (not history or history[-1]["week"] != week):
             history.append({"week": week, "overall": row["overall"]})
         board.append({**row, **person(players[pid]), "rank": i, "history": history})
-    save(path, {**header(at), "tour": tour, "players": board, "model": ratings.model_id})
+    save(path, {**header(at), "tour": tour, "players": board, "model": ratings.model_id, "licence": LICENCE})
 
 
 def build(stage, data, at, *, replay=False, history=None, calibration=None):
