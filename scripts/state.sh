@@ -11,6 +11,8 @@ BUCKET=floodlight-state
 case ${2:-football} in
   football)
     PATHS=(site/data data/odds data/results data/players/rosters data/players/baselines)
+    # A deploy can leave a staged copy or the static replay alongside football files.
+    EXCLUDE=(--exclude=site/data/tennis --exclude=site/data/tennis-demo --exclude=site/data/.tennis-staging)
     prefix= dated= ;;
   tennis)
     prefix=tennis/ dated=tennis- ;;
@@ -30,7 +32,7 @@ case ${1:-} in
   pull)
     curl -fsSL --retry 3 "$URL" -o "$tmp/state.tar.gz"
     if [[ $prefix ]]; then python3 scripts/tennis_state.py pull "$tmp/state.tar.gz"
-    else tar -xzf "$tmp/state.tar.gz"; fi
+    else tar -xzf "$tmp/state.tar.gz" "${EXCLUDE[@]}"; fi
     ;;
   check-bootstrap)
     [[ $prefix ]] || { echo "check-bootstrap requires tennis state" >&2; exit 2; }
@@ -52,7 +54,7 @@ case ${1:-} in
     else
       # READMEs stay in git; COPYFILE_DISABLE keeps macOS metadata out of the archive.
       # site/data/tennis is a deploy-time copy of tennis state, never football state.
-      COPYFILE_DISABLE=1 tar -czf "$tmp/state.tar.gz" --exclude README.md --exclude site/data/tennis --exclude site/data/tennis-demo "${PATHS[@]}"
+      COPYFILE_DISABLE=1 tar -czf "$tmp/state.tar.gz" --exclude README.md "${EXCLUDE[@]}" "${PATHS[@]}"
     fi
     day=$(date -u +%F)
     put "daily/$dated$day.tar.gz"  # expires after 90 days (bucket lifecycle rule)

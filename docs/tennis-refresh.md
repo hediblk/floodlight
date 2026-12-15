@@ -39,7 +39,7 @@ To rebuild the rating history later, run `gh workflow run tennis.yml -f rebuild_
 
 ## Deploys
 
-Football and tennis share one site, so both call `deploy.yml`, which runs one deploy at a time (concurrency group `site-deploy`). Each deploy takes the lock, then pulls football state and, when tennis is on, tennis state. It validates `out/tennis`, copies it to `site/data/tennis`, and runs the browser checks before deploying. A missing or invalid tennis archive leaves tennis out of that deploy but never blocks football. A newer waiting deploy may replace an older waiting one; it ships the same or newer state.
+Football and tennis share one site, so both call `deploy.yml`, which runs one deploy at a time (concurrency group `site-deploy`). Each deploy takes the lock, then pulls football state and, when tennis is on, tennis state. It validates `out/tennis`, copies it to `site/data/tennis`, and runs the browser checks before deploying. In live mode, a missing or invalid tennis archive falls back to the last acknowledged deployment (`tennis/published.tar.gz`) if it still validates. The workflow logs a warning, keeps its original timestamps and skips acknowledgment; the old export never replaces the observation ledger. Without a valid fallback, or in preview with no valid archive, the deploy omits tennis files rather than blocking football. A newer waiting deploy may replace an older waiting one; it ships the same or newer state.
 
 Football's push excludes `site/data/tennis`, and tennis has its own archive, so neither sport's refresh can overwrite the other's files.
 

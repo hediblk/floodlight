@@ -43,17 +43,7 @@ jobs:
         id: tennis_files
         if: env.ENABLE_TENNIS == 'preview' || env.ENABLE_TENNIS == 'live'
         continue-on-error: true
-        run: |
-          scripts/state.sh pull tennis
-          proof=()
-          if [ "$ENABLE_TENNIS" = live ]; then proof=(--require-publication-proof); fi
-          python scripts/validate_tennis_data.py --data out/tennis "${proof[@]}"
-          if [ "$ENABLE_TENNIS" = live ]; then
-            python -c 'import json; assert json.load(open("out/tennis/index.json"))["mode"] == "published"'
-          fi
-          rm -rf site/data/.tennis-staging
-          cp -R out/tennis site/data/.tennis-staging
-          mv -T site/data/.tennis-staging site/data/tennis
+        run: scripts/tennis_publication.sh stage
       - name: Add static design demo (not live tennis data)
         run: |
           python scripts/validate_tennis_data.py --demo --data tests/fixtures/tennis-demo
@@ -88,7 +78,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy
       - name: Acknowledge the exact tennis tree after a successful live deploy
-        if: steps.ship.outcome == 'success' && steps.tennis_files.outcome == 'success' && env.ENABLE_TENNIS == 'live'
+        if: >-
+          steps.ship.outcome == 'success' && steps.tennis_files.outcome == 'success' &&
+          steps.tennis_files.outputs.source == 'latest' && env.ENABLE_TENNIS == 'live'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STATE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
