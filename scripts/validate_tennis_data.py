@@ -32,11 +32,12 @@ MATCH = obj({
 EVENT = obj({
     **HEADER, **METADATA, "source": SOURCE, "best_of": opt(enum(3, 5)), "draw_size": opt(POS_INT),
     "players": mapping(STR, obj(PLAYER)), "matches": arr(MATCH, lo=1),
-    "draw": arr(obj({"round": STR, "slot": NONNEG_INT, "players": PAIR, "match_id": STR})),
+    # A pending row (qualifier seat, later round) has unknown players and may have no match yet.
+    "draw": arr(obj({"round": STR, "slot": NONNEG_INT, "players": arr(OPT_STR, 2, 2), "match_id": OPT_STR})),
     "model": STR, "reach": REACH, "history": arr(obj({"at": ts, "reach": REACH})),
 })
 RANKINGS = obj({
-    **HEADER, "tour": enum(*TOURS), "players": arr(obj({
+    **HEADER, "tour": enum(*TOURS), "licence": obj({"name": STR, "url": STR, "credit": STR}), "players": arr(obj({
         **PLAYER, "id": STR, "rank": POS_INT, "overall": NUM, "hard": NUM, "clay": NUM,
         "grass": NUM, "n": NONNEG_INT, "last_match": OPT_STR,
         "history": arr(obj({"week": day, "overall": NUM})),
@@ -90,7 +91,10 @@ def check_event(e):
     for row in e["draw"]:
         key = row["round"], row["slot"]
         match = matches.get(row["match_id"])
-        require(key not in positions and match and set(row["players"]) == set(match["players"]),
+        named = [p for p in row["players"] if p]
+        require(key not in positions and len(set(named)) == len(named) and players.issuperset(named)
+                and (set(row["players"]) == set(match["players"]) if match else not any(
+                    m["round"] == row["round"] and m["slot"] == row["slot"] for m in matches.values())),
                 f"bad draw row: {key}")
         positions.add(key)
     dates = [utc(pt["at"]).date() for pt in e["history"]]
@@ -101,7 +105,9 @@ def check_event(e):
             continue
         require(reach.keys() <= players, "unknown draw player")
         rounds = len(next(iter(reach.values())))
-        require(len(reach) == e["draw_size"] and (len(reach) - 1).bit_length() == rounds, "draw depth mismatch")
+        # Open qualifier seats spread over every live qualifier, so there can be more
+        # players than entrants; the round totals below still have to add up.
+        require(len(reach) >= e["draw_size"] and (e["draw_size"] - 1).bit_length() == rounds, "draw depth mismatch")
         for p in reach.values():
             require(len(p) == rounds and p == sorted(p, reverse=True), "invalid round chances")
         for i in range(rounds):
