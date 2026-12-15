@@ -1,0 +1,70 @@
+name: Tennis rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      replay_ao:
+        type: boolean
+        description: Fetch and validate a historical Australian Open replay from ESPN
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tennis-refresh
+  cancel-in-progress: false
+
+env:
+  ENABLE_TENNIS: "1"
+  PYTHONPATH: src
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Exercise a delayed start, receipt freeze and partial failure offline
+        run: |
+          python scripts/rehearse_tennis.py
+          python scripts/validate_tennis_data.py --data out/rehearsal/tennis
+      - name: Check the Melbourne dispatch window without calling the Worker
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from "node:fs";
+          import { deepStrictEqual } from "node:assert";
+          import { tennisDue } from "./workers/cron/tennis.mjs";
+          const index = JSON.parse(readFileSync("out/rehearsal/tennis/index.json"));
+          const day = Array.from({ length: 48 }, (_, i) => new Date(Date.UTC(2027, 0, 15, 0, 30 * i)));
+          const due = () => day.filter(d => tennisDue(index, d)).map(d => d.toISOString().slice(11, 16));
+          deepStrictEqual(due(), day.filter(d => !d.getUTCMinutes() && (d.getUTCHours() <= 12 ||
+            d.getUTCHours() >= 21)).map(d => d.toISOString().slice(11, 16)));
+          for (const event of [...index.tours.atp, ...index.tours.wta]) event.level = "500";
+          deepStrictEqual(due(), ["00:00", "03:00", "06:00", "09:00", "12:00", "21:00"]);
+          index.tours = { atp: [], wta: [] };
+          deepStrictEqual(due(), ["06:00"]);
+          JS
+      - name: Rehearse a closed tournament on both tours (no uploads)
+        if: inputs.replay_ao
+        run: |
+          python -m tennis.ingest --dates 20260110-20260202 --tournament 154 --draws --output out/ao2026.json
+          python scripts/build_tennis_data.py --data out/ao2026.json --as-of 2026-02-03T00:00:00Z --replay --out out/ao/tennis
+          python scripts/validate_tennis_data.py --data out/ao/tennis
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("out/ao/tennis")
+          index = json.loads((root / "index.json").read_text())
+          for tour in ("atp", "wta"):
+              summary, = index["tours"][tour]
+              event = json.loads((root / summary["file"]).read_text())
+              if len(event["reach"]) != 128 or len(event["draw"]) != 127:
+                  raise SystemExit(f"Missing {tour} bracket: check provider coverage")
+          PY

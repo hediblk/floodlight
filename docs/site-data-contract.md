@@ -79,3 +79,20 @@ python scripts/validate_tennis_data.py --data out/ao/tennis
 - **Availability:** supply only matches, bracket information and players observable at the origin. This is not a time machine for a completed feed. For snapshots, a terminal result requires `final_seen_at < as_of`. Use the cumulative observation ledger, not a fresh, unstamped scrape. Keep input cumulative per active tournament; omitted events retain their previous results in ratings. A completed archive without observation times needs `--replay`, which permits earlier UTC days only and cannot create receipts. Keep replay and snapshot trees separate. Optional `--history` is disjoint, normalized rating history ending before the snapshot's first UTC match day and the origin; its latest eligible match date cannot regress. Use `--calibration src/tennis/tennis_calibration.json` only after reviewing the artifact and its training cutoff. Without one, forecasts are explicitly raw Elo.
 - **Receipts:** new match forecasts require a scheduled, unstarted two-player match, surface and format. On observing play in progress, suspended play, completion or retirement, copy the last eligible pre-start forecast from the preceding snapshot, only for matching participants in the same order. Never create one from a first-seen result or rewrite an archived one. `generated_at < scheduled`. Matches first seen as walkovers/defaults get no receipt. A delayed start can move; the scheduled time alone never freezes a receipt. Omit incomplete future player pairs until both identities are known.
 - **Fallback:** a missing or inconsistent bracket hides draw chances rather than treating an unknown as a bye. For a provider that omits bye rows, identify a bye only if the number of missing first-round matches equals the known bye count and the other feeder's verified winner uniquely identifies the round-two entrant. Incomplete tournament snapshots retain the original file and timestamp. A new invalid event is skipped. Failure of every attempted tournament or of the combined checks leaves previous state in place. Supply one writer per output directory, outside `site/data`; staging, previous state and receipts are tennis-only. No football state upload, deployment or external mutation is involved.
+
+### Manual rehearsal, not a production refresh
+
+`.github/workflows/tennis.yml` is dispatch-only, with a separate `tennis-refresh` concurrency group.
+It runs the offline example and checks local-time cadence. Optional `replay_ao` also fetches both
+2026 Melbourne draws from ESPN. Neither path publishes, uploads artifacts or writes durable state.
+The pure rule in `workers/cron/tennis.mjs` is **not** connected to a scheduled handler. It considers
+half-hour ticks, local 08:00 through 23:00 inclusive, hourly for a Slam or 1000 and every three hours
+for other events. When no dated, zoned event is active, only 06:00 UTC is due. An unrecognized IANA
+zone is a configuration error, not a guessed offset.
+
+Before live activation, review provider rights and coverage, exercise fresh observation capture and
+calibrated history on live draws, and measure timing. Keep tennis in a separate state object outside
+the football archive; serialize deployment under a shared `site-deploy` lock and re-pull **both**
+sports' latest validated state inside that lock before browser checks and deploy. Do not point
+`scripts/state.sh push` at a mixed rehearsal tree. There is no Worker dispatch, bucket write, D1
+migration, or change to football's production path in this rehearsal.
