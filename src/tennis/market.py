@@ -196,6 +196,9 @@ def _sample(matches, receipts, mode, market, audit):
             continue
         if mode == "published":
             origin, scheduled, ids = receipt["generated_at"], receipt["scheduled"], receipt["players"]
+            if not receipt.get("published_at"):
+                audit.append({"id": mid, "mode": mode, "reason": "missing_publication_acknowledgment"})
+                continue
         else:
             origin, scheduled, ids = receipt["origin"], receipt["scheduled_at"], receipt["player_ids"]
         if (receipt["event_id"] != match["event_id"] or ids != match["player_ids"]
@@ -206,6 +209,11 @@ def _sample(matches, receipts, mode, market, audit):
             _utc(scheduled), _utc(match["scheduled_at"])
         ):
             audit.append({"id": mid, "mode": mode, "reason": "not_pre_match"})
+            continue
+        if mode == "published" and not _utc(origin) <= _utc(receipt["published_at"]) < min(
+            _utc(scheduled), _utc(match["scheduled_at"])
+        ):
+            audit.append({"id": mid, "mode": mode, "reason": "not_published_pre_match"})
             continue
         p = receipt["p"]
         if (len(p) != 2 or not all(type(v) in (int, float) and 0 <= v <= 1 for v in p)

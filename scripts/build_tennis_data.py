@@ -31,8 +31,12 @@ def save(path, data):
                                ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+# Export mode controls the candidate site. Only an acknowledged deploy can prove publication.
+MODE = "rehearsal"
+
+
 def header(at):
-    return {"schema_version": 1, "generated_at": at, "mode": "rehearsal"}
+    return {"schema_version": 1, "generated_at": at, "mode": MODE}
 
 
 def person(row):
@@ -194,7 +198,48 @@ def draw_forecast(event, bracket, ratings):
     return draw, {pid: [round(min(1.0, p), 7) for p in values] for pid, values in reach.items()}
 
 
-def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source, observed):
+def read_published_baseline(path, deployed_at, at):
+    require(bool(path) == bool(deployed_at), "supply both a published baseline and its deployment time")
+    if path is None:
+        return {}, {}, None
+    deployed = utc(deployed_at)
+    require(not path.is_symlink() and not any(p.is_symlink() for p in path.rglob("*")),
+            "unexpected symlink in published baseline")
+    index = validate(path)
+    require(utc(index["generated_at"]) <= deployed < utc(at), "invalid published baseline deployment time")
+    if index["mode"] != "published" or index["source"] != "snapshot":
+        return {}, {}, None
+    events = {}
+    for group in index["tours"].values():
+        for info in group:
+            event = load(path / info["file"])
+            if event["mode"] == "published":
+                events[event["id"]] = {m["id"]: m for m in event["matches"]}
+    receipts = {}
+    for file in (path / "history").glob("*/tennis-forecasts/*.json"):
+        receipts[file.relative_to(path)] = {
+            mid: r for mid, r in load(file).items()
+            if r["mode"] == "published" and r.get("published_at") and utc(r["published_at"]) <= deployed
+        }
+    return events, receipts, deployed
+
+
+def freeze_candidate(match, candidate, at, started, deployed):
+    if not candidate or not candidate["p"] or candidate["players"] != match["players"] or not match["scheduled"]:
+        return False
+    origin = utc(candidate["at"])
+    scheduled = utc(match["scheduled"])
+    if origin >= scheduled or (started and origin >= utc(started)):
+        return False
+    if deployed is None:
+        return MODE == "rehearsal"
+    # A site can show a pre-match estimate after the match has already started.
+    # Check the successful deployment, not just the candidate's origin time.
+    return (candidate["status"] in {"scheduled", "delayed", "postponed"} and started
+            and origin <= deployed < min(scheduled, utc(candidate["scheduled"]), utc(started), utc(at)))
+
+
+def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source, observed, published, deployed):
     event = {**meta, **header(at), "status": status(meta, at), "model": ratings.model_id,
              "source": source, "players": dict(old.get("players", {})), "matches": [],
              "history": old.get("history", [])}
@@ -207,15 +252,17 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source,
         for pid in pair:
             event["players"][pid] = person(players[pid])
         earlier = previous.get(mid)
-        # The prior snapshot represents the last observable pre-start forecast, not a replay.
         started = row.get("started_seen_at")
         current = not observed or utc(row["last_seen_at"]) == observed
-        if (current and source == "snapshot" and earlier and earlier["p"] and earlier["players"] == pair and scheduled
-                and utc(earlier["at"]) < utc(scheduled) and mid not in receipts
-                and (not started or utc(earlier["at"]) < utc(started))
-                and m["status"] in {"completed", "retired", "in_progress", "suspended"}):
-            receipts[mid] = {**header(earlier["at"]), "scheduled": scheduled, "players": pair,
-                             "p": earlier["p"], "model": earlier["model"], "event_id": meta["id"]}
+        candidate = published.get(mid) if MODE == "published" else earlier
+        first_evidence = started or row.get("final_seen_at")
+        if (current and source == "snapshot" and mid not in receipts
+                and m["status"] in {"completed", "retired", "in_progress", "suspended"}
+                and freeze_candidate(m, candidate, at, first_evidence, deployed)):
+            receipts[mid] = {**header(candidate["at"]), "scheduled": scheduled, "players": pair,
+                             "p": candidate["p"], "model": candidate["model"], "event_id": meta["id"]}
+            if deployed:
+                receipts[mid]["published_at"] = deployed.isoformat()
         receipt = receipts.get(mid)
         if receipt:
             if (receipt["players"] == pair and receipt["event_id"] == meta["id"] and scheduled
@@ -266,7 +313,11 @@ def rankings(stage, tour, ratings, players, at):
     save(path, {**header(at), "tour": tour, "players": board, "model": ratings.model_id, "licence": LICENCE})
 
 
-def build(stage, data, at, *, replay=False, history=None, calibration=None):
+def build(stage, data, at, *, replay=False, history=None, calibration=None, published_baseline=None, published_at=None):
+    require(MODE != "published" or not replay, "replays cannot be published")
+    require(MODE == "published" or not (published_baseline or published_at),
+            "publication acknowledgement requires published mode")
+    published, acknowledged, deployed = read_published_baseline(published_baseline, published_at, at)
     index = validate(stage) if (stage / "index.json").exists() else {"tours": dict.fromkeys(TOURS, [])}
     source = "replay" if replay else "snapshot"
     observed = utc(data["observed_at"]) if data.get("observed_at") else None
@@ -366,6 +417,14 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
                 inputs.append({**m, "scheduled_at": m["scheduled"], "winner_id": m["winner"],
                                "player_ids": m["players"], "level": old["level"]})
     ratings.fit([r for r in inputs if r.get("surface") and r.get("best_of")], as_of=at, live=not replay)
+    # Staged receipts may be from a preview or a failed deploy; only the
+    # acknowledged tree is carried forward in live mode, including untouched events.
+    if MODE == "published":
+        for path in (stage / "history").glob("*/tennis-forecasts/*.json"):
+            path.unlink()
+        for path, receipts in acknowledged.items():
+            if receipts:
+                save(stage / path, receipts)
     fresh = set()
     for eid, meta in snapshots.items():
         tour, season = meta["tour"], meta["season"]
@@ -375,7 +434,7 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
             receipts = load(path) if path.exists() else {}
             old = prior.get(eid, {})
             event = make_event(meta, rows[eid], players, data.get("draws", {}).get(eid),
-                               ratings, old, receipts, at, source, observed)
+                               ratings, old, receipts, at, source, observed, published.get(eid, {}), deployed)
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             print(f"Skipped {eid}: {exc}", file=sys.stderr)
             continue
@@ -393,7 +452,7 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None):
             rankings(stage, tour, ratings, players, at)
     save(stage / "index.json", {**header(at), "tours": tours, "source": source,
                                "history_cutoff": cutoff.isoformat() if cutoff else None})
-    validate(stage)
+    validate(stage, require_publication_proof=MODE == "published")
     return len(fresh), len(previous) - len(fresh)
 
 
@@ -403,6 +462,8 @@ def refresh(out, data, at, **kwargs):
             "stage outside the football site")
     require(not out.exists() or not any(out.iterdir()) or (out / "index.json").is_file(),
             "output is not a tennis rehearsal directory")
+    baseline = kwargs.get("published_baseline")
+    require(not baseline or baseline.resolve() != out.resolve(), "keep deployed baseline separate from staged output")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage, backup = Path(tmp) / "new", Path(tmp) / "previous"
@@ -422,24 +483,31 @@ def refresh(out, data, at, **kwargs):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build isolated, unpublished tennis rehearsal files.")
+    global MODE
+    parser = argparse.ArgumentParser(description="Build the tennis files, staged outside site/data.")
     parser.add_argument("--data", type=Path, required=True, help="Normalized snapshot, not raw ESPN data")
     parser.add_argument("--as-of", required=True, help="UTC forecast origin, e.g. 2026-02-03T00:00:00Z")
     parser.add_argument("--out", type=Path, default=Path("out/tennis"))
     parser.add_argument("--replay", action="store_true", help="Use previous completed UTC days instead of final_seen_at")
     parser.add_argument("--history", type=Path, help="Disjoint normalized ratings history before the snapshot")
     parser.add_argument("--calibration", type=Path, help="Optional saved calibration; never refitted")
+    parser.add_argument("--mode", choices=("rehearsal", "published"), default="rehearsal",
+                        help="published only when the views are live")
+    parser.add_argument("--published-baseline", type=Path, help="Exact tennis tree from a successful prior live deploy")
+    parser.add_argument("--published-at", help="UTC completion time of that deployment")
     args = parser.parse_args()
     if os.environ.get("ENABLE_TENNIS") != "1":
-        parser.error("set ENABLE_TENNIS=1 for a rehearsal")
+        parser.error("set ENABLE_TENNIS=1 to export tennis")
+    MODE = args.mode
     try:
         at = utc(args.as_of).isoformat()
         counts = refresh(args.out, load(args.data), at, replay=args.replay,
                          history=load(args.history) if args.history else None,
-                         calibration=Calibration.load(args.calibration) if args.calibration else None)
+                         calibration=Calibration.load(args.calibration) if args.calibration else None,
+                         published_baseline=args.published_baseline, published_at=args.published_at)
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
-    print("Tennis rehearsal: %d fresh, %d retained" % counts)
+    print("Tennis %s: %d fresh, %d retained" % (MODE, *counts))
 
 
 if __name__ == "__main__":

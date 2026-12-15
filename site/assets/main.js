@@ -13,7 +13,8 @@ const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const query = new URLSearchParams(location.search);
 // ENABLE_TENNIS: "live" shows the switch to everyone; "preview" (the hidden
 // rehearsal) and a local checkout show it only with ?tennis=1.
-const tennisOn = TENNIS === "live" || (query.get("tennis") === "1" && (local || TENNIS === "preview"));
+const tennisDemo = query.get("tennis") === "demo";
+const tennisOn = tennisDemo || TENNIS === "live" || (query.get("tennis") === "1" && (local || TENNIS === "preview"));
 if (tennisOn) {
   VIEWS.push("tennis");
   $("sports").hidden = false;
@@ -51,7 +52,8 @@ function switchSport(tennis) {
   document.documentElement.dataset.sport = tennis ? "tennis" : "football";
   $("tabs").hidden = tennis;
   $("tennis-tabs").hidden = !tennis;
-  $("tn-preview").hidden = !tennis || TENNIS === "live";
+  $("tn-preview").hidden = !tennis || (!tennisDemo && TENNIS === "live");
+  $("tn-preview").textContent = tennisDemo ? "Design demo · not live" : "Preview";
   $("sport-football").setAttribute("aria-current", String(!tennis));
   $("sport-tennis").setAttribute("aria-current", String(tennis));
   $(tennis ? "sport-tennis" : "sport-football").href = location.hash || "#home";
@@ -84,9 +86,9 @@ function route() {
   if (view === "tennis") {
     const hash = location.hash;
     import("./tennis.js").then(({ showTennis }) => {
-      if (location.hash === hash) return showTennis(parts.slice(1));
+      if (location.hash === hash) return showTennis(parts.slice(1), { demo: tennisDemo });
     }).catch(() => {
-      if (location.hash === hash) $("view-tennis").innerHTML = '<p class="note" role="alert">Tennis data unavailable. Check the local rehearsal export or <a href="#home">return to Football</a>.</p>';
+      if (location.hash === hash) $("view-tennis").innerHTML = '<p class="note" role="alert">No tennis data available yet. <a href="#home">Return to Football</a>.</p>';
     });
   } else if (view === "home") showHome();
   else if (view === "tables") showTables(lastComp);

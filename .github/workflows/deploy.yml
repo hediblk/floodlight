@@ -1,0 +1,95 @@
+name: Deploy site
+
+# Called by site.yml (football) and tennis.yml. Both sports ship one site, so every deploy
+# pulls both sports' latest stored state and deploys under one lock.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  ENABLE_BACKTEST: ${{ vars.ENABLE_BACKTEST }}
+  # Tennis views: unset (off), "preview" (?tennis=1 only) or "live".
+  ENABLE_TENNIS: ${{ vars.ENABLE_TENNIS }}
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # One deploy at a time. A newer deploy may replace one still waiting: it ships the same
+    # or newer state, because each deploy pulls both archives after taking the lock.
+    concurrency:
+      group: site-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The newest main: a push run queued behind a refresh must not redeploy older code.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
+      - name: Pull stored data
+        run: scripts/state.sh pull
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+      - run: python -m pip install -c requirements-lock.txt playwright
+      - name: Validate the exact site revision being deployed
+        run: python scripts/validate_site_data.py --data site/data
+      # Tennis never blocks football: without stored tennis files the views show no tournaments.
+      - name: Add stored tennis files
+        id: tennis_files
+        if: env.ENABLE_TENNIS == 'preview' || env.ENABLE_TENNIS == 'live'
+        continue-on-error: true
+        run: |
+          scripts/state.sh pull tennis
+          proof=()
+          if [ "$ENABLE_TENNIS" = live ]; then proof=(--require-publication-proof); fi
+          python scripts/validate_tennis_data.py --data out/tennis "${proof[@]}"
+          if [ "$ENABLE_TENNIS" = live ]; then
+            python -c 'import json; assert json.load(open("out/tennis/index.json"))["mode"] == "published"'
+          fi
+          rm -rf site/data/.tennis-staging
+          cp -R out/tennis site/data/.tennis-staging
+          mv -T site/data/.tennis-staging site/data/tennis
+      - name: Add static design demo (not live tennis data)
+        run: |
+          python scripts/validate_tennis_data.py --demo --data tests/fixtures/tennis-demo
+          cp -R tests/fixtures/tennis-demo site/data/tennis-demo
+      - name: Remove incomplete tennis staging
+        if: always()
+        run: rm -rf site/data/.tennis-staging
+      - name: Configure Backtest and Tennis availability
+        env:
+          TENNIS_FILES: ${{ steps.tennis_files.outcome }}
+        run: |
+          backtest_enabled=false
+          if [ "$ENABLE_BACKTEST" = 1 ]; then
+            backtest_enabled=true
+          fi
+          tennis=off
+          if [ "$ENABLE_TENNIS" = preview ]; then tennis=preview; fi
+          if [ "$ENABLE_TENNIS" = live ] && [ "$TENNIS_FILES" = success ]; then tennis=live; fi
+          printf 'export const BACKTEST_ENABLED = %s;\nexport const TENNIS = "%s";\n' "$backtest_enabled" "$tennis" > site/assets/features.js
+      # Versioned script and style URLs, so browsers never run cached code against the new files.
+      - run: python scripts/stamp_assets.py site
+      - name: Load every view of the build in headless Chromium
+        run: |
+          python -m playwright install --with-deps chromium
+          python scripts/check_site.py --site site
+      # Deploys the checked, stamped site/ above; wrangler.jsonc names the Worker and domain.
+      - name: Deploy to Cloudflare
+        id: ship
+        if: github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy
+      - name: Acknowledge the exact tennis tree after a successful live deploy
+        if: steps.ship.outcome == 'success' && steps.tennis_files.outcome == 'success' && env.ENABLE_TENNIS == 'live'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STATE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/tennis_publication.sh acknowledge

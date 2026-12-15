@@ -221,9 +221,9 @@ Read `AGENTS.md`, `DESIGN.md`, the [site data contract](site-data-contract.md), 
 | 1. ESPN ingestion, history and tournament metadata | A | none | L | Codex | 15 Dec | PR #135: ESPN ingest, draws, 186-row metadata. Open: mirror Challengers and qualifying, tennis-data.co.uk results before 2010, player-ID joins with an override file, core athlete records, WTA 125 surfaces |
 | 2. Elo ratings and walk-forward evaluation | A | 1 for ESPN data; can start on the replay above | L | Claude | 18 Dec | PR #136: frozen surface Elo, 2012–19 fit, 2020–25 replay, history through 2026. Open: market score, Challengers ablation, numerical baselines, the one-time 2026 holdout |
 | 3. Draw engine and tournament forecasts | B | 1, 2 (rating interface) | M | Codex | 22 Dec | PR #137: exact draw engine, 2023–25 major replays; title odds use the calibrated blend. Open: non-major replays, 2026 holdout. Qualifier mixing is in PR #138 |
-| 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | PR #138: exporter, validator, receipts, observation ledger, qualifier-seat mixing, ratings licence. Publishing and `ENABLE_TENNIS` are in Task 6's PR |
+| 4. Exporter, contract and receipts | B | 2, 3 | M | Claude | 23 Dec | PR #138: exporter, validator, receipts, observation ledger, qualifier-seat mixing, ratings licence. Publishing (`--mode published`) is in PR #141 |
 | 5. Tennis views: tournaments and matches | B | this plan's data shape, then 4 | L | Codex | 30 Dec | PR #140: sport switch behind `ENABLE_TENNIS`, tennis palette, tournament and match views, credits. Open: site copy that still says football where it means the site |
-| 6. Refresh workflow and cron cadence | C | platform Task 2, 4 | M | Claude | 2 Jan | Pending |
+| 6. Refresh workflow and cron cadence | C | platform Task 2, 4 | M | Claude | 2 Jan | PR #141: `tennis.yml` refresh, separate tennis archive, shared `deploy.yml` under `site-deploy`, cron dispatch, `--mode published` behind `ENABLE_TENNIS=live` ([runbook](tennis-refresh.md)). Open: bootstrap run, Worker deploy, rehearsal-week timings |
 | 7. Player pages | C | 4, 5 | M | Codex | 12 Jan | Pending |
 | 8. Market scorecard from tennis-data.co.uk | C | 4, 6 | S | Claude | 20 Jan | PR #139: season download, strict join, paired scorecard from 300 published matches. Open: a site view for the scorecard |
 | 9. Model page, ADR and docs | C | 2, 3 | S | Claude | 12 Jan | Pending |
@@ -296,3 +296,8 @@ All eight were settled on 10 December 2026.
 | U6 | Navigation | Football · Tennis switch beside the logo; one Tennis tab among the football tabs | **Accepted:** the switch. Tennis has its own tabs, and the football tabs don't mean anything for tennis. |
 | U7 | WTA 125 and qualifying on the site | Ratings only; ratings and pages | **Accepted:** ratings and pages. ESPN gives them free, and qualifying matches are what the first days of a Slam are made of. |
 | U8 | ESPN's bracket page | Use it; do without draws until a paid source | **Accepted:** use it, one fetch per active tournament per refresh, cached. If it changes shape, tournament odds hide and match forecasts carry on. |
+
+
+### Deployment safety update
+
+Tennis remains off by default. The link `/?tennis=demo#tennis` is a static design demo, not the 2027 rehearsal. Bootstrap requires an explicit missing-state response; the publication acknowledgment is separate from staging and is written only after a live deployment succeeds. Market workbooks remain out of the public archive and automated refresh. Earlier references to January 4 describe the start of main-draw rehearsal; Auckland WTA qualifying starts January 2 local, so collect the first before/after observation earlier. January 14 is a feed-verification window rather than a guaranteed release; see [the runbook](tennis-refresh.md).

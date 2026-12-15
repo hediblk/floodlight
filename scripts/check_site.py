@@ -41,15 +41,20 @@ def attach_listeners(page, problems, *, prefix="", optional=None):
     page.on("console", lambda msg: msg.type == "error" and not is_opt(msg.location.get("url", ""))
             and problems.append(f"{prefix}console: {msg.text}"))
     page.on("pageerror", lambda exc: problems.append(f"{prefix}exception: {exc}"))
-    page.on("requestfailed", lambda req: problems.append(f"{prefix}request failed: {req.url}"))
+    page.on("requestfailed", lambda req: not is_opt(req.url)
+            and problems.append(f"{prefix}request failed: {req.url}"))
     page.on("response", lambda res: res.status >= 400 and not (res.status == 404 and is_opt(res.url))
             and problems.append(f"{prefix}HTTP {res.status}: {res.url}"))
 
 
-def mock_backtest(page, enabled, seasons=None):
+def mock_features(page, *, backtest=False, tennis="off"):
     page.route("**/assets/features.js*", lambda r: r.fulfill(
         status=200, content_type="text/javascript",
-        body=f"export const BACKTEST_ENABLED = {'true' if enabled else 'false'};\nexport const TENNIS = \"off\";"))
+        body=f"export const BACKTEST_ENABLED = {json.dumps(backtest)};\nexport const TENNIS = {json.dumps(tennis)};"))
+
+
+def mock_backtest(page, enabled, seasons=None):
+    mock_features(page, backtest=enabled)
     if seasons is not None:
         page.route("**/data/backtest/index.json", lambda r: r.fulfill(
             status=200, content_type="application/json", body=json.dumps({"version": 1, "seasons": list(seasons)})))
@@ -358,6 +363,8 @@ def check_backtest_ui(context, base, fixture_path):
 
 def check_tennis_ui(context, base):
     page = context.new_page()
+    # Pinned off, so this checks the gate the same way whatever ENABLE_TENNIS the deploy sets.
+    mock_backtest(page, False)
     problems, requested = [], []
     page.set_default_timeout(8000)
     page.on("request", lambda req: requested.append(req.url) if "/tennis/" in req.url or "/tennis.js" in req.url else None)
@@ -404,6 +411,77 @@ def check_tennis_ui(context, base):
     finally:
         page.close()
     return problems
+
+
+def check_tennis_modes(context, base):
+    # Intercept a non-loopback hostname, but serve the exact stamped files from the
+    # local test server. A loopback URL would incorrectly bypass the deployed gate.
+    origin = "http://floodlight.test/"
+    direct = "#tennis/matches/wta/2027/998/2027-01-14"
+    fixture = ROOT / "tests/fixtures/tennis-ui"
+    cases = [
+        ("off", "", "hidden"), ("off", "?tennis=1", "hidden"),
+        ("preview", "", "hidden"), ("preview", "?tennis=1", "preview"),
+        ("preview", "?tennis=1", "missing"), ("live", "", "live"),
+        ("off", "?tennis=demo", "demo"), ("live", "?tennis=demo", "demo"),
+    ]
+    failures = []
+    for mode, query, expected in cases:
+        page = context.new_page()
+        problems, requested = [], []
+        page.set_default_timeout(8000)
+        page.route(origin + "**", lambda r: r.fulfill(response=r.fetch(url=base + r.request.url.removeprefix(origin))))
+        mock_features(page, tennis=mode)
+        page.on("request", lambda req: requested.append(req.url)
+                if any(part in req.url for part in ("/tennis/", "/tennis-demo/", "/tennis.js")) else None)
+        if expected == "missing":
+            page.route("**/data/tennis/index.json", lambda r: r.fulfill(status=404, body="Not found"))
+        else:
+            data = "tennis-demo" if expected == "demo" else "tennis"
+            for path in fixture.rglob("*.json"):
+                payload = json.loads(path.read_text())
+                payload.pop("sample", None)
+                if expected == "live":
+                    payload["mode"] = "published"
+                elif expected == "demo":
+                    payload["source"] = "replay"
+                page.route(f"**/data/{data}/{path.relative_to(fixture)}",
+                           (lambda body: lambda r: r.fulfill(json=body))(payload))
+        attach_listeners(page, problems, optional=lambda url: expected == "missing" and url.endswith("/data/tennis/index.json"))
+        try:
+            page.goto(origin + query + direct, wait_until="networkidle")
+            if expected == "hidden":
+                page.locator("#view-home .h-races-list").wait_for()
+                if requested or page.locator("#sports").is_visible() or page.locator("#view-tennis").is_visible():
+                    problems.append("gated deep link exposed Tennis or fetched its data")
+            else:
+                if expected == "missing":
+                    page.locator("#view-tennis [role=alert]", has_text="No tennis data available yet").wait_for()
+                else:
+                    page.locator(".tn-match", has_text="walkover").wait_for()
+                    if page.locator(".tn-days a[aria-current=date]").count() != 1:
+                        problems.append("deep link ignored requested match day")
+                if expected == "demo":
+                    page.locator("#tn-preview", has_text="Design demo · not live").wait_for()
+                    page.locator(".tn-stamp", has_text="Historical replay").wait_for()
+                    if not any("/data/tennis-demo/index.json" in url for url in requested) or any("/data/tennis/" in url for url in requested):
+                        problems.append("demo did not use its isolated historical data namespace")
+                elif expected == "live":
+                    page.locator(".tn-stamp", has_text="Published").wait_for()
+                if page.locator("#tn-preview").is_visible() != (expected != "live"):
+                    problems.append("wrong preview badge")
+                if page.locator("#tabs").is_visible() or not page.locator("#sports").is_visible():
+                    problems.append("wrong sport navigation")
+                page.locator("#sport-football").click()
+                page.locator("#view-home .h-races-list").wait_for()
+                if not page.locator("#tabs").is_visible() or page.locator("#view-tennis").is_visible():
+                    problems.append("could not switch back to Football")
+        except PlaywrightTimeout as exc:
+            problems.append(str(exc))
+        finally:
+            page.close()
+        failures += [f"{mode} {expected} {query or '(no query)'}: {problem}" for problem in problems]
+    return failures
 
 
 def check_matchups(context, base, site):
@@ -456,6 +534,7 @@ def check(site, backtest_data=None):
             ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
             failures += [f"{width} #tennis: {p}" for p in check_tennis_ui(ctx, base)]
             if width == "desktop":
+                failures += [f"{width} #tennis modes: {p}" for p in check_tennis_modes(ctx, base)]
                 failures += [f"{width} #backtest: {p}" for p in check_backtest_ui(ctx, base, bt_fixture)]
             else:
                 fx = json.loads(bt_fixture.read_text())

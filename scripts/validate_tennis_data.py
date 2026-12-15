@@ -11,7 +11,7 @@ from validate_site_data import (
 TOURS = ("atp", "wta")
 RESULT = {"completed", "retired", "walkover", "defaulted"}
 STATUS = enum(*RESULT, "scheduled", "cancelled", "unknown", "in_progress", "suspended", "delayed", "postponed")
-HEADER = {"schema_version": const(1), "generated_at": ts, "mode": const("rehearsal")}
+HEADER = {"schema_version": const(1), "generated_at": ts, "mode": enum("rehearsal", "published")}
 METADATA = {
     "id": STR, "slug": SLUG, "tour": enum(*TOURS), "season": POS_INT, "name": STR,
     "level": OPT_STR, "surface": opt(enum("hard", "clay", "grass")), "start": opt(day),
@@ -43,7 +43,8 @@ RANKINGS = obj({
         "history": arr(obj({"week": day, "overall": NUM})),
     })),
 })
-RECEIPTS = mapping(STR, obj({**HEADER, "scheduled": ts, "players": PAIR, "p": P, "model": STR, "event_id": STR}))
+RECEIPTS = mapping(STR, obj({**HEADER, "scheduled": ts, "players": PAIR, "p": P, "model": STR, "event_id": STR},
+                            {"published_at": ts}))
 
 
 def utc(s):
@@ -115,7 +116,7 @@ def check_event(e):
             require(abs(sum(p[i] for p in reach.values()) - expected) < .0001, "round mass mismatch")
 
 
-def validate(root):
+def validate(root, *, require_publication_proof=False):
     index = load(root / "index.json")
     obj({**HEADER, "source": SOURCE, "history_cutoff": OPT_TS,
          "tours": obj({t: arr(obj(METADATA)) for t in TOURS})})(index, "index")
@@ -153,11 +154,46 @@ def validate(root):
                 require(mid.startswith(tour + ":") and utc(r["generated_at"]) < utc(r["scheduled"])
                         and utc(r["generated_at"]) <= utc(index["generated_at"])
                         and abs(sum(r["p"]) - 1) < 1e-6, f"invalid receipt: {mid}")
+                if "published_at" in r:
+                    require(r["mode"] == "published"
+                            and utc(r["generated_at"]) <= utc(r["published_at"]) < utc(r["scheduled"])
+                            and utc(r["published_at"]) <= utc(index["generated_at"]),
+                            f"invalid publication timestamp: {mid}")
+                if require_publication_proof:
+                    require(r["mode"] == "published" and "published_at" in r,
+                            f"missing publication acknowledgement: {mid}")
     return index
+
+
+def validate_demo(root):
+    index = load(root / "index.json")
+    require(index["schema_version"] == 1 and index["mode"] == "rehearsal" and index.get("sample")
+            and index["source"] == "replay", "the design demo must be labeled as a replay")
+    expected = {root / "index.json"}
+    require(set(index["tours"]) == {"atp", "wta"}, "invalid demo tours")
+    for tour, infos in index["tours"].items():
+        require(bool(infos), f"missing {tour} demo event")
+        for info in infos:
+            require(info["file"] == f"events/{info['season']}/{tour}-{info['slug']}.json"
+                    and info["season"] == 2026 and info["slug"] == "154", "invalid demo event path")
+            event = load(root / info["file"])
+            check_event(event)
+            require(all(event[k] == info[k] for k in METADATA)
+                    and event["mode"] == "rehearsal" and event["source"] == "replay",
+                    "demo event/index mismatch")
+            expected.add(root / info["file"])
+    require(expected == {p for p in root.rglob("*") if p.is_file()}, "unexpected file in design demo")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=Path("out/tennis"))
-    validate(parser.parse_args().data)
-    print("Validated tennis rehearsal")
+    parser.add_argument("--require-publication-proof", action="store_true",
+                        help="Reject receipts that lack a successful deploy timestamp")
+    parser.add_argument("--demo", action="store_true", help="Validate the static, non-live design fixture")
+    args = parser.parse_args()
+    if args.demo:
+        validate_demo(args.data)
+    else:
+        validate(args.data, require_publication_proof=args.require_publication_proof)
+    print("Validated tennis data")

@@ -2,8 +2,9 @@
 
 Historical ESPN data does not reveal when Floodlight first saw a result. Do not
 stamp old replays to make them look live: replay evaluation uses the explicit
-previous-UTC-day approximation instead. This utility is local, does not run on
-a schedule, and does not write to published tennis or football paths.
+previous-UTC-day approximation instead. The [tennis refresh](tennis-refresh.md)
+runs it on every scheduled run and stores the ledger in tennis state; it never
+writes to published tennis or football paths. The steps below are the same by hand.
 
 For a live rehearsal, acquire a fresh raw snapshot first (use `--max-age 0`
 on the ingest command). Record the actual UTC time when source acquisition
