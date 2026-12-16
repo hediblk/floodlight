@@ -127,7 +127,7 @@ function chartHTML(chart, width) {
       dates: chart.x, series, W, H: Math.round(Math.min(230, Math.max(170, W * 0.5))), pad: { l: 34, r: 8, t: 10, b: 24 },
       top, ticks: top >= 50 ? [0, top / 4, top / 2, (3 * top) / 4, top] : [0, top / 2, top], unit: chart.unit, legend: true,
       formatEnd: (v) => shownVal(v, chart.unit), tipRow: (s, v) => `${esc(s.label)} <b>${shownVal(v, chart.unit)}</b>`,
-      aria: `${chart.title} from ${utcDate(chart.x[0])} to ${utcDate(chart.x.at(-1))}: ${series.map((s) => `${s.label} ${shownVal(s.now, chart.unit)} now`).join(", ")}. The evidence table lists the quoted values.`,
+      aria: `${chart.title} from ${utcDate(chart.x[0])} to ${utcDate(chart.x.at(-1))}: ${series.map((s) => `${s.label} ${shownVal(s.now, chart.unit)} now`).join(", ")}.`,
     });
     body = `<div class="race-chart">${ts.html}</div>`;
   }
@@ -152,7 +152,7 @@ document.body.append(panel, pointLabel);
 
 const input = $("ask-question"), thread = $("ask-thread");
 const TAGS = { exact: "Exact from saved values", method: "Method, not this game's numbers", evidence: "Evidence, not cause" };
-const METHODS = ["How does the simulation work?", "What is Elo here?", "Where does the xG come from?"];
+const STARTERS = ["Who’s most likely to win La Liga?", "How have Arsenal’s title chances changed?", "How does the simulation work?"];
 const WAKE_MSG = "The service didn't wake. Try again in a minute.";
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -284,7 +284,7 @@ function renderTicket() {
   const shown = readSubject(findTarget(subject)) || subject;
   $("ask-ticket").classList.toggle("ask-empty", !shown);
   $("ask-who").innerHTML = shown ? `${clubCrest(shown.crest || shown.club_id, "inline")}${esc(shown.label)}` : "Nothing attached";
-  $("ask-sub").textContent = shown?.detail || (phone.matches ? "Ask about the method." : "Point at a number, or ask about the method.");
+  $("ask-sub").textContent = shown?.detail || "Ask about a club, a match or the model.";
   $("ask-ticket-actions").hidden = !shown;
   input.placeholder = shown?.placeholder || ({ match: "Ask about this match…", cl: "Ask about the Champions League…", cl_club: "Ask about this club…", cl_tie: "Ask about this tie…" })[shown?.kind] || (shown ? `Ask about ${shown.label}…` : "Ask a question…");
 }
@@ -294,14 +294,14 @@ function renderTurns() {
   $("ask-turns").innerHTML = [...turns, ...(pending ? [pending] : [])].map((t, i) => {
     const ch = i && subjectKey(prev) !== subjectKey(t.subject); prev = t.subject;
     const a = t.answer;
-    const ans = a ? `<p class="ask-a">${esc(a.lead).replace(/\{\{(.+?)\}\}/g, '<strong class="ask-number">$1</strong>')}</p>${chartHTML(a.chart, w)}${a.evidence.length ? `<table class="ask-ev" aria-label="Evidence"><tbody>${a.evidence.map(({ label, value }) => `<tr><th scope="row">${esc(label)}</th><td>${esc(value)}</td></tr>`).join("")}</tbody></table>` : ""}<span class="ask-provenance${a.tag === "exact" ? " ask-exact" : ""}">${esc(TAGS[a.tag])}</span>` : "";
+    const ans = a ? `<p class="ask-a">${esc(a.lead).replace(/\{\{(.+?)\}\}/g, '<strong class="ask-number">$1</strong>')}</p>${chartHTML(a.chart, w)}<span class="ask-provenance${a.tag === "exact" ? " ask-exact" : ""}">${esc(TAGS[a.tag])}</span>` : "";
     return `<div class="ask-turn">${ch ? div(`Now about · ${t.subject?.label || "nothing attached"}`) : ""}<p class="ask-q">${esc(t.question)}</p>${a?.data_refreshed ? div("Data refreshed") : ""}${ans}</div>`;
   }).join("");
 }
 const blocked = () => spendLim === today().slice(0, 7) ? "Ask is paused until next month." : dayLim === today() ? "You've used today's 40 questions. Ask opens again at 00:00 UTC." : !remaining.chat ? "That's five questions for this chat." : "";
 function renderSuggestions() {
   const last = turns.at(-1);
-  const list = restoring || pending || blocked() ? [] : last && subjectKey(last.subject) === subjectKey(subject) ? last.answer.follow_ups : (readSubject(findTarget(subject)) || subject)?.suggestions || METHODS;
+  const list = restoring || pending || blocked() ? [] : last && subjectKey(last.subject) === subjectKey(subject) ? last.answer.follow_ups : (readSubject(findTarget(subject)) || subject)?.suggestions || STARTERS;
   $("ask-suggestions").innerHTML = list.map((qs) => `<button type="button" data-question="${esc(qs)}">${esc(qs)}</button>`).join("");
 }
 function renderInput() {

@@ -44,7 +44,7 @@ Light mode also defines `--on-accent: #FCFAF6`, `--pitch-line: #817465`, removes
 - **Model (`#model`):** Methodology, benchmarks, terms, and Track record (`#model/scorecard`, `#model/misses`): competition & cohort (`Combined · Published · Reconstructed`) selectors, reliability & cumulative log-loss charts, confusion matrix, misses by xG chances, expected vs actual outcomes, goals MAE, xG-scored log loss diagnostic, and baselines table.
 - **Backtest (`#backtest`, gated):** Strategy builder (presets, advanced disclosure), ROI hero, period breakdown (calibration 2015/16–2025/26 vs 2026/27 replays vs published receipts), season-reset bankroll charts, local saved strategy comparison and paginated bet ledger.
 - **Download cards (`cards.js`):** Portrait `1080×1350` & Landscape `1200×675` canvas PNGs for Match preview, Full time, How we did, and The race, reading active theme CSS tokens.
-- **Ask (`ask.js`):** 420 px docked panel (≥1200 px), overlay (768–1199 px), full-screen dialog (<768 px). Frame `Ask` tag opposite `<legend>`, amber/dashed About ticket, 5 remaining-question bulbs, Point mode (`outline: 1px dashed var(--amber)`), thread with amber `{{numbers}}`, inline `charts.js` line/bar charts, evidence board, provenance tag and dashed subject/refresh dividers.
+- **Ask (`ask.js`):** 420 px docked panel (≥1200 px), overlay (768–1199 px), full-screen dialog (<768 px). Frame `Ask` tag opposite `<legend>`, amber/dashed About ticket, 5 remaining-question bulbs, Point mode (`outline: 1px dashed var(--amber)`), thread with amber `{{numbers}}`, inline `charts.js` line/bar charts, provenance tag and dashed subject/refresh dividers.
 
 ## Tennis
 
