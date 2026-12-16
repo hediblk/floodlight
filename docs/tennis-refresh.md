@@ -18,6 +18,16 @@ A published receipt must reference a forecast in the exact tree acknowledged aft
 
 ## First run
 
+Before creating state, rehearse locally against [rating history through 2026](tennis-model-evaluation.md#rating-history-for-live-forecasts):
+
+```sh
+python scripts/rehearse_tennis_bootstrap.py --history out/tennis-history.json --fetch
+```
+
+This uses the refresh's UTC date window on both tours, observes the capture, builds with the frozen calibration, validates, then packs and restores the archive into a second empty directory and compares the JSON files. All writes are temporary. Replace `--fetch` with `--capture path/to/raw-ingest.json` for an offline check. Neither path checks R2, deploys, nor creates real publication receipts.
+
+A calendar listing alone is not enough. Wait for at least one valid singles pairing with two named players after the rating history; placeholders cannot populate the first index. A missing bracket can still leave usable scoreboard data. A successful archive rehearsal does **not** mean Auckland has a draw or that title odds are ready. Run the hosted bootstrap only after the local check succeeds on fresh data.
+
 1. Set the variable: `gh variable set ENABLE_TENNIS --body preview`.
 2. Start the first refresh: `gh workflow run tennis.yml -f bootstrap=true`. It fetches every ESPN season (ATP since 2010, WTA since 2012) and the pinned mirror, builds `out/tennis-history.json`, then runs a normal refresh and stores the first tennis state. Bootstrap requires an explicit HTTP 404 for the current state archive. A redirect, timeout, access problem or existing archive aborts rather than risking the observation ledger.
 3. Deploy the cron Worker: `npx wrangler@4 deploy -c workers/cron/wrangler.jsonc`. Every half hour it reads `tennis/index.json` from the state bucket and dispatches `tennis.yml` when a tournament is due. It dispatches nothing until the first run has stored that index.

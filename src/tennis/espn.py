@@ -47,7 +47,17 @@ class Client:
         self.last_request = time.monotonic()
         request = Request(url, headers={"User-Agent": "FloodlightStats/1.0"})
         with urlopen(request, timeout=30) as response:
-            content = response.read().decode("utf-8")
+            body = response.read()
+        try:
+            content = body.decode("utf-8")
+        except UnicodeDecodeError:
+            # Some legacy brackets (Angers 2026) contradict the HTTP UTF-8 header.
+            # Never guess a scoreboard's encoding or repair bytes in player IDs.
+            if not url.startswith("https://www.espn.com/tennis/bracket/"):
+                raise
+            if not re.search(br"""<meta\s+charset=["']iso-8859-1["']""", body[:1024], re.I):
+                raise DrawUnavailable("Unreadable ESPN bracket encoding") from None
+            content = body.decode("iso-8859-1")
         self.cache.mkdir(parents=True, exist_ok=True)
         temp = path.with_suffix(".tmp")
         temp.write_text(content, encoding="utf-8")
