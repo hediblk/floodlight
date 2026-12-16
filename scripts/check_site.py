@@ -424,6 +424,7 @@ def check_tennis_modes(context, base):
         ("preview", "", "hidden"), ("preview", "?tennis=1", "preview"),
         ("preview", "?tennis=1", "missing"), ("live", "", "live"),
         ("off", "?tennis=demo", "demo"), ("live", "?tennis=demo", "demo"),
+        ("live", "", "retained-rehearsal"),
     ]
     failures = []
     for mode, query, expected in cases:
@@ -441,7 +442,7 @@ def check_tennis_modes(context, base):
             for path in fixture.rglob("*.json"):
                 payload = json.loads(path.read_text())
                 payload.pop("sample", None)
-                if expected == "live":
+                if expected == "live" or (expected == "retained-rehearsal" and path.name == "index.json"):
                     payload["mode"] = "published"
                 elif expected == "demo":
                     payload["source"] = "replay"
@@ -455,7 +456,7 @@ def check_tennis_modes(context, base):
                 if requested or page.locator("#sports").is_visible() or page.locator("#view-tennis").is_visible():
                     problems.append("gated deep link exposed Tennis or fetched its data")
             else:
-                if expected == "missing":
+                if expected in ("missing", "retained-rehearsal"):
                     page.locator("#view-tennis [role=alert]", has_text="No tennis data available yet").wait_for()
                 else:
                     page.locator(".tn-match", has_text="walkover").wait_for()
@@ -468,7 +469,7 @@ def check_tennis_modes(context, base):
                         problems.append("demo did not use its isolated historical data namespace")
                 elif expected == "live":
                     page.locator(".tn-stamp", has_text="Published").wait_for()
-                if page.locator("#tn-preview").is_visible() != (expected != "live"):
+                if page.locator("#tn-preview").is_visible() != (expected == "demo" or mode == "preview"):
                     problems.append("wrong preview badge")
                 if page.locator("#tabs").is_visible() or not page.locator("#sports").is_visible():
                     problems.append("wrong sport navigation")
