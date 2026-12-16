@@ -18,7 +18,6 @@ const tennisOn = tennisDemo || TENNIS === "live" || (query.get("tennis") === "1"
 if (tennisOn) {
   VIEWS.push("tennis");
   $("sports").hidden = false;
-  if (tennisDemo) $("sport-tennis").textContent = "Tennis demo";
 }
 const THEME_KEY = "floodlight-theme";
 let lastComp = COMPS[0].slug, lastView = null, lastArg = null;
@@ -70,7 +69,6 @@ function route() {
   if (head === "backtest" && !BACKTEST_ENABLED) { history.replaceState(null, "", `#${lastComp}`); return route(); }
   const isComp = COMPS.some((c) => c.slug === head);
   const view = isComp || head === "tables" ? "tables" : VIEWS.includes(head) ? head : "home";
-  $("tennis-replay").hidden = tennisOn || view !== "home";
   if (tennisOn) switchSport(view === "tennis");
   if (isComp) lastComp = head;
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;

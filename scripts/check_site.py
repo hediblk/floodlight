@@ -367,8 +367,7 @@ def check_tennis_ui(context, base):
     mock_backtest(page, False)
     problems, requested = [], []
     page.set_default_timeout(8000)
-    page.on("request", lambda req: requested.append(req.url)
-            if any(part in req.url for part in ("/tennis/", "/tennis-demo/", "/tennis.js")) else None)
+    page.on("request", lambda req: requested.append(req.url) if "/tennis/" in req.url or "/tennis.js" in req.url else None)
     page.goto(base + "#tennis", wait_until="networkidle")
     if requested or page.locator("#sports").is_visible() or not page.locator("#view-home").is_visible():
         problems.append("off by default: unexpected tennis route, switch or request")
@@ -451,12 +450,7 @@ def check_tennis_modes(context, base):
                            (lambda body: lambda r: r.fulfill(json=body))(payload))
         attach_listeners(page, problems, optional=lambda url: expected == "missing" and url.endswith("/data/tennis/index.json"))
         try:
-            home_replay = mode == "off" and expected == "demo"
-            if home_replay:
-                page.goto(origin, wait_until="networkidle")
-                page.locator("#tennis-replay").click()
-            else:
-                page.goto(origin + query + direct, wait_until="networkidle")
+            page.goto(origin + query + direct, wait_until="networkidle")
             if expected == "hidden":
                 page.locator("#view-home .h-races-list").wait_for()
                 if requested or page.locator("#sports").is_visible() or page.locator("#view-tennis").is_visible():
@@ -464,7 +458,7 @@ def check_tennis_modes(context, base):
             else:
                 if expected in ("missing", "retained-rehearsal"):
                     page.locator("#view-tennis [role=alert]", has_text="No tennis data available yet").wait_for()
-                elif not home_replay:
+                else:
                     page.locator(".tn-match", has_text="walkover").wait_for()
                     if page.locator(".tn-days a[aria-current=date]").count() != 1:
                         problems.append("deep link ignored requested match day")
