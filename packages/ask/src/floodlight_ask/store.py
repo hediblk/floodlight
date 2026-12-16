@@ -78,16 +78,10 @@ def sqlite_transport(path=":memory:", *, log=None):
     return db, httpx.MockTransport(handle)
 
 
-class D1Store:
-    def __init__(self, account, database, token, day_limit, transport=None):
+class D1Client:
+    def __init__(self, account, database, token, transport=None):
         self.url = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
         self.client = httpx.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=10, transport=transport)
-        self.day_limit = day_limit
-
-    @classmethod
-    def local(cls, day_limit=40):
-        _, transport = sqlite_transport()
-        return cls("local", "local", "local", day_limit, transport=transport)
 
     async def query(self, *statements):
         response = await self.client.post(self.url, json={"batch": [{"sql": sql, "params": params} for sql, params in statements]})
@@ -95,6 +89,17 @@ class D1Store:
             raise Rejected("unavailable")
         response.raise_for_status()
         return [result["results"] for result in response.json()["result"]]
+
+
+class D1Store(D1Client):
+    def __init__(self, account, database, token, day_limit, transport=None):
+        super().__init__(account, database, token, transport)
+        self.day_limit = day_limit
+
+    @classmethod
+    def local(cls, day_limit=40):
+        _, transport = sqlite_transport()
+        return cls("local", "local", "local", day_limit, transport=transport)
 
     async def load(self, user, identifier):
         cid = str(identifier)

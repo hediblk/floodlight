@@ -98,7 +98,7 @@ The Worker `floodlight-cron` calls `workflow_dispatch` for `site.yml` at 01:00 U
 
 Revisit the port if Ask goes public or Render's free tier changes. The rest of this section is the original Worker plan, kept for that case.
 
-Next for Ask is a read-only connection to the `football_` tables in the same D1 database, over the same HTTP API, so it can answer from queries. That needs no Worker.
+Ask now supports [read-only football queries](../packages/ask/README.md#football-archive) over the D1 HTTP API. Enabling them on Render requires a separate D1 Read token.
 
 
 Ask is about 1,750 lines of Python: FastAPI, the OpenAI Agents SDK, PostHog tracing, three Postgres tables (conversations, turns and agent sessions) and Supabase email-code sign-in called from `site/assets/ask-client.js`. It reads the published JSON and `calibrated_weights.json`.

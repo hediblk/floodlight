@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from . import agent
 from .auth import Auth
 from .data import Data, UnknownSubject
+from .football import football_reader
 from .store import D1Store, Rejected, UnknownConversation
 from .tools import Registry
 
@@ -181,7 +182,8 @@ def create_app():
     if os.environ.get("POSTHOG_API_KEY"):
         from . import tracing
         tracing.start()
-    model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL)
+    football = football_reader(*d1)
+    model_agent = agent.make_agent(os.environ.get("ASK_MODEL") or agent.DEFAULT_MODEL, football=bool(football))
     chat_limit = int(os.environ.get("ASK_CHAT_LIMIT", "5"))
     day_limit = int(os.environ.get("ASK_DAY_LIMIT", "40"))
     store = D1Store(*d1, day_limit) if all(d1) else D1Store.local(day_limit)
@@ -239,7 +241,7 @@ def create_app():
         events = asyncio.Queue()
         registry = Registry(published, data.weights, lambda text: events.put_nowait(("status", {"text": text})),
                             namespace=f"turn-{n + 1}", facts=chat.registry.get("facts", {}).copy(),
-                            charts=chat.registry.get("charts", {}).copy())
+                            charts=chat.registry.get("charts", {}).copy(), football=football)
 
         async def produce():
             response, items = await agent.answer(model_agent, body, attached, chat, registry, n + 1 < chat_limit)

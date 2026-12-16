@@ -88,6 +88,8 @@ class Registry:
     facts: dict = dataclass_field(default_factory=dict)
     charts: dict = dataclass_field(default_factory=dict)
     failed: bool = False
+    football: object = None
+    football_reads: int = 0
 
     def read(self, scope, source, tag="exact"):
         return Reading(self, scope, source, tag)
