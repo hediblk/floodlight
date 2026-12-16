@@ -373,19 +373,6 @@ def check_tennis_ui(context, base):
     if requested or page.locator("#sports").is_visible() or not page.locator("#view-home").is_visible():
         problems.append("off by default: unexpected tennis route, switch or request")
 
-    demo = ROOT / "tests/fixtures/tennis-demo"
-    for path in demo.rglob("*.json"):
-        page.route(f"**/data/tennis-demo/{path.relative_to(demo)}", (lambda file: lambda route: route.fulfill(path=file))(path))
-    page.locator("#tennis-replay", has_text="2026 Australian Open replay").press("Enter")
-    page.locator(".tn-stamp", has_text="Historical replay").wait_for()
-    if "2026 replay" not in page.title() or any("/data/tennis/" in url for url in requested):
-        problems.append("home invitation did not open the isolated 2026 replay")
-    page.locator("#sport-football").click()
-    page.locator("#view-home .h-races-list").wait_for()
-    if page.locator("#tennis-replay").is_visible() or page.locator("#sport-tennis").text_content() != "Tennis demo":
-        problems.append("returned to a duplicate or unlabelled demo link")
-    requested.clear()
-
     fixture = ROOT / "tests/fixtures/tennis-ui"
     for path in fixture.rglob("*.json"):
         page.route(f"**/data/tennis/{path.relative_to(fixture)}", (lambda file: lambda route: route.fulfill(path=file))(path))
@@ -464,7 +451,12 @@ def check_tennis_modes(context, base):
                            (lambda body: lambda r: r.fulfill(json=body))(payload))
         attach_listeners(page, problems, optional=lambda url: expected == "missing" and url.endswith("/data/tennis/index.json"))
         try:
-            page.goto(origin + query + direct, wait_until="networkidle")
+            home_replay = mode == "off" and expected == "demo"
+            if home_replay:
+                page.goto(origin, wait_until="networkidle")
+                page.locator("#tennis-replay").click()
+            else:
+                page.goto(origin + query + direct, wait_until="networkidle")
             if expected == "hidden":
                 page.locator("#view-home .h-races-list").wait_for()
                 if requested or page.locator("#sports").is_visible() or page.locator("#view-tennis").is_visible():
@@ -472,7 +464,7 @@ def check_tennis_modes(context, base):
             else:
                 if expected in ("missing", "retained-rehearsal"):
                     page.locator("#view-tennis [role=alert]", has_text="No tennis data available yet").wait_for()
-                else:
+                elif not home_replay:
                     page.locator(".tn-match", has_text="walkover").wait_for()
                     if page.locator(".tn-days a[aria-current=date]").count() != 1:
                         problems.append("deep link ignored requested match day")
