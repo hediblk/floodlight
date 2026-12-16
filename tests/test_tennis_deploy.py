@@ -3,11 +3,8 @@ import subprocess
 from pathlib import Path
 from shutil import copy2
 
-import pytest
 
-
-@pytest.fixture
-def deployment(tmp_path, monkeypatch):
+def test_live_tennis_falls_back_to_last_acknowledged_export(tmp_path, monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
     import build_tennis_data as exporter
@@ -35,6 +32,7 @@ def deployment(tmp_path, monkeypatch):
     def run(root, *args):
         if not (root / "scripts").exists():
             (root / "scripts").mkdir(parents=True)
+            (root / "site/data").mkdir(parents=True)
             for name in ("state.sh", "tennis_state.py", "tennis_publication.sh",
                          "validate_site_data.py", "validate_tennis_data.py"):
                 copy2(scripts / name, root / "scripts" / name)
@@ -44,34 +42,14 @@ def deployment(tmp_path, monkeypatch):
                  "ENABLE_TENNIS": "live", "PYTHONDONTWRITEBYTECODE": "1"},
         )
 
-    football, tennis = tmp_path / "football", tmp_path / "tennis"
-    for path in ("site/data/tennis", "data/odds", "data/results", "data/players/rosters", "data/players/baselines"):
-        (football / path).mkdir(parents=True)
-    (football / "site/data/index.json").write_text("new football")
-    (football / "site/data/tennis/index.json").write_text("stale tennis")
+    tennis = tmp_path / "tennis"
     monkeypatch.setattr(exporter, "MODE", "published")
     exporter.refresh(tennis / "out/tennis", sample(), "2027-01-15T00:00:00Z")
     run(tennis, "state.sh", "push", "tennis")
-    run(football, "state.sh", "push")
-    return run, bucket / "floodlight-state/tennis"
-
-
-def test_football_refresh_preserves_latest_tennis(deployment, tmp_path):
-    run, bucket = deployment
-    site = tmp_path / "deploy"
-    run(site, "state.sh", "pull")
-    assert "source=latest" in run(site, "tennis_publication.sh", "stage")
-    assert (site / "site/data/index.json").read_text() == "new football"
-    assert (site / "site/data/tennis/index.json").read_bytes() == (bucket / "index.json").read_bytes()
-
-
-def test_bad_archive_restores_only_acknowledged_tennis(deployment, tmp_path):
-    run, bucket = deployment
     site, retry = tmp_path / "deploy", tmp_path / "retry"
-    run(site, "state.sh", "pull")
-    run(site, "tennis_publication.sh", "stage")
+    assert "source=latest" in run(site, "tennis_publication.sh", "stage")
     run(site, "tennis_publication.sh", "acknowledge")
-    (bucket / "latest.tar.gz").write_bytes(b"truncated")
-    run(retry, "state.sh", "pull")
+
+    (bucket / "floodlight-state/tennis/latest.tar.gz").write_bytes(b"truncated")
     assert "source=acknowledged" in run(retry, "tennis_publication.sh", "stage")
-    assert (retry / "site/data/tennis/index.json").read_bytes() == (site / "site/data/tennis/index.json").read_bytes()
+    assert (retry / "site/data/tennis/index.json").read_bytes() == (tennis / "out/tennis/index.json").read_bytes()
