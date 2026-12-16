@@ -20,8 +20,50 @@ read_archive() {
   test -s "$dest/deployed-at.txt" && test -s "$dest/tennis/index.json"
 }
 
+validate_tree() {
+  PYTHONPATH=scripts python3 - "$ENABLE_TENNIS" "$@" <<'PY'
+from pathlib import Path
+import sys
+from tennis_state import allowed
+from validate_tennis_data import require, utc, validate
+
+live = sys.argv[1] == "live"
+root = Path(sys.argv[2])
+require(not root.is_symlink() and not any(p.is_symlink() for p in root.rglob("*")), "linked tennis files")
+index = validate(root, require_publication_proof=live)
+if live:
+    require(index["mode"] == "published" and index["source"] == "snapshot", "not a live snapshot")
+if len(sys.argv) == 4:
+    for path in root.rglob("*"):
+        require(path.is_dir() or (path.is_file() and allowed("out/tennis/" + path.relative_to(root).as_posix())),
+                "unexpected file in acknowledged archive")
+    deployed = utc(Path(sys.argv[3]).read_text().strip())
+    require(utc(index["generated_at"]) <= deployed, "acknowledgment predates export")
+PY
+}
+
 case "${1:-}" in
   pull) read_archive out/tennis-publication ;;
+  stage)
+    [[ ${ENABLE_TENNIS:-} == live || ${ENABLE_TENNIS:-} == preview ]] || exit 2
+    # Do not restore a publication into the refresh workspace: it has no observation ledger.
+    tree=out/tennis
+    source=latest
+    if ! scripts/state.sh pull tennis || ! validate_tree "$tree"; then
+      [[ $ENABLE_TENNIS == live ]] || exit 1
+      read_archive "$tmp/previous"
+      tree=$tmp/previous/tennis
+      test -s "$tree/index.json"
+      validate_tree "$tree" "$tmp/previous/deployed-at.txt"
+      source=acknowledged
+      echo "::warning::Using the last acknowledged tennis deployment with its original timestamps."
+    fi
+    rm -rf site/data/.tennis-staging
+    cp -R "$tree" site/data/.tennis-staging
+    test ! -e site/data/tennis
+    mv site/data/.tennis-staging site/data/tennis
+    echo "source=$source" >> "${GITHUB_OUTPUT:-/dev/stdout}"
+    ;;
   acknowledge)
     test -s site/data/tennis/index.json
     # Capture the deploy's completion time before fetching the previous acknowledgment.
@@ -34,5 +76,5 @@ case "${1:-}" in
     npx --yes wrangler@4 r2 object put "floodlight-state/$key" --file "$tmp/publication.tar.gz" --remote \
       --content-type application/gzip --cache-control no-store
     ;;
-  *) echo "usage: $0 pull|acknowledge" >&2; exit 2 ;;
+  *) echo "usage: $0 pull|stage|acknowledge" >&2; exit 2 ;;
 esac
