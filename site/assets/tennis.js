@@ -10,11 +10,18 @@ const name = (event, id) => esc(event.players[id]?.name || "To be decided");
 const path = (tab, event) => `#tennis/${tab}/${[event.tour, event.season, event.slug].map(encodeURIComponent).join("/")}`;
 const frame = (label, content, cls = "") => `<fieldset class="frame ${cls}"><legend>${label}</legend>${content}</fieldset>`;
 
+function defaultEvent(events) {
+  const current = events.find((e) => e.status === "current");
+  if (current) return current;
+  const byDate = [...events].sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+  return byDate.find((e) => e.status === "upcoming") || byDate.at(-1);
+}
+
 function selector(index, event, tab, demo) {
   const links = tours.map((tour) => {
     const events = index.tours[tour];
     if (!events.length) return "";
-    const target = events.find((e) => e.id === event.id) || events[0];
+    const target = tour === event.tour ? event : defaultEvent(events);
     return `<a class="chip" href="${path(tab, target)}" aria-current="${tour === event.tour}">${tour.toUpperCase()}</a>`;
   });
   const options = index.tours[event.tour].map((e) =>
@@ -32,9 +39,12 @@ function hero(event, rows) {
   const p = reach && title(reach);
   const heading = leader ? name(event, leader) : esc(event.name);
   const stage = event.matches.some((m) => m.round === "F" && m.winner === leader) ? "Champion" : "Title favourite";
-  const dates = `${utcDate(event.start)}${event.end ? ` – ${utcDate(event.end)}` : ""} ${esc(event.season)}`;
-  const caption = `${esc(String(event.level).replaceAll("_", " "))} · ${esc(event.surface)} · <span>${dates}</span>`;
-  const message = leader ? `<b>${stage}</b>${caption}` : `${caption}<br>Title odds pending a complete draw.`;
+  const dates = event.start ? `${utcDate(event.start)}${event.end ? ` – ${utcDate(event.end)}` : ""} ` : "";
+  const details = [event.level?.replaceAll("_", " "), event.surface].filter(Boolean).map(esc);
+  const caption = [...details, `<span>${dates}${esc(event.season)}</span>`].join(" · ");
+  const pending = event.surface && event.best_of && event.draw_size
+    ? "Title odds pending a complete draw." : "Title odds unavailable for this tournament.";
+  const message = leader ? `<b>${stage}</b>${caption}` : `${caption}<br>${pending}`;
   return frame(`${event.tour.toUpperCase()} · ${leader ? esc(event.name) : "Tournament"}`,
     `<div class="hero-in">
       <div class="who"><h1>${heading}</h1><p class="caption">${message}</p></div>
@@ -150,13 +160,14 @@ function matches(event, wanted) {
   });
   const fixtures = days.get(selected).sort((a, b) => (a.scheduled || "").localeCompare(b.scheduled || "")).map((m) => {
     const date = m.scheduled ? `${m.scheduled.slice(11, 16)} UTC` : "Time TBD";
+    const round = [m.qualifying && "Qualifying", m.round].filter(Boolean).join(" · ");
     let verdict = "";
     if (m.status === "completed" && m.winner && m.p && m.p[0] !== m.p[1] && !m.retired) {
       const hit = m.players[m.p[0] > m.p[1] ? 0 : 1] === m.winner;
       verdict = `<b class="${hit ? "tn-hit" : "tn-miss"}">${hit ? "Called" : "Missed"}</b>`;
     }
     return `<article class="tn-match">
-      <header><b>${esc(date)}</b> · ${esc(m.court || "Court TBD")}<br>${m.qualifying ? "Qualifying · " : ""}${esc(m.round)}</header>
+      <header><b>${esc(date)}</b> · ${esc(m.court || "Court TBD")}${round ? `<br>${esc(round)}` : ""}</header>
       ${pair(event, m)}<div>${esc(m.retired ? "Retirement" : m.status)} ${verdict}</div>
     </article>`;
   });
@@ -179,7 +190,7 @@ export async function showTennis([section, tour, season, slug, day], { demo = fa
   if (index.schema_version !== 1) throw Error("Unsupported tennis index");
   const events = tours.flatMap((t) => index.tours[t]);
   const item = events.find((e) => e.tour === tour && String(e.season) === season && encodeURIComponent(e.slug) === slug)
-    || events.find((e) => e.status === "current") || events[0];
+    || defaultEvent(events);
   if (!item) {
     root.innerHTML = '<p class="note" role="status">No tournaments in this rehearsal.</p>';
     return;
