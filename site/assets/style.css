@@ -389,6 +389,7 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 .panel { display: grid; gap: 18px 36px; padding: 14px 8px 18px 60px; margin: 0 -8px; background: var(--panel); }
 @media (min-width: 900px) { .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); } }
 @media (max-width: 759px) { .panel { padding-left: 52px; } }
+@media (max-width: 420px) { .panel { padding-left: 12px; } }
 .panel h4 { margin: 0 0 9px; font: 800 12px/1 var(--sign); letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 280px; }
 .scores li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font: 500 12px/1 var(--mono); color: var(--ink-2); }
@@ -1589,7 +1590,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 @media (max-width: 420px) {
   .who h1 { font-size: 12vw; }
   .segs:not(.many) .col:nth-child(odd):not(:first-child) .x { visibility: hidden; }
-  .panel { padding-left: 12px; }
   .h-val { gap: 4px; }
   .h-num { font-size: 9vw; margin-left: 0; }
   .h-num.h-sm3 { font-size: 6vw; }
