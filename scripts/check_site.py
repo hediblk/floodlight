@@ -21,6 +21,7 @@ SQUAD_FILE = ["#p-squad .sq-pitch .sq-dot", "#p-squad .sq-list li", "#p-squad .s
 SQUAD_USAGE = ["#p-squad .sq-ctl [data-sq-comp][aria-pressed=true]", "#p-squad .sq-dot.used", "#p-squad .sq-hist tbody tr"]
 VIEWPORTS = {"desktop": {"width": 1280, "height": 900}, "phone": {"width": 375, "height": 844}}
 CARD_SIZES = {"portrait": (1080, 1350), "landscape": (1200, 675)}
+HORIZONTAL_OVERFLOW = "document.documentElement.scrollWidth > document.documentElement.clientWidth"
 BROKEN = ["No signal", "could not be loaded", "unavailable right now"]
 
 
@@ -91,7 +92,8 @@ def routes(data):
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
                ["#m-matter:not([hidden]) .mrow"], "#m-matter .panel a[href^='#match/']"),
-              ("#matches/scan", ["#s-chips .chip", "#m-day .day-head"], [], None),
+              ("#matches/scan", ["#s-chips .chip", "#m-day .day-head"], ["#s-chips [data-key=venue]"],
+               "#s-chips [data-key=venue][aria-pressed=true]"),
               ("#clubs", ["#c-hero h1", "#c-rank tbody tr", "#c-scatter svg"], [], None),
               ("#model/ratings", ["#c-factors b"], [], None)]
     fixtures = [(slug, m) for slug in COMPETITIONS if (mf := load(f"matches/{slug}.json")) for m in mf["matches"]]
@@ -205,13 +207,20 @@ def routes(data):
     return origin, found
 
 
-def download_cards(page):
+def activate(control, phone):
+    if phone:
+        control.tap()
+    else:
+        control.click()
+
+
+def download_cards(page, phone):
     problems = []
     for chip in page.locator("button[data-card]").all():
         label = chip.get_attribute("aria-label")
         try:
             with page.expect_download(timeout=15000) as info:
-                chip.click()
+                activate(chip, phone)
             head = Path(info.value.path()).read_bytes()[:24]
         except PlaywrightTimeout:
             problems.append(f"{label}: no file downloaded")
@@ -222,7 +231,7 @@ def download_cards(page):
     return problems
 
 
-def visit(context, url, origin, selectors, rows, opened, interactions=()):
+def visit(context, url, origin, selectors, rows, opened, interactions=(), *, phone=False):
     problems = []
     page = context.new_page()
     optional = lambda u: ("/data/match/" in u or "/data/notes/" in u or "/ratings/" in u or "/data/squads/" in u
@@ -236,29 +245,35 @@ def visit(context, url, origin, selectors, rows, opened, interactions=()):
         if not page.locator(button).count():
             problems.append(f"empty: nothing matches {button}")
             continue
-        page.locator(button).click() if value is None else page.locator(button).select_option(value)
+        control = page.locator(button)
+        if value is not None:
+            control.select_option(value)
+        else:
+            activate(control, phone)
         if not page.locator(selected).count():
             problems.append(f"clicking {button} did not select {selected}")
         if content and not page.locator(content).count():
             problems.append(f"clicking {button} did not render {content}")
-    problems += download_cards(page)
+    problems += download_cards(page, phone)
     text = page.locator("main").inner_text()
     problems += [f"shows {phrase!r}" for phrase in BROKEN if phrase in text]
     limit = 13 if page.locator(".mp-running").count() else 10
     if page.locator(".mp-stat-row").count() > limit:
         problems.append(f"Match stats has more than {limit} rows")
-    if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+    if page.evaluate(HORIZONTAL_OVERFLOW):
         problems.append("page scrolls horizontally")
     if row := next((page.locator(s).first for s in rows if page.locator(s).count()), None):
-        row.click()
+        activate(row, phone)
         page.wait_for_load_state("networkidle")
+        if page.evaluate(HORIZONTAL_OVERFLOW):
+            problems.append("page scrolls horizontally after opening a row or switching views")
         for s in (opened if isinstance(opened, list) else [opened]):
             if not page.locator(s).count():
                 problems.append(f"clicking a row did not open {s}")
         if page.locator(".mp-modes [data-mode=before][aria-pressed=true]").count():
             if page.locator(".mp-stats, .mp-where").count():
                 problems.append("Post-match stats are visible in Before mode")
-            problems += download_cards(page)
+            problems += download_cards(page, phone)
     page.close()
     return problems
 
@@ -355,13 +370,13 @@ def check_backtest_ui(context, base, fixture_path):
             failures.append(f"backtest synthetic view is missing {s}")
     if page.locator("#bt-bets tbody tr").count() == 0:
         failures.append("backtest synthetic results have no bet rows")
-    if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+    if page.evaluate(HORIZONTAL_OVERFLOW):
         failures.append("backtest page scrolls horizontally at desktop width")
     page.close()
     return failures
 
 
-def check_tennis_ui(context, base):
+def check_tennis_ui(context, base, phone):
     page = context.new_page()
     # Pinned off, so this checks the gate the same way whatever ENABLE_TENNIS the deploy sets.
     mock_backtest(page, False)
@@ -380,32 +395,35 @@ def check_tennis_ui(context, base):
     if requested:
         problems.append("loaded tennis before the switch was used")
     try:
-        page.locator("#sport-tennis").press("Enter")
+        if phone:
+            page.locator("#sport-tennis").tap()
+        else:
+            page.locator("#sport-tennis").press("Enter")
         page.locator("#tn-board tbody tr:first-child .lit", has_text="38%").wait_for()
         if page.locator("#tn-chart .ln").count() != 3 or page.locator("#tn-draw .tm.win").count() != 1:
             problems.append("missing title race or winner")
-        if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+        if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("tournament scrolls horizontally")
-        page.locator("#tn-matches").click()
+        activate(page.locator("#tn-matches"), phone)
         page.locator(".tn-match", has_text="11:00 UTC").wait_for()
-        page.locator(".tn-days a").first.click()
+        activate(page.locator(".tn-days a").first, phone)
         page.locator(".tn-hit", has_text="Called").wait_for()
-        page.locator("#theme-toggle").click()
-        page.locator(".tn-controls a", has_text="WTA").click()
+        activate(page.locator("#theme-toggle"), phone)
+        activate(page.locator(".tn-controls a", has_text="WTA"), phone)
         page.locator(".tn-match", has_text="walkover").wait_for()
         if page.locator(".tn-match em").all_text_contents() != ["–", "–"] or page.locator(".tn-hit, .tn-miss").count():
             problems.append("invented a forecast or verdict for a walkover")
-        if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+        if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("match day scrolls horizontally")
-        page.locator("#tn-tournaments").click()
+        activate(page.locator("#tn-tournaments"), phone)
         page.locator(".tn-hero", has_text="Title odds pending").wait_for()
         if page.locator("#tn-board").count() or not page.locator(".tn-stamp", has_text="14 Jan").count():
             problems.append("incomplete draw reused odds or lost the event timestamp")
-        page.locator("#sport-football").click()
+        activate(page.locator("#sport-football"), phone)
         page.locator('html[data-sport="football"][data-theme="light"] #view-tables').wait_for()
         if not page.url.endswith("#la-liga") or page.locator("#tennis-tabs").is_visible():
             problems.append("did not restore football navigation")
-        page.locator("#theme-toggle").click()
+        activate(page.locator("#theme-toggle"), phone)
     except PlaywrightTimeout as exc:
         problems.append(str(exc))
     finally:
@@ -531,9 +549,10 @@ def check(site, backtest_data=None):
         ctx.close()
         bt_fixture = ROOT / "tests/fixtures/backtest.json"
         for width, viewport in VIEWPORTS.items():
-            ctx = browser.new_context(viewport=viewport, timezone_id="UTC", locale="en-GB")
+            phone = width == "phone"
+            ctx = browser.new_context(viewport=viewport, is_mobile=phone, has_touch=phone, timezone_id="UTC", locale="en-GB")
             ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
-            failures += [f"{width} #tennis: {p}" for p in check_tennis_ui(ctx, base)]
+            failures += [f"{width} #tennis: {p}" for p in check_tennis_ui(ctx, base, phone)]
             if width == "desktop":
                 failures += [f"{width} #tennis modes: {p}" for p in check_tennis_modes(ctx, base)]
                 failures += [f"{width} #backtest: {p}" for p in check_backtest_ui(ctx, base, bt_fixture)]
@@ -543,13 +562,14 @@ def check(site, backtest_data=None):
                 mock_backtest(page, True, {fx["season"]: fx})
                 page.goto(base + "#backtest", wait_until="networkidle")
                 page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-                if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+                page.locator("#bt-advanced > summary").tap()
+                if page.evaluate(HORIZONTAL_OVERFLOW):
                     failures.append(f"{width} #backtest: page scrolls horizontally")
                 if page.locator("#bt-bets tbody tr").count() == 0:
                     failures.append(f"{width} #backtest: synthetic results have no bet rows")
                 page.close()
             for route, *checks in pages:
-                failures += [f"{width} {route}: {p}" for p in visit(ctx, base + route, origin, *checks)]
+                failures += [f"{width} {route}: {p}" for p in visit(ctx, base + route, origin, *checks, phone=phone)]
             ctx.close()
         browser.close()
     server.shutdown()

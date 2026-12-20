@@ -78,6 +78,7 @@ function tags(x) {
 
 function renderControls() {
   const key = document.activeElement?.closest?.("#m-scan button")?.dataset.key;
+  const offsets = Array.from($("s-chips").children, (row) => row.scrollLeft);
   const toggle = (f) => { const on = st.f.has(f.key), n = count(plus(f.key)); return `<button type="button" class="chip" data-key="f:${f.key}" aria-pressed="${on}"${on || n ? "" : " disabled"}>${esc(f.label)}<span>${n}</span></button>`; };
   const row = (label, html) => `<div class="chips s-row" role="group" aria-label="${label}"><span class="m-lens-label">${label}</span>${html}</div>`;
   const keyed = (list, cur, prefix, at) => chips(list.map(([v, l]) => [v, l, count({ ...st, [at]: v })]), cur, "key").replace(/data-key="/g, `data-key="${prefix}:`);
@@ -89,6 +90,8 @@ function renderControls() {
       const on = v === "all" ? !st.leagues.size : st.leagues.has(v), n = count({ ...st, leagues: new Set(v === "all" ? [] : [v]) });
       return `<button type="button" class="chip" data-key="l:${v}" aria-pressed="${on}">${esc(l)}<span>${n}</span></button>`;
     }).join(""));
+  // Safari doesn't focus tapped buttons, so replacing the rows loses the scrolled position.
+  offsets.forEach((left, i) => { $("s-chips").children[i].scrollLeft = left; });
   const label = (k) => [...MODEL, ...FORM].find((f) => f.key === k);
   const active = [...[...st.f].map((k) => [`f:${k}`, FORM.includes(label(k)) ? `${label(k).label} · last 5` : label(k).label]),
     st.venue && ["venue", "Home/away only"], ...[...st.leagues].map((k) => [`l:${k}`, compBySlug[k].label]), st.q && ["q", `"${st.q}"`]].filter(Boolean);

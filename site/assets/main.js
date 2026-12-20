@@ -63,6 +63,18 @@ function switchSport(tennis) {
   themeColor();
 }
 
+// Keep the selected tab visible after rotation without moving the page vertically.
+function revealTab(nav) {
+  if (nav.scrollWidth <= nav.clientWidth) return;
+  const tab = nav.querySelector('[aria-current="true"]');
+  if (!tab) return;
+  const box = nav.getBoundingClientRect(), item = tab.getBoundingClientRect();
+  if (item.left < box.left || item.right > box.right) nav.scrollLeft += (item.left + item.right - box.left - box.right) / 2;
+}
+const navObserver = new ResizeObserver((entries) => entries.forEach(({ target }) => revealTab(target)));
+navObserver.observe($("tabs"));
+navObserver.observe($("nav"));
+
 function route() {
   const parts = location.hash.slice(1).split("/");
   const [head = "", arg = "", sub = "", extra = ""] = parts;
@@ -74,11 +86,12 @@ function route() {
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
   const tab = view === "match" ? "matches" : view;
   $("tabs").querySelectorAll("a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.view === tab)));
+  revealTab($("tabs"));
   $("tabs").querySelector('[data-view="tables"]').href = `#${lastComp}`;
   $("subnav").hidden = view !== "tables";
   if (view === "tables") {
     $("nav").innerHTML = COMPS.map((c) => `<a href="#${c.slug}" aria-current="${c.slug === lastComp}">${c.label}</a>`).join("");
-    $("nav").querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    revealTab($("nav"));
   }
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
   if (view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) scrollTo(0, 0);
