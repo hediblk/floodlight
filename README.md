@@ -84,7 +84,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/validate_site_data.py --data site/data
 PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site   # after: python -m playwright install chromium
 ```
 
-The browser check opens the site in desktop Chromium and a 375 × 844 mobile viewport with touch enabled. It uses taps for the phone's row and filter checks. Web fonts are blocked during this offline run.
+The offline browser check runs in Chromium on desktop and in a 375 × 844 phone viewport with web fonts blocked. On the phone it taps rows, filters, tennis navigation and download buttons. It checks for horizontal page overflow before and after opening rows or switching match views.
 
 ## Site and daily refresh
 

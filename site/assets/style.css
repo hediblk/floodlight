@@ -1483,7 +1483,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .mp-heat-sides { flex: 1 1 100%; }
   .mp-heat-sides .chip { flex: 1; justify-content: center; min-width: 0; }
   .chip-select { flex: 1; }
-  .chip-select select { width: 100%; }
+  .chip-select select { width: 100%; overflow: hidden; }
   .sq-table { min-width: 580px; }
   .sq-table.used { min-width: 820px; }
   .sq-table .sq-c-name { width: 150px; }
@@ -1570,7 +1570,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .sports[hidden] ~ .utility { display: contents; }
   .ask-launch { grid-area: account; }
   .theme-toggle { grid-area: theme; }
-  .status { grid-area: status; padding: 0 0 4px; }
+  .status { grid-area: status; padding: 0 0 4px; text-align: left; }
   #status-text { max-width: none; }
   #tabs { justify-content: space-between; gap: 8px; }
   .tabs a { font-size: clamp(14px, 4vw, 18px); letter-spacing: .05em; }
@@ -1604,16 +1604,17 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .ask { padding-block: 6px; }
   .ask-top { margin: 0 0 4px; }
   .ask-chat { overflow-y: auto; }
-  .ask-ticket { display: flex; align-items: center; flex-shrink: 0; padding-block: 0; }
-  .ask-ticket-actions { order: 1; margin: 0 0 0 auto; }
-  .ask-thread { min-height: 80px; overscroll-behavior: auto; }
+  .ask-ticket { flex-shrink: 0; padding-block: 4px; }
+  .ask-thread { min-height: 80px; margin: 4px 0 0; padding-inline: 0; overscroll-behavior: auto; }
   .ask-in textarea { max-height: 48px; }
 }
 @media (pointer: coarse) {
   .theme-toggle { width: 44px; height: 44px; }
   .chip, .more-btn, .ask-launch, .ask-x, .ask-btn, .ask-tag, .ask-fu button { min-height: 44px; }
   .s-bar input, .wi-search, .rating-compare select, .chip-select select, .sc-controls select,
-  #view-backtest :is(select, input:not([type="checkbox"]), textarea) { min-height: 44px; font-size: 16px; }
+  #view-backtest :is(select, input, textarea) { min-height: 44px; font-size: 16px; }
+  /* WebKit ignores min-height on native drop-downs. */
+  select:not([multiple]) { height: 44px; }
   .ask-tag { top: -26px; }
   .hero .ask-tag { top: 0; }
   .ask-in textarea, .ask-auth input { font-size: 16px; }
@@ -1706,6 +1707,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .top-in:has(.sports:not([hidden])) .status { display: none; }
   .sports { border-block: 1px solid var(--rule-2); gap: 22px; }
   .tn-controls { flex-wrap: wrap; gap: 8px; }
+  .tn-controls .chip-select { flex-basis: auto; }
   .tn-stamp { width: 100%; margin: 6px 0 0; }
   .tn-hero .hero-in { gap: 10px; min-height: 0; }
   .tn-hero .numeral { font-size: clamp(90px, 34vw, 170px); margin: 4px 0 0; mask-size: 6px 6px; }
