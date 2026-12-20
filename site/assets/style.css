@@ -291,7 +291,6 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
 .s-tag b { color: var(--amber-t); font-weight: 700; }
 .s-tag small { margin-left: 2px; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
 @media (max-width: 759px) { .s-tags { grid-column: 1 / -1; } }
-@media (pointer: coarse) { .s-bar input { font-size: 16px; } }
 .days { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: stretch; margin: 0 -8px; }
 .day-row { --n: 9; position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
 .day-row.dragging { cursor: grabbing; }
@@ -1350,8 +1349,8 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 
 /* ---------- responsive breakpoints (grouped) ---------- */
 @media (min-width: 420px) { .tabs { gap: 26px; } }
+@media (min-width: 700px) and (min-height: 500px) { .top { position: sticky; top: 0; } }
 @media (min-width: 700px) {
-  .top { position: sticky; top: 0; }
   .weights { grid-template-columns: 1fr 1fr; gap: 40px; }
   .foot-in { grid-template-columns: 1.4fr 1fr 1.4fr; }
   .h-grid > :is(.h-s3, .h-s4) { grid-column: span 6; }
@@ -1399,7 +1398,16 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .h-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .h-tiles li:nth-child(3n+1) { border-left: 0; padding-left: 0; }
 }
-@media (max-width: 999px) { .scroll :is(.board td.club, .board th.club, tr.cut span) { left: -16px; } }
+@media (max-width: 999px) {
+  .scroll :is(.board td.club, .board th.club, tr.cut span) { left: -16px; }
+  /* Keep an expanded forecast in the visible part of the standings. */
+  .scroll:has(#table) { container-type: inline-size; }
+  #table .det { position: sticky; left: 8px; width: calc(100cqw - 16px); }
+  .numeral { margin-right: 0; }
+}
+@media (min-width: 700px) and (max-width: 999px) and (min-height: 500px) {
+  #view-model .frame, .sc-misses { scroll-margin-top: 108px; }
+}
 @media (max-width: 899px) {
   .wi-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .wi-cols > :nth-child(2) { grid-row: span 2; }
@@ -1445,8 +1453,8 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .utility { gap: 4px; }
   .status { gap: 6px; font-size: 10px; line-height: 1.35; }
   #status-text { max-width: clamp(88px, 36vw, 140px); }
-  .hero-in { grid-template-columns: 1fr; min-height: 0; }
-  .numeral { order: -1; justify-self: end; font-size: 200px; margin: -6px -0.2em -10px 0; }
+  .hero-in { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .numeral { order: -1; justify-self: end; font-size: min(44vw, 200px); margin: 0 0 16px; mask-size: 7px 7px; }
   .who { padding-bottom: 18px; }
   .chip, .m-lens-label { flex: none; }
   .mp-board { align-items: flex-start; order: 0; }
@@ -1508,24 +1516,32 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .wi-mid { text-align: left; }
   .wi-mid b { display: inline; margin-right: 8px; font-size: 18px; }
   .wi-mod { margin-left: 0; }
-  .wi-hero .numeral { order: -1; justify-self: end; font-size: 150px; }
+  .wi-grp { min-width: 0; }
+  .wi-hero { margin-right: 0; }
+  .wi-hero .numeral { font-size: min(44vw, 150px); }
+  .wi-ob { gap: 16px; }
+  .wi-ob span { max-width: none; overflow-wrap: anywhere; }
+  #race-chips, #sc-cohorts, #wi-mode, #wi-venue, .wi-legs, #s-chips .s-row:first-child { flex-wrap: wrap; }
   .wi-cols > :nth-child(2) { grid-row: auto; }
   .wi-board b { font-size: 44px; }
   .h-band { flex-wrap: wrap; margin-top: 36px; }
-  .h-band h2 { font-size: 22px; }
-  .h-band::after, .h-races-list .h-spark, .h-map, .h-watch tr > :nth-child(2) { display: none; }
-  .h-hero .h-numeral { order: -1; justify-self: end; font-size: 150px; margin: -4px 0 -8px 0; }
+  .h-band h2 { font-size: 22px; white-space: normal; }
+  .h-band::after, .h-races .h-spark, .h-races .note span, .h-map, .h-watch tr > :nth-child(2) { display: none; }
+  .h-hero .h-numeral { font-size: min(44vw, 150px); margin-bottom: 8px; }
   .h-scoreline .club-label { font-size: 22px; }
   .h-scoreline .h-sc { font-size: 34px; }
-  .h-races-list li { grid-template-columns: 36px minmax(0, 1fr) 56px 36px; }
+  .h-races-list li { grid-template-columns: 30px minmax(0, 1fr) 60px 32px; gap: 6px; padding: 6px 0; }
+  .h-races-list .h-who small { white-space: normal; padding-left: 0; }
+  .h-feed li { white-space: normal; }
   .h-pc { font-size: 26px; }
   .h-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .h-tiles li, .h-tiles li:nth-child(3n+1) { border-left: 0; padding-left: 0; }
-  .h-tiles li:nth-child(2n) { border-left: 1px solid var(--rule-2); padding-left: 14px; }
+  .h-tiles li, .h-tiles li:nth-child(3n+1) { border-left: 0; padding: 4px 10px 4px 0; }
+  .h-tiles li:nth-child(2n) { border-left: 1px solid var(--rule-2); padding: 4px 0 4px 10px; }
+  .h-val { flex-wrap: wrap; }
   .h-swipe { display: block; }
   .h-watch .h-fix { flex-wrap: wrap; }
   .h-watch .h-fix .h-club { max-width: 100%; }
-  :is(.h-watch, .h-bubble) .club-label { white-space: normal; }
+  #view-home :is(.h-races-list, .h-watch, .h-bubble) .club-label { white-space: normal; }
 }
 @media (max-width: 600px) {
   .mp-stat-row { grid-template-columns: 46px minmax(0, 1fr) 92px minmax(0, 1fr) 46px; gap: 6px; font-size: 11px; }
@@ -1534,7 +1550,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .mp-stat-club { font-size: 13px; }
   .mp-stat-score { font-size: 26px; }
   .mp-stat-score span { margin: 0 4px; }
-  .mp-scorers, .mp-feed-txt { font-size: 11px; }
+  .mp-scorers, .mp-feed-txt { font-size: 11px; overflow-wrap: anywhere; }
   .mp-poss-in { grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .mp-feed-row { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); }
   .mp-feed-ev { gap: 7px; padding: 6px 8px; }
@@ -1547,6 +1563,19 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .pf-context dd { border-top: 0; padding-top: 0; }
 }
 @media (max-width: 559px) {
+  .frame legend, .h-races-list .h-who small { text-wrap: balance; }
+  .top-in { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "brand account theme" "status status status" "tabs tabs tabs"; column-gap: 4px; }
+  .logo { font-size: min(6vw, 24px); gap: 8px; padding: 12px 0; }
+  .sports[hidden] ~ .utility { display: contents; }
+  .ask-launch { grid-area: account; }
+  .theme-toggle { grid-area: theme; }
+  .status { grid-area: status; padding: 0 0 4px; }
+  #status-text { max-width: none; }
+  #tabs { justify-content: space-between; gap: 8px; }
+  .tabs a { font-size: clamp(14px, 4vw, 18px); letter-spacing: .05em; }
+  #days .day { align-content: start; }
+  #days .ct { width: min-content; text-align: center; white-space: normal; }
+  .bt-controls { grid-template-columns: minmax(0, 1fr); }
   .segs.many { gap: 2px; }
   .segs.many :is(.col:nth-child(9), .col:nth-child(25)) .x { visibility: hidden; }
   .picker :is(select, .probe) { font-size: 19px; letter-spacing: .05em; }
@@ -1558,13 +1587,33 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .card-dl-lbl { flex-basis: 100%; }
 }
 @media (max-width: 420px) {
-  .tabs { gap: 12px; }
-  .tabs a { font-size: 14px; letter-spacing: .06em; }
+  .who h1 { font-size: 12vw; }
+  .segs:not(.many) .col:nth-child(odd):not(:first-child) .x { visibility: hidden; }
+  .panel { padding-left: 12px; }
+  .h-val { gap: 4px; }
+  .h-num { font-size: 9vw; margin-left: 0; }
+  .h-num.h-sm3 { font-size: 6vw; }
   .bt-season-chart svg text { font-size: 24px; }
+}
+@media (max-width: 375px) {
+  table.mp-sides { width: calc(100% + 20px); margin-inline: -10px; }
+  .mp-form .res { width: 17px; }
+  .mp-sides .mp-form small { font-size: 9px; white-space: nowrap; }
+}
+@media (max-height: 500px) {
+  .ask { padding-block: 6px; }
+  .ask-top { margin: 0 0 4px; }
+  .ask-chat { overflow-y: auto; }
+  .ask-ticket { display: flex; align-items: center; flex-shrink: 0; padding-block: 0; }
+  .ask-ticket-actions { order: 1; margin: 0 0 0 auto; }
+  .ask-thread { min-height: 80px; overscroll-behavior: auto; }
+  .ask-in textarea { max-height: 48px; }
 }
 @media (pointer: coarse) {
   .theme-toggle { width: 44px; height: 44px; }
-  .chip, .more-btn, .rating-compare select, .chip-select select, .ask-launch, .ask-x, .ask-btn, .ask-tag, .ask-fu button { min-height: 44px; }
+  .chip, .more-btn, .ask-launch, .ask-x, .ask-btn, .ask-tag, .ask-fu button { min-height: 44px; }
+  .s-bar input, .wi-search, .rating-compare select, .chip-select select, .sc-controls select,
+  #view-backtest :is(select, input:not([type="checkbox"]), textarea) { min-height: 44px; font-size: 16px; }
   .ask-tag { top: -26px; }
   .hero .ask-tag { top: 0; }
   .ask-in textarea, .ask-auth input { font-size: 16px; }
@@ -1576,7 +1625,8 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 }
 
 #opponent-detail { color: var(--amber-t); min-height: 3em; }
-#opponent-chart { position: relative; }
+/* Keep the previous crest positions inside the chart until it redraws on rotation. */
+#opponent-chart { position: relative; overflow: clip; }
 #opponent-chart svg { display: block; fill: var(--ink-2); font-family: var(--mono); }
 #opponent-chart line { stroke: var(--rule-2); }
 #opponent-chart .average { stroke: var(--amber); stroke-dasharray: 5 4; }

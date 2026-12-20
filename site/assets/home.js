@@ -10,6 +10,7 @@ const NOTE_ORDER = ["upset", "record", "winless", "unbeaten", "winning", "head_t
 let D = null, loading = null;
 
 export async function showHome() {
+  document.title = "Floodlight · Football forecasts";
   const el = $("view-home");
   if (!D) {
     loading ||= load();
@@ -127,7 +128,7 @@ function races() {
     const i = D.base && h ? h.dates.findLastIndex((d) => d < D.base) : -1, d = i >= 0 && past?.[i] != null ? Math.round(lead.title) - Math.round(past[i]) : null;
     return `<li><a class="h-comp" href="#${c.slug}" title="${c.label}">${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second ? `<small>${esc(nameOf(second.id, second.name))} next, ${pct(second.title)}</small>` : ""}</span>${past?.length ? spark([...past, lead.title]) : '<span class="h-spark"></span>'}<span class="h-pc">${pct(lead.title)}</span>${mv(d) || "<span></span>"}</li>`;
   }).join("");
-  return frame("Who wins it · six races", `<ol class="h-races-list">${rows}</ol><p class="note">${D.base ? `Arrows: points since Monday ${utcDate(D.base)}. ` : ""}Line: the leader&rsquo;s chance since the season began.</p>`, "s5", "h-races");
+  return frame("Who wins it · six races", `<ol class="h-races-list">${rows}</ol><p class="note">${D.base ? `Arrows: points since Monday ${utcDate(D.base)}. ` : ""}<span>Line: the leader&rsquo;s chance since the season began.</span></p>`, "s5", "h-races");
 }
 
 function upsets() {

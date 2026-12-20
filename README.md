@@ -84,6 +84,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/validate_site_data.py --data site/data
 PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site   # after: python -m playwright install chromium
 ```
 
+The browser check opens the site in desktop Chromium and a 375 × 844 mobile viewport with touch enabled. It uses taps for the phone's row and filter checks. Web fonts are blocked during this offline run.
+
 ## Site and daily refresh
 
 `site/` is plain HTML, CSS and ES modules with no build step. The daily [site workflow](.github/workflows/site.yml) (dispatched at 01:00 UTC by `workers/cron/`, [ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) runs:

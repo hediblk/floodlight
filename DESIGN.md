@@ -9,6 +9,8 @@ Dark scoreboard aesthetic by default with an optional light theme (`floodlight-t
 - **Motion (state-only, off under `prefers-reduced-motion`):** hero numeral 4-step power-on (≤150 ms); match-day strip / fixtures slide & drag (260 ms ease-out); What-if crest slide (260 ms ease-out); Ask panel slide from right (260 ms ease-out). Nothing else moves.
 - **Layout & copy:** Charts draw at measured container width via `charts.js` (never scaled `viewBox`) and redraw on resize/theme change. Full-width notes and boards. Opened rows use `contain: inline-size`. Low-ink labels always use `--dim` (≥4.5:1). Colour never stands alone: pair lamps/arrows/plates with words or signs.
 
+On phones, keep the full headline number and unit inside the frame. Wide boards scroll horizontally within their frames. Expanded standings rows keep their summary and finishing positions in view as the columns scroll. The header scrolls with the page on short landscape screens.
+
 ## Tokens
 
 | Token | Dark (`:root`) | Light (`[data-theme="light"]`) | Use |

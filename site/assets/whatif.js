@@ -23,7 +23,9 @@ export async function showWhatIf(parts) {
   try { await load(); } catch { view.innerHTML = '<fieldset class="frame"><legend>What if</legend><p class="note top-note">The what-if model could not be loaded. <a href="#model">How the forecasts are made →</a></p></fieldset>'; return; }
   setStatus(data.generated_at);
   const [home, away, mode = "single", played] = parts;
-  if (bySlug[home] && bySlug[away] && home !== away && MODES.includes(mode)) {
+  const results = bySlug[home] && bySlug[away] && home !== away && MODES.includes(mode);
+  if (Boolean(results) !== Boolean($("wi-main"))) scrollTo(0, 0);
+  if (results) {
     Object.assign(state, { home, away, mode, played: mode === "legs" && /^\d-\d$/.test(played || "") ? played.split("-").map(Number) : null });
     renderResults(view);
   } else {
