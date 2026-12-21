@@ -249,6 +249,11 @@ _LEAGUE_COUNTRIES = [
     ("Kazakhstan", "KAZ", "KZ1"), ("Bosnia and Herzegovina", "BIH", "BA1"), ("Armenia", "ARM", "AM1"),
     ("Belarus", "BLR", "BY1"), ("Moldova", "MDA", "MD1"), ("Latvia", "LVA", "LV1"),
     ("Lithuania", "LTU", "LT1"), ("Estonia", "EST", "EE1"), ("Albania", "ALB", "AL1"),
+    # Keep the UEFA code used by European results when there is no domestic feed.
+    ("Andorra", "AND", "AND"), ("Bulgaria", "BUL", "BUL"), ("Faroe Islands", "FRO", "FRO"),
+    ("Georgia", "GEO", "GEO"), ("Gibraltar", "GIB", "GIB"), ("Israel", "ISR", "ISR"), ("Kosovo", "KOS", "KOS"),
+    ("Liechtenstein", "LIE", "LIE"), ("Luxembourg", "LUX", "LUX"), ("Malta", "MLT", "MLT"),
+    ("Montenegro", "MNE", "MNE"), ("North Macedonia", "MKD", "MKD"), ("Russia", "RUS", "RUS"), ("San Marino", "SMR", "SMR"),
 ]
 AREA_LEAGUES = {area: code for area, _, code in _LEAGUE_COUNTRIES}
 COUNTRY_LEAGUES = {iso: code for _, iso, code in _LEAGUE_COUNTRIES}

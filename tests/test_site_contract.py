@@ -1,12 +1,14 @@
 import copy
 import json
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from conftest import ROOT, load_script
+from champions_league.europa import europa_fixtures, forecast_europa
 from standing_prediction.predict_positions import Forecast
 from standing_prediction.scorecard import frequency_baseline
 
@@ -105,6 +107,49 @@ def test_ucl_export_distinguishes_direct_entry_and_progression(exported):
     assert data["bracket"]["champion"] == "Club Number02"
     assert data["bracket"]["stages"]["final"][0]["advance"] == 61.2
     assert len(data["bracket"]["seeds"]) == 24
+
+
+def test_europa_keeps_regular_time_and_waits_for_the_result():
+    game = {"id": "1", "status": "FINISHED", "kickOffTime": {"dateTime": "2026-05-20T19:00Z"},
+            "round": {"phase": "TOURNAMENT", "competitionId": "14", "seasonYear": "2026", "secondaryType": "FINALS", "teamCount": 2},
+            "matchday": {"sequenceNumber": 1}, "homeTeam": {"id": 1, "countryCode": "ENG", "internationalName": "Alpha"},
+            "awayTeam": {"id": 2, "countryCode": "ESP", "internationalName": "Bravo"},
+            "score": {"regular": {"home": 1, "away": 1}, "total": {"home": 2, "away": 1}}}
+    fixtures = europa_fixtures([game], 2025)
+    row = fixtures.iloc[0]
+    assert (row.homeGoals, row.awayGoals, row.extraTime) == (1, 1, {"home": 1, "away": 0})
+    with pytest.raises(ValueError, match="not yet available"):
+        forecast_europa({"season": "2025/26"}, None, fixtures, as_of=pd.Timestamp("2026-05-20T22:00Z"))
+
+
+def test_europa_rejects_more_wins_than_final_appearances(exported):
+    forecast = exported["ucl"]
+    for team in forecast["teams"]:
+        team["uefa_id"] = team["id"]
+    teams = [{"uefa_id": t["id"], "club_id": t["id"], "rank": i} for i, t in enumerate(forecast["teams"], 1)]
+    first, second = forecast["teams"][:2]
+    first["stages"]["final"] -= 1
+    second["stages"]["final"] += 1
+    with pytest.raises(ValueError, match="inconsistent Europa League progression"):
+        CONTRACT.validate_standings({"slug": "europa-league", "teams": teams, "forecast": forecast, "generated_at": forecast["generated_at"]})
+
+
+def test_europa_failure_keeps_previous_forecast_while_conference_updates(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import build_europe
+
+    write_json(tmp_path / "clubs.json", {"season": "2026/27", "clubs": []})
+    dest = tmp_path / "standings/europa-league.json"
+    write_json(dest, {"season": "2026/27", "generated_at": "2026-12-01T00:00Z", "forecast": {}})
+    previous = dest.read_bytes()
+    fresh = {"teams": [], "matches": [], "generated_at": "2026-12-02T00:00Z"}
+    monkeypatch.setattr(build_europe, "standings", lambda *args: fresh.copy())
+    monkeypatch.setattr(build_europe, "europa_games", lambda year: [])
+    monkeypatch.setattr(build_europe, "europa_predictions", Mock(side_effect=ValueError("unavailable history")))
+    assert build_europe.refresh(tmp_path) == 1
+    build_europe.europa_predictions.assert_called_once()
+    assert dest.read_bytes() == previous
+    assert json.loads((tmp_path / "standings/conference-league.json").read_text()) == fresh
 
 
 def test_match_export_checks_known_tuple_direction_and_precision(exported):

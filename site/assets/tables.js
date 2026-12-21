@@ -162,25 +162,28 @@ export function spreadPanel(t, dropFrom, extra = "") {
     <div class="segs${many ? " many" : ""}" role="img" aria-label="${esc(`${t.name}: chance of each finishing place`)}">${bars}</div>${extra}</div>`;
 }
 
-function renderKnockouts(data) {
+export function renderKnockouts(data, table = $("ko-table"), limit = 16) {
   const cols = [["r16", "Top 8"], ["round16", "Last 16"], ["quarterfinal", "Quarters"], ["semifinal", "Semis"], ["final", "Final"], ["title", "Win"]];
-  const teams = [...data.teams].sort((a, b) => b.title - a.title || b.stages.final - a.stages.final).slice(0, 16);
+  const teams = [...data.teams].sort((a, b) => b.title - a.title || b.stages.final - a.stages.final ||
+    b.stages.semifinal - a.stages.semifinal || b.stages.quarterfinal - a.stages.quarterfinal ||
+    b.stages.round16 - a.stages.round16 || b.r16 - a.r16).slice(0, limit);
   const cell = (p, k) => p <= 0 ? '<td class="p off">–</td>' : k === "title" ? `<td class="p lit">${num(p)}</td>`
     : `<td class="p" style="color:color-mix(in srgb, var(--amber-t) ${Math.round(Math.min(1, Math.pow(p / 100, 0.7)) * 100)}%, var(--dim))">${num(p)}</td>`;
-  $("ko-table").innerHTML = `<thead><tr><th class="rk l">#</th><th class="club l">Club</th>${cols.map(([, l]) => `<th>${l} %</th>`).join("")}</tr></thead>
+  table.innerHTML = `<thead><tr><th class="rk l">#</th><th class="club l">Club</th>${cols.map(([, l]) => `<th>${l} %</th>`).join("")}</tr></thead>
     <tbody>${teams.map((t, i) => `<tr><td class="rk l">${String(i + 1).padStart(2, "0")}</td><td class="club l">${clubName(t.id, t.name)}</td>${cols.map(([k]) => cell(k in t.stages ? t.stages[k] : t[k], k)).join("")}</tr>`).join("")}</tbody>`;
 }
 
-function renderBracket(data) {
+export function renderBracket(data, el = $("bracket")) {
   const b = data.bracket, byName = new Map(data.teams.map((t) => [t.name, t.id]));
   const champion = data.teams.find((t) => t.name === b.champion), seeds = new Map((b.seeds || []).map((nm, i) => [nm, i + 1]));
   const key = (nm, id) => String(id ?? byName.get(nm) ?? nm), at = (r, s) => `style="grid-row:${r + 1} / span ${s}"`;
   const tieHtml = (tie, stage, pos) => {
     const side = (nm, id) => `<div class="tm ${nm === tie.winner ? "win" : ""}" data-t="${esc(key(nm, id))}"><span class="nm">${clubName(id ?? byName.get(nm), B_SHORT[nm] || nm, "inline")}</span><em>${nm === tie.winner ? `${Math.round(tie.advance)}%` : ""}</em></div>`;
     const placed = (nm) => (stage === "playoffs" && seeds.get(nm) ? ` (${ordinal(seeds.get(nm))})` : "");
-    const tip = `${esc(tie.team1)}${placed(tie.team1)} v ${esc(tie.team2)}${placed(tie.team2)}<br>${clubName(tie.winner_id ?? byName.get(tie.winner), tie.winner, "inline")} go through in <b>${tie.advance.toFixed(1)}%</b> of simulations of this tie`;
+    const result = tie.observed ? "won this tie" : `win <b>${tie.advance.toFixed(1)}%</b> of simulations of this tie`;
+    const tip = `${esc(tie.team1)}${placed(tie.team1)} v ${esc(tie.team2)}${placed(tie.team2)}<br>${clubName(tie.winner_id ?? byName.get(tie.winner), tie.winner, "inline")} ${result}`;
     const t1 = tie.team1_id ?? byName.get(tie.team1), t2 = tie.team2_id ?? byName.get(tie.team2);
-    const subject = t1 && t2 ? askData({ kind: "cl_tie", stage, team1_id: t1, team2_id: t2, crest: t1, label: `${tie.team1} v ${tie.team2}`, detail: STAGES.find(([k]) => k === stage)[1], href: "#champions-league",
+    const subject = data.kind === "ucl" && t1 && t2 ? askData({ kind: "cl_tie", stage, team1_id: t1, team2_id: t2, crest: t1, label: `${tie.team1} v ${tie.team2}`, detail: STAGES.find(([k]) => k === stage)[1], href: "#champions-league",
       suggestions: [`Why are ${tie.winner} favourites here?`, "How close is this tie?", "How was this pairing chosen?"] }) : "";
     return `<div class="tie" data-w="${esc(key(tie.winner, tie.winner_id))}" ${pos} data-tip="${esc(tip)}" ${subject}>${side(tie.team1, tie.team1_id)}${side(tie.team2, tie.team2_id)}</div>`;
   };
@@ -198,10 +201,16 @@ function renderBracket(data) {
     return `<div class="b-col ${s}" data-side="${s}" data-depth="${depth}"><h3>${label}<small>${stage === "playoffs" ? "9th–24th play off" : "&nbsp;"}</small></h3><div class="b-ties">${items.join("")}</div></div>`;
   };
   const koRounds = STAGES.filter(([s]) => s !== "final"), final = (b.stages.final || [])[0];
-  const champ = `<div class="champ" data-t="${esc(key(b.champion, b.champion_id ?? champion?.id))}"><div class="who-won">${clubName(b.champion_id ?? champion?.id, b.champion, "card")}</div>${champion ? `<div class="sub">${pct(champion.title)} to win it</div>` : ""}</div>`;
-  const el = $("bracket");
+  const caption = final?.observed ? "Winner" : champion ? `${pct(champion.title)} to win it` : "";
+  const champ = `<div class="champ" data-t="${esc(key(b.champion, b.champion_id ?? champion?.id))}"><div class="who-won">${clubName(b.champion_id ?? champion?.id, b.champion, "card")}</div><div class="sub">${caption}</div></div>`;
   el.innerHTML = `<svg class="b-lines" aria-hidden="true"></svg>${koRounds.map(([s, l], d) => col(s, l, "l", d)).join("")}<div class="b-col c" data-side="c" data-depth="${koRounds.length}"><h3>Final<small>&nbsp;</small></h3><div class="b-ties">${champ}${final ? tieHtml(final, "final", 'style="grid-row:8 / span 2"') : ""}</div></div>${koRounds.map(([s, l], d) => col(s, l, "r", d)).reverse().join("")}`;
-  $("bracket-note").textContent = "One likely path: the favourite wins every tie (the number is its chance); dashed cards go straight through from the top eight. Pairings are illustrative until the draw; hover a club to trace its run.";
+  const frame = el.closest("fieldset");
+  frame.querySelector("legend").textContent = final?.observed ? "Knockout bracket" : "Projected bracket";
+  frame.querySelector(".note").textContent = (final?.observed ? "Completed bracket." :
+    "One possible path. Favourites win the remaining ties. Pairings are illustrative until the draw.") +
+    " Dashed cards show the top eight. Hover over a club to trace its run.";
+  el.onpointerover = (e) => traceTeam(el, e.target.closest(".tm, .champ")?.dataset.t);
+  el.onpointerleave = (e) => { if (e.pointerType === "mouse") traceTeam(el, null); };
   drawBracketLines(el);
   bracketObserver.disconnect();
   bracketObserver.observe(el);
@@ -240,10 +249,6 @@ function traceTeam(el, t) {
   el.querySelectorAll(".on").forEach((n) => n.classList.remove("on"));
   if (t) el.querySelectorAll(`[data-t="${CSS.escape(t)}"]`).forEach((n) => { n.classList.add("on"); n.closest(".tie")?.classList.add("on"); });
 }
-const bracketEl = $("bracket");
-bracketEl.addEventListener("pointerover", (e) => traceTeam(bracketEl, e.target.closest(".tm, .champ")?.dataset.t));
-bracketEl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") traceTeam(bracketEl, null); });
-
 /* ---------- Champions League rounds ---------- */
 async function showRounds(table) {
   try {

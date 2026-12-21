@@ -9,7 +9,7 @@ const DIRECT_PEN_CUPS = new Set(["community-shield", "trophee-des-champions", "g
 const TWO_LEG_SEMI_DIRECT_EARLY = new Set(["carabao-cup", "coppa-italia"]);
 
 const normStage = (s) => (s || "").trim().toLowerCase();
-const isFinalStage = (s) => /^final$/i.test((s || "").trim());
+export const isFinalStage = (s) => /^final$/i.test((s || "").trim());
 export const isSemiStage = (s) => /semi-?finals?/i.test(s || "");
 const isKoStage = (s) => /qual|play-?off|round of \d+|last \d+|quarter-?final|semi-?final|^final$/i.test((s || "").trim());
 const isFinished = (m) => m.status === "FINISHED" && Array.isArray(m.score);
@@ -63,7 +63,7 @@ function predict90(m, byId, matchups, now) {
   return { p: g.p, exp: mk.exp, top: mk.top.slice(0, 4), call: call || mk.top[0], btts: mk.btts, o25: mk.over, at: engine.generated_at };
 }
 
-function pairTwoLegs(compMatches, comp) {
+export function pairTwoLegs(compMatches, comp) {
   const buckets = new Map(), pairs = new Map();
   for (const m of compMatches) {
     if (m.status === "CANCELLED" || tieRule(comp, m.stage, compMatches)?.legs !== 2) continue;
@@ -75,8 +75,8 @@ function pairTwoLegs(compMatches, comp) {
     const [a, b] = list.sort((x, y) => Date.parse(x.kickoff) - Date.parse(y.kickoff));
     if (Date.parse(a.kickoff) === Date.parse(b.kickoff)) continue;
     if (sideKey(a.home_id, a.home) !== sideKey(b.away_id, b.away) || sideKey(a.away_id, a.away) !== sideKey(b.home_id, b.home)) continue;
-    pairs.set(a.id, [a, b]);
-    pairs.set(b.id, [a, b]);
+    pairs.set(a.id, list);
+    pairs.set(b.id, list);
   }
   return pairs;
 }
