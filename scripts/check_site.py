@@ -103,10 +103,12 @@ def routes(data):
     schedule = load("schedule.json")
     extra = schedule["matches"] if schedule and schedule["season"] == clubs_data["season"] else []
     for slug in (*DOMESTIC_CUPS, "supercopa-de-espana", "supercoppa-italiana", "community-shield", "trophee-des-champions", "german-supercup", "uefa-super-cup"):
-        games = [m for m in extra if m["comp"] == slug and m["status"] != "CANCELLED"]
+        games = [m for m in extra if m["comp"] == slug]
         draw = load(f"cups/{slug}.json")
         if draw and draw["season"] == clubs_data["season"]:
-            games = [m for m in draw["matches"] if m["status"] != "CANCELLED"] or games
+            # A retained draw can be a round behind the tracked schedule.
+            games = games + draw["matches"] if not schedule or draw["generated_at"] > schedule["generated_at"] else draw["matches"] + games
+        games = [m for m in {m["id"]: m for m in games}.values() if m["status"] != "CANCELLED"]
         selectors = [f'#others-list a[href="#{slug}"][aria-current=true]']
         if not games:
             found.append((f"#{slug}", selectors + ['#cup-view [role=status]:not(:has-text("Loading"))'], [], None))
@@ -323,7 +325,8 @@ def visit(context, url, origin, selectors, rows, opened, interactions=(), *, pho
                 page.locator(s).first.wait_for(state="attached", timeout=3000)
             except PlaywrightTimeout:
                 problems.append(f"clicking a row did not open {s}")
-        if board is not None and board != page.locator("#m-cups .cup-board tbody tr").all_text_contents():
+        # The bracket hides forecasts when a newer result invalidates the schedule.
+        if board and board != page.locator("#m-cups .cup-board tbody tr").all_text_contents():
             problems.append("Cup trophy chances differ from Matches")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("page scrolls horizontally after opening a row or switching views")

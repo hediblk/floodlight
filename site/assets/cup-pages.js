@@ -65,7 +65,7 @@ function twoLegTie(legs, title, winner) {
   else if (!next) {
     label = winner ? "Aggregate" : missingShootout;
     values = [a.score[0] + b.score[1], a.score[1] + b.score[0]];
-  } else if (!label && next.ko) {
+  } else if (!label && next.ko && legs.every((m) => m.extra)) {
     label = "To advance";
     const p = next === a ? next.ko.homeP : next.ko.awayP;
     values = [pct1(p), pct1(1 - p)];
@@ -162,10 +162,14 @@ function cupGames(slug, draw, extra) {
   for (const m of extra.matches) {
     if (m.comp !== slug) continue;
     const tie = byId.get(m.id);
-    // A retained feed can disagree with Matches. Never attach an old prediction to a new fixture or result.
-    if (tie?.score && !m.score) continue;
-    if (tie && newerDraw && !m.score) {
-      if (tie.kickoff !== m.kickoff || tie.home !== m.home || tie.away !== m.away || tie.status !== m.status) continue;
+    if (tie) {
+      // Keep completed results and shootouts even when the other feed is still catching up.
+      if (tie.score && !m.score) continue;
+      if (tie.pens && !m.pens && String(tie.score) === String(m.score)) continue;
+      if (newerDraw && (!m.score || tie.score)) {
+        if (tie.kickoff !== m.kickoff || tie.home !== m.home || tie.away !== m.away || tie.status !== m.status) continue;
+        if (String(tie.score) !== String(m.score) || (tie.pens && String(tie.pens) !== String(m.pens))) continue;
+      }
     }
     byId.set(m.id, { ...m, stage: m.stage || tie?.stage, provisional: !m.score && tie?.provisional });
   }
