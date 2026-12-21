@@ -179,6 +179,10 @@ function nextRunText(generatedAt) {
 }
 export function setStatus(pageRun, cutoff) {
   const generatedAt = siteRun || pageRun;
+  if (!generatedAt) {
+    $("status-text").textContent = "Offline";
+    return;
+  }
   statusSource = { generatedAt, cutoff };
   $("lamp").classList.toggle("stale", (Date.now() - new Date(generatedAt)) / 3.6e6 > STALE_HOURS);
   $("status-text").textContent = `Updated ${ago(generatedAt)} · ${nextRunText(generatedAt)}`;

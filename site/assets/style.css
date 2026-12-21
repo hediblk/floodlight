@@ -48,14 +48,24 @@ button { font: inherit; color: inherit; }
 .tabs, .nav { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar, .nav::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
 .tabs { grid-area: tabs; min-width: 0; }
-.tabs a, .nav a { flex: none; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; text-transform: uppercase; color: var(--dim); border-bottom: 2px solid transparent; }
+.tabs a, .competitions :is(a, button) { flex: none; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; text-transform: uppercase; color: var(--dim); border-bottom: 2px solid transparent; }
 .tabs a { padding: 4px 0 2px; font: 800 18px/1 var(--sign); letter-spacing: .14em; }
-.nav { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
-.nav a { padding: 2px 0 0; font: 700 14px/1 var(--sign); letter-spacing: .12em; }
-.tabs a:hover, .nav a:hover { color: var(--ink-2); }
+.competitions { display: flex; align-items: center; gap: 16px; max-width: 1320px; margin: 0 auto; padding: 0 16px; }
+.competitions :is(a, button) { padding: 2px 0 0; font: 700 14px/1 var(--sign); letter-spacing: .12em; }
+.tabs a:hover, .competitions :is(a, button):hover { color: var(--ink-2); }
 .tabs a[aria-current="true"] { color: var(--ink); border-bottom-color: var(--amber); }
-.nav a[aria-current="true"] { color: var(--amber); border-bottom-color: var(--amber); }
+.nav a[aria-current="true"], #others:has([aria-current="true"]) button { color: var(--amber); border-bottom-color: var(--amber); }
 .subnav { border-top: 1px solid var(--rule-2); }
+#others { flex: none; position: relative; z-index: 3; }
+#others-toggle { background: none; border-width: 0 0 2px; cursor: pointer; gap: 8px; }
+#others-toggle::before { content: ""; height: 16px; border-left: 1px solid var(--rule); margin-right: 8px; }
+#others-toggle::after { content: ""; border: 4px solid transparent; border-top-color: currentColor; margin-top: 4px; }
+#others-toggle[aria-expanded="true"] { color: var(--amber-t); }
+#others-toggle[aria-expanded="true"]::after { transform: rotate(180deg); margin-top: -4px; }
+#others-list { position: absolute; right: 0; top: 100%; width: max-content; background: var(--panel); border: 1px solid var(--rule); }
+#others-list a { display: flex; padding: 0 16px; color: var(--ink-2); border-bottom: 0; }
+#others-list a + a { border-top: 1px solid var(--rule-2); }
+#others-list a:hover, #others-list a[aria-current="true"] { background: var(--bg); color: var(--amber); }
 .utility { grid-area: utility; display: flex; align-items: center; justify-self: end; gap: 8px; min-width: 0; }
 .status { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; min-width: 0; padding-top: 12px; text-align: right; }
 .theme-toggle { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
@@ -179,6 +189,30 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
 .segs .x { font-size: 9.5px; color: var(--dim); text-align: center; margin-top: 4px; height: 12px; }
 .segs .v { font-size: 10px; color: var(--ink); text-align: center; margin-bottom: 3px; font-weight: 700; }
 .ko td.p { min-width: 70px; }
+
+/* ---------- UEFA league-phase standings ---------- */
+#europe .hero-in { min-height: 170px; gap: 16px; }
+#europe .numeral { font-size: clamp(120px, 19vw, 245px); margin: 0 0 .02em; }
+#europe .who h1 { font-size: clamp(36px, 7vw, 88px); }
+#europe .res:last-child { margin: 0; }
+#europe tr.panel { display: table-row; }
+.eu-country { display: inline-block; width: 38px; color: var(--dim); font: 500 11px var(--mono); vertical-align: middle; }
+.eu-detail ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; margin: 12px 0 0; padding: 0; }
+.eu-detail li { display: grid; grid-template-columns: auto 6ch 1ch 1fr auto; align-items: center; gap: 10px; border-top: 1px solid var(--rule); min-height: 36px; font-size: 12px; color: var(--dim); }
+.eu-detail b { color: var(--ink); font: 700 16px/1.2 var(--sign); text-transform: uppercase; letter-spacing: .06em; }
+.eu-detail strong { color: var(--ink); }
+.eu-detail a { margin-top: 10px; }
+@media (max-width: 699px) {
+  #europe .hero-in { min-height: 0; }
+  #europe .caption { font-size: 11px; }
+  #europe .numeral { font-size: min(32vw, 150px); margin: 6px 0; mask-size: 6px 6px; }
+  #europe .club { min-width: min(35vw, 130px); max-width: min(35vw, 130px); white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+  #europe tr.row .res { width: 15px; margin-right: 2px; }
+  .eu-country { display: none; }
+  .eu-detail ol { grid-template-columns: 1fr; }
+  .eu-detail li { gap: 6px; }
+  .eu-detail b { overflow-wrap: anywhere; }
+}
 
 /* ---------- UCL bracket ---------- */
 .bracket { position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 0 10px; min-width: 1080px; }
@@ -1363,7 +1397,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .logo { padding: 18px 0; }
   .tabs a { min-height: 60px; padding-top: 4px; }
   .status { padding-top: 0; }
-  .nav { padding: 0 32px; }
+  .competitions { padding: 0 32px; }
   .page { padding: 0 32px 32px; }
   .race { grid-template-columns: 190px 1fr; align-items: center; padding: 12px 24px; }
   .scroll { margin: 0; padding: 0; }
@@ -1402,8 +1436,8 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 @media (max-width: 999px) {
   .scroll :is(.board td.club, .board th.club, tr.cut span) { left: -16px; }
   /* Keep an expanded forecast in the visible part of the standings. */
-  .scroll:has(#table) { container-type: inline-size; }
-  #table .det { position: sticky; left: 8px; width: calc(100cqw - 16px); }
+  .scroll:has(#table), #europe .scroll { container-type: inline-size; }
+  #table .det, .eu-detail { position: sticky; left: 8px; width: calc(100cqw - 16px); }
   .numeral { margin-right: 0; }
 }
 @media (min-width: 700px) and (max-width: 999px) and (min-height: 500px) {

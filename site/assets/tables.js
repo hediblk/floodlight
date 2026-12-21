@@ -34,11 +34,12 @@ export async function showTables(slug) {
       loadForm().catch(() => {}),
     ]);
   } catch (err) {
+    if (current !== slug || $("view-tables").hidden) return;
     $("hero-in").innerHTML = `<div class="who"><h1>No signal</h1><p class="caption">This forecast could not be loaded (${esc(err.message)}).</p></div>`;
     $("status-text").textContent = "Offline";
     return;
   }
-  if (current === slug) render(data, matches, clubs);
+  if (current === slug && !$("view-tables").hidden) render(data, matches, clubs);
 }
 
 function render(data, matches, clubs) {

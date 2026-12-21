@@ -2,6 +2,7 @@ import { COMPS, $, loadCrests, loadRun } from "./core.js";
 import { BACKTEST_ENABLED, TENNIS } from "./features.js";
 import { showHome } from "./home.js";
 import { showTables } from "./tables.js";
+import { EUROPE, showEurope } from "./europe.js";
 import { showMatches } from "./matches.js";
 import { showClubs } from "./clubs.js";
 import { showModel } from "./scorecard.js";
@@ -75,26 +76,59 @@ const navObserver = new ResizeObserver((entries) => entries.forEach(({ target })
 navObserver.observe($("tabs"));
 navObserver.observe($("nav"));
 
+const others = $("others"), toggle = $("others-toggle"), list = $("others-list");
+list.innerHTML = EUROPE.map((c) => `<a href="#${c.slug}">${c.label}</a>`).join("");
+let hovering = false;
+function openOthers(open, hover = false) {
+  hovering = hover;
+  list.hidden = !open;
+  toggle.setAttribute("aria-expanded", String(open));
+}
+others.addEventListener("pointerenter", (e) => {
+  if (e.pointerType === "mouse" && list.hidden) openOthers(true, true);
+});
+others.addEventListener("pointerleave", () => { if (hovering) openOthers(false); });
+toggle.onclick = () => openOthers(hovering || list.hidden);
+list.onclick = () => { openOthers(false); toggle.focus({ preventScroll: true }); };
+others.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !list.hidden) { openOthers(false); toggle.focus(); }
+  if (e.key === "ArrowDown" && e.target === toggle) {
+    e.preventDefault();
+    openOthers(true);
+    list.firstElementChild.focus();
+  }
+});
+for (const event of ["pointerdown", "focusin"]) document.addEventListener(event, (e) => {
+  if (!list.hidden && !others.contains(e.target)) openOthers(false);
+});
+
 function route() {
   const parts = location.hash.slice(1).split("/");
   const [head = "", arg = "", sub = "", extra = ""] = parts;
   if (head === "backtest" && !BACKTEST_ENABLED) { history.replaceState(null, "", `#${lastComp}`); return route(); }
-  const isComp = COMPS.some((c) => c.slug === head);
+  const isComp = [...COMPS, ...EUROPE].some((c) => c.slug === head);
   const view = isComp || head === "tables" ? "tables" : VIEWS.includes(head) ? head : "home";
   if (tennisOn) switchSport(view === "tennis");
+  const changedComp = isComp && lastComp !== head;
   if (isComp) lastComp = head;
+  const european = view === "tables" && EUROPE.find((c) => c.slug === lastComp);
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
+  $("europe").hidden = !european;
+  if (european) $("view-tables").hidden = true;
   const tab = view === "match" ? "matches" : view;
   $("tabs").querySelectorAll("a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.view === tab)));
   revealTab($("tabs"));
   $("tabs").querySelector('[data-view="tables"]').href = `#${lastComp}`;
   $("subnav").hidden = view !== "tables";
+  openOthers(false);
   if (view === "tables") {
+    toggle.textContent = european?.label || "Others";
+    for (const a of list.children) a.setAttribute("aria-current", String(a.hash === `#${lastComp}`));
     $("nav").innerHTML = COMPS.map((c) => `<a href="#${c.slug}" aria-current="${c.slug === lastComp}">${c.label}</a>`).join("");
     revealTab($("nav"));
   }
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
-  if (view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) scrollTo(0, 0);
+  if (changedComp || view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) scrollTo(0, 0);
   lastView = view; lastArg = key;
   if (view === "tennis") {
     const hash = location.hash;
@@ -104,6 +138,7 @@ function route() {
       if (location.hash === hash) $("view-tennis").innerHTML = '<p class="note" role="alert">No tennis data available yet. <a href="#home">Return to Football</a>.</p>';
     });
   } else if (view === "home") showHome();
+  else if (european) showEurope(european);
   else if (view === "tables") showTables(lastComp);
   else if (view === "matches") showMatches(arg);
   else if (view === "match") showMatch(arg, sub);

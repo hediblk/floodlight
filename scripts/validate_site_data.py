@@ -12,6 +12,7 @@ COMPETITIONS = {
     "serie-a": "SA", "ligue-1": "FL1", "champions-league": "CL",
 }
 LEAGUE_SLUGS = tuple(s for s in COMPETITIONS if s != "champions-league")
+EUROPE_ROUNDS = {"europa-league": 8, "conference-league": 6}
 COMP_CODES = ("PL", "PD", "BL1", "SA", "FL1")
 INDEX_FIELDS = ("slug", "code", "name", "country", "season", "generated_at")
 PROFILE_METRICS = frozenset({
@@ -551,6 +552,15 @@ FAMILIES = {
         "competitions": arr(SCHEDULE_COMP),
         "matches": arr(SCHEDULE_MATCH),
     }, strict=True),
+    "standings": obj({
+        "slug": enum(*EUROPE_ROUNDS), "season": SEASON, "generated_at": ts,
+        "teams": arr(obj({
+            "uefa_id": POS_INT, "club_id": ID, "name": STR, "country": STR, "rank": POS_INT,
+            "played": NONNEG_INT, "points": INT, "won": NONNEG_INT, "drawn": NONNEG_INT,
+            "lost": NONNEG_INT, "gf": NONNEG_INT, "ga": NONNEG_INT,
+        }), 36, 36),
+        "matches": arr(obj({"md": POS_INT, "kickoff": ts, "home": POS_INT, "away": POS_INT}, {"score": SCORE})),
+    }),
     "backtest": obj({
         "version": const(1), "season": num(lo=1900, hi=2200, integer=True), "generated_at": ts,
         "calibration_version": STR, "columns": BT_COLS,
@@ -633,6 +643,32 @@ def validate_history(data):
                     f"history team {team['id']}: {metric} series length differs from dates")
 
 
+def validate_standings(data):
+    teams = data["teams"]
+    unique(teams, "uefa_id")
+    unique(teams, "club_id")
+    require([t["rank"] for t in teams] == list(range(1, 37)), "expected UEFA ranks 1 to 36 in order")
+    rounds = EUROPE_ROUNDS[data["slug"]]
+    slots = {(t["uefa_id"], md) for t in teams for md in range(1, rounds + 1)}
+    results = {t["uefa_id"]: [] for t in teams}
+    for m in data["matches"]:
+        for side in ("home", "away"):
+            slot = (m[side], m["md"])
+            require(slot in slots, f"unknown or duplicate team/matchday {slot}")
+            slots.remove(slot)
+        if "score" in m:
+            results[m["home"]].append(m["score"])
+            results[m["away"]].append(m["score"][::-1])
+    require(not slots, "incomplete league phase schedule")
+    for t in teams:
+        scores = results[t["uefa_id"]]
+        won = sum(a > b for a, b in scores)
+        drawn = sum(a == b for a, b in scores)
+        require((t["played"], t["won"], t["drawn"], t["lost"], t["gf"], t["ga"]) ==
+                (len(scores), won, drawn, len(scores) - won - drawn,
+                 sum(a for a, b in scores), sum(b for a, b in scores)), f"results disagree with table for {t['name']}")
+
+
 def validate_schedule(data):
     unique(data["competitions"], "slug")
     comp_slugs = {c["slug"] for c in data["competitions"]}
@@ -643,7 +679,7 @@ def validate_schedule(data):
         require(match["comp"] in comp_slugs, f"schedule match {match['id']}: unknown competition {match['comp']!r}")
 
 
-CHECKS = {"matches": validate_matches, "forecast_receipts": validate_forecast_receipts,
+CHECKS = {"matches": validate_matches, "standings": validate_standings, "forecast_receipts": validate_forecast_receipts,
           "match_events": validate_match_events, "history": validate_history, "schedule": validate_schedule}
 
 
@@ -672,6 +708,8 @@ def file_family(path):
             return "ucl" if path.stem == "champions-league" else "league"
     if len(parts) == 2 and parts[0] == "backtest" and path.stem.isdigit():
         return "backtest"
+    if len(parts) == 2 and parts[0] == "standings" and path.stem in EUROPE_ROUNDS:
+        return "standings"
     if len(parts) == 2 and parts[0] in ("matches", "notes") and path.stem in COMPETITIONS:
         return parts[0]
     if (len(parts) == 4 and parts[0] == "match" and parts[1].isdigit()
@@ -706,7 +744,7 @@ def validate_site_data(data_dir, *, site_dir=None):
             family = file_family(relative)
             data = json.loads(path.read_text(), parse_constant=reject_constant)
             validate_payload(data, family)
-            if family in ("league", "ucl", "matches", "history", "forecast_receipts"):
+            if family in ("league", "ucl", "matches", "history", "forecast_receipts", "standings"):
                 require(data["slug"] == path.stem, "slug differs from filename")
             if family in ("league", "ucl"):
                 require(data["code"] == COMPETITIONS[path.stem], "competition code differs from slug")

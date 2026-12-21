@@ -67,13 +67,22 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       </button>
     </div>
   </div>
-  <div class="subnav" id="subnav"><nav class="nav" id="nav" aria-label="Competition"></nav></div>
+  <div class="subnav" id="subnav" hidden>
+    <nav class="competitions" aria-label="Competition">
+      <div class="nav" id="nav"></div>
+      <div id="others">
+        <button type="button" id="others-toggle" aria-expanded="false" aria-controls="others-list">Others</button>
+        <div id="others-list" hidden></div>
+      </div>
+    </nav>
+  </div>
 </header>
 
 <main class="page">
   <div id="view-tennis" hidden></div>
   <div id="view-home" hidden></div>
 
+  <div id="europe" hidden></div>
   <div id="view-tables" hidden>
     <fieldset class="frame hero" id="hero">
       <legend id="hero-legend">Title</legend>

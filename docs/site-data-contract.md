@@ -12,6 +12,7 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests/test_site_contract.py tests/
 | Path | Required shape and meaning |
 | --- | --- |
 | `index.json` | Nonempty competition array (six distinct slugs) with `slug, code, name, country, season, generated_at` matching each competition file. |
+| `standings/<slug>.json` | Optional league-phase table for `europa-league` or `conference-league`. Each file has `slug, season, generated_at`, 36 `teams` in UEFA rank order with totals, `uefa_id` and nullable Floodlight `club_id`, plus `matches` with matchday `md`, UTC `kickoff`, UEFA team IDs `home, away` and completed `score` in home/away order. Each club plays once per matchday, eight times in Europa and six in Conference. Scores must agree with each club's record and goals. UEFA supplies the points and tie-break order. These files sit outside the forecast index and scorecard. |
 | `<competition>.json` | Common metadata (`slug, kind, code, name, country, season, generated_at, as_of, data_cutoff, n_sim, played_fixtures, remaining_fixtures`); domestic (`kind: league`) has `zones` and `teams`; `champions-league.json` (`kind: ucl`) has 36 clubs with `key, probs, r16, playoff, out, stages, bracket`. |
 | `matches/<comp>.json` | `slug, generated_at, rule, matches`; fixtures carry `id, kickoff, status, md, home, away, home_id, away_id` plus optional scores, forecasts (`p, exp, top, call, btts, o25, at, elo, p_score, published`), `xg`, `xg_source`, `miss`, `xg_p`, `stakes`. Present UCL file must be nonempty. |
 | `notes/<comp>.json` | Optional: `generated_at, as_of, first_season, seasons, fixtures` (`pre, post, meetings`; ≤4 notes/side, ≤6 H2H meetings). Built offline from cached history with `available_at < kickoff`. |
@@ -51,7 +52,7 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests/test_site_contract.py tests/
 ## Refresh pipeline and compatibility
 
 1. `scripts/refresh_site.sh` runs `scripts/build_site_data.py --refresh` (in-process forecasts + history/receipts/ratings/notes), `scripts/fetch_events.py` (ESPN/UEFA detail + UCL xG), `scripts/build_insights.py` (`profiles.json` + `highlights.json`), `scripts/build_schedule.py` (`schedule.json` extra competitive calendar), optional `scripts/build_squads.py` (using commit-pinned EA CSV verified by `data/players/ea.sha256` and immutable rosters under `data/players/rosters/`) and optional `scripts/build_backtest_data.py` when `ENABLE_BACKTEST=1`.
-2. Partial failure retains the failed competition's previous JSON and timestamps without relabelling it fresh; all-six failure fails refresh.
+2. `scripts/build_europe.py` refreshes the two UEFA tables independently during the same run. A failed competition keeps its previous JSON and timestamp. The browser links to UEFA if a table is missing or belongs to an earlier season. If all six forecasts fail, the refresh fails.
 3. The complete staged dataset (fresh + retained) must pass `scripts/validate_site_data.py` before `scripts/state.sh push` (R2), `scripts/state.sh d1` (non-blocking), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deploy.
 4. Additive fields are backwards-compatible. Removing/renaming fields, changing units/tuple order or tightening nullability requires updating validator, exporter, consumers, tests and retained data together.
 
