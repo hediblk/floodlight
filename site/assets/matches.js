@@ -29,7 +29,7 @@ export function loadExtra() {
     const sched = raw && clubs?.season && raw.season === clubs.season ? raw : null;
     const out = enrichSchedule(sched, clubs?.clubs || [], matchups);
     extraMeta = Object.fromEntries(out.comps.map((c) => [c.slug, c]));
-    return out;
+    return { ...out, season: sched?.season, generated_at: sched?.generated_at };
   });
 }
 
@@ -184,7 +184,7 @@ function renderDay() {
   if (slide && !still.matches) $("m-day").animate([{ opacity: 0, transform: `translateX(${Math.sign(slide.days) * 28}px)` }, { opacity: 1, transform: "none" }], SLIDE);
 }
 
-function cupCard(t) {
+export function cupBoard(t) {
   const top = t.contenders[0]?.trophy || 1;
   const pc1 = (p) => `${(p * 100).toFixed(1)}%`;
   const rows = t.contenders.map((c) => {
@@ -192,6 +192,10 @@ function cupCard(t) {
     const mid = t.format === "final" ? pct(c.reg90 * 100) : c.inFinal ? '<span class="cup-in">In final</span>' : pct(c.final * 100);
     return `<tr><td class="l">${club}</td><td>${mid}</td><td><span class="cup-p"><i style="background:${bulb(c.trophy, top)}"></i><b>${pc1(c.trophy)}</b></span></td></tr>`;
   });
+  return boardTable(["Club", t.format === "final" ? "90 min" : "Final", "Trophy"], rows, { cls: "stats cup-board", leftFirst: true, raw: true });
+}
+
+function cupCard(t) {
   let line = `${shortDate(t.nextKickoff)} · ${t.rules}.`;
   if (t.format === "semis") {
     const parts = t.branches.map((b) => (b.decided
@@ -202,7 +206,7 @@ function cupCard(t) {
   const jump = `#matches/${dayKey(new Date(t.nextKickoff))}?comp=${t.comp}`;
   const sub = t.format === "final" ? shortDate(t.nextKickoff) : `${t.contenders.length} clubs · ${shortDate(t.nextKickoff)}`;
   return `<section class="cup-card"><div class="cup-head"><h3>${esc(t.label)}</h3><a class="more" href="${jump}">${esc(sub)} →</a></div>
-    ${boardTable(["Club", t.format === "final" ? "90 min" : "Final", "Trophy"], rows, { cls: "stats cup-board", leftFirst: true, raw: true })}
+    ${cupBoard(t)}
     <p class="note">${esc(line)}</p></section>`;
 }
 

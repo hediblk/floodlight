@@ -10,7 +10,7 @@ const TWO_LEG_SEMI_DIRECT_EARLY = new Set(["carabao-cup", "coppa-italia"]);
 
 const normStage = (s) => (s || "").trim().toLowerCase();
 const isFinalStage = (s) => /^final$/i.test((s || "").trim());
-const isSemiStage = (s) => /semi-?finals?/i.test(s || "");
+export const isSemiStage = (s) => /semi-?finals?/i.test(s || "");
 const isKoStage = (s) => /qual|play-?off|round of \d+|last \d+|quarter-?final|semi-?final|^final$/i.test((s || "").trim());
 const isFinished = (m) => m.status === "FINISHED" && Array.isArray(m.score);
 const canForecast = (m, now) => !m.score && m.status !== "IN_PLAY" && !PENDING[m.reported || m.status] && Date.parse(m.kickoff) > now;
@@ -81,7 +81,7 @@ function pairTwoLegs(compMatches, comp) {
   return pairs;
 }
 
-function winnerOf(tieMatches) {
+export function winnerOf(tieMatches) {
   if (!tieMatches.every(isFinished)) return null;
   const [m0, m1] = tieMatches;
   if (tieMatches.length === 1) {
