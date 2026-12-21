@@ -96,6 +96,21 @@ def routes(data):
         menu = [("#others-toggle", "#others-toggle[aria-expanded=true]", f'#others-list a[href="#{slug}"][aria-current=true]:visible'),
                 ("#others-toggle", "#others-list[hidden]", None)]
         found.append((f"#{slug}", selectors, ["#europe td.club"] if current else [], "#europe .eu-detail li", menu))
+    schedule = load("schedule.json")
+    extra = schedule["matches"] if schedule and schedule["season"] == clubs_data["season"] else []
+    for slug in ("supercopa-de-espana", "supercoppa-italiana", "community-shield", "trophee-des-champions", "german-supercup", "uefa-super-cup"):
+        games = [m for m in extra if m["comp"] == slug and m["status"] != "CANCELLED"]
+        selectors = [f'#others-list a[href="#{slug}"][aria-current=true]']
+        if not games:
+            found.append((f"#{slug}", selectors + ['#super-cup [role=status]:not(:has-text("Loading"))'], [], None))
+            continue
+        tie = f'#super-cup a.tie[href$="comp={slug}"]'
+        selectors += ["#super-cup .hero h1", tie]
+        if all("semi" in m.get("stage", "").lower() for m in games):
+            selectors += ["#super-cup .cup-semis .tie", "#super-cup .tie.direct"]
+        if any(m["status"] == "TIMED" and datetime.fromisoformat(m["kickoff"]) <= datetime.fromisoformat(origin) for m in games):
+            selectors.append('#super-cup .cup-round:has-text("Result pending")')
+        found.append((f"#{slug}", selectors, [tie], [f'#m-day .mrow[data-c="{slug}"]', f'#m-chips [data-comp="{slug}"][aria-pressed=true]']))
     scorecard = load("scorecard.json")
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
@@ -271,13 +286,28 @@ def visit(context, url, origin, selectors, rows, opened, interactions=(), *, pho
     if page.evaluate(HORIZONTAL_OVERFLOW):
         problems.append("page scrolls horizontally")
     if row := next((page.locator(s).first for s in rows if page.locator(s).count()), None):
+        board = None
+        if page.locator("#super-cup:visible").count():
+            board = page.locator("#super-cup .cup-board tbody tr").all_text_contents()
+            toggle = page.locator("#others-toggle")
+            if toggle.text_content() != page.locator("#others-list [aria-current=true]").text_content():
+                problems.append("Others does not show the selected super cup")
+            activate(toggle, phone)
+            activate(page.locator("#others-list h3").last, phone)
+            page.keyboard.press("Escape")
+            if page.locator("#others-list").is_visible():
+                problems.append("Escape did not close Others")
         activate(row, phone)
         page.wait_for_load_state("networkidle")
+        for s in (opened if isinstance(opened, list) else [opened]):
+            try:
+                page.locator(s).first.wait_for(state="attached", timeout=3000)
+            except PlaywrightTimeout:
+                problems.append(f"clicking a row did not open {s}")
+        if board is not None and board != page.locator("#m-cups .cup-board tbody tr").all_text_contents():
+            problems.append("Super cup trophy chances differ from Matches")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("page scrolls horizontally after opening a row or switching views")
-        for s in (opened if isinstance(opened, list) else [opened]):
-            if not page.locator(s).count():
-                problems.append(f"clicking a row did not open {s}")
         if page.locator(".mp-modes [data-mode=before][aria-pressed=true]").count():
             if page.locator(".mp-stats, .mp-where").count():
                 problems.append("Post-match stats are visible in Before mode")
