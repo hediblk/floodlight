@@ -88,6 +88,14 @@ def routes(data):
         if has_finished(slug):
             sels.append('#table tbody tr.row td.vsm[title*="finished games with a forecast"]')
         found.append((f"#{slug}", sels, ["#table tr.row"], "#table tr.detail"))
+    for slug, label in (("europa-league", "Europa League"), ("conference-league", "Conference League")):
+        table = load(f"standings/{slug}.json")
+        current = table and table["season"] == clubs_data["season"]
+        selectors = [f'#others-toggle:has-text("{label}")',
+                     '#europe tr[data-index="35"]' if current else '#europe [role=status] a:has-text("UEFA standings")']
+        menu = [("#others-toggle", "#others-toggle[aria-expanded=true]", f'#others-list a[href="#{slug}"][aria-current=true]:visible'),
+                ("#others-toggle", "#others-list[hidden]", None)]
+        found.append((f"#{slug}", selectors, ["#europe td.club"] if current else [], "#europe .eu-detail li", menu))
     scorecard = load("scorecard.json")
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
@@ -234,7 +242,7 @@ def download_cards(page, phone):
 def visit(context, url, origin, selectors, rows, opened, interactions=(), *, phone=False):
     problems = []
     page = context.new_page()
-    optional = lambda u: ("/data/match/" in u or "/data/notes/" in u or "/ratings/" in u or "/data/squads/" in u
+    optional = lambda u: ("/data/match/" in u or "/data/notes/" in u or "/ratings/" in u or "/data/squads/" in u or "/data/standings/" in u
                           or u.split("?")[0].endswith(("/data/highlights.json", "/data/schedule.json")))
     attach_listeners(page, problems, optional=optional)
     page.clock.set_fixed_time(datetime.fromisoformat(origin))

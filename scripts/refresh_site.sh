@@ -22,6 +22,7 @@ if [[ -n "$fresh" ]]; then
 fi
 python scripts/build_insights.py --data "$candidate/data" || warn "Club profiles and highlights failed; keeping previous files."
 python scripts/build_schedule.py --data "$candidate/data" || warn "Extra competition schedule refresh failed; keeping previous schedule file."
+python scripts/build_europe.py --data "$candidate/data" || warn "UEFA standings refresh incomplete; keeping prior tables for failed competitions."
 
 if [[ "${ENABLE_BACKTEST:-0}" == 1 ]]; then
   python scripts/build_backtest_data.py --current-only --site-data "$candidate/data" \

@@ -3,7 +3,7 @@
 **[floodlightstats.com](https://floodlightstats.com/)** — daily football forecasts for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1 and the Champions League, refreshed at 01:00 UTC.
 
 - **Home:** weekly recap, biggest upset, race leaders, games that matter, power ranking, strength map, Champions League run-in and track record.
-- **Tables:** projected standings, points vs average opponent strength, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket.
+- **Tables:** projected standings, points vs average opponent strength, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket. Under **Others**, the Europa League and Conference League show UEFA league-phase standings and each club's fixtures and results.
 - **Matches:** daily fixtures, 1X2 probabilities, likeliest scores, stakes and match pages with shots, stats, timelines and UEFA activity maps.
 - **Clubs:** European strength ranking with weekly movement, club profiles, playing styles and EA-rated Squad views.
 - **What if:** in-browser matchup simulator for single games, neutral venues, two-leg ties and finals with strength sliders.
@@ -92,12 +92,12 @@ The offline browser check runs in Chromium on desktop and in a 375 × 844 phone 
 
 1. `scripts/state.sh pull` to fetch R2 state (`site/data/` and `data/`).
 2. `scripts/archive_odds.py` and `scripts/archive_results.py` (daily odds + ESPN EL/ECL results).
-3. `scripts/refresh_site.sh`, which runs `scripts/build_site_data.py --refresh` (in-process forecasts + history/receipts/ratings/notes), `scripts/fetch_events.py` (ESPN + UEFA match detail and UCL xG), `scripts/build_insights.py` (`profiles.json` + `highlights.json`), optional `scripts/build_squads.py` and optional `scripts/build_backtest_data.py` when `ENABLE_BACKTEST=1`. Failed competitions retain prior published JSON and timestamps.
+3. `scripts/refresh_site.sh`, which runs `scripts/build_site_data.py --refresh` (in-process forecasts + history/receipts/ratings/notes), `scripts/fetch_events.py` (ESPN + UEFA match detail and UCL xG), `scripts/build_insights.py` (`profiles.json` + `highlights.json`), `scripts/build_schedule.py` (club calendars), `scripts/build_europe.py` (UEFA standings and fixtures), optional `scripts/build_squads.py` and optional `scripts/build_backtest_data.py` when `ENABLE_BACKTEST=1`. Failed competitions retain prior published JSON and timestamps.
 4. `scripts/validate_site_data.py`, `scripts/state.sh push` (R2), `scripts/state.sh d1` (D1 query tables), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deployment ([ADR 0006](docs/adr/0006-cloudflare-hosting.md)).
 
 The last step's checks and deployment live in the shared [deploy workflow](.github/workflows/deploy.yml), which the [tennis refresh](docs/tennis-refresh.md) also uses. Tennis is off unless the repository variable `ENABLE_TENNIS` is `preview` or `live`, and its data has its own R2 archive (`scripts/state.sh pull tennis`).
 
-Local preview: `scripts/state.sh pull && python3 -m http.server -d site 8000`.
+Local preview: `scripts/state.sh pull && python3 -m http.server -d site 8000`. To refresh just the Europa and Conference League tables locally after pulling state, run `PYTHONDONTWRITEBYTECODE=1 python scripts/build_europe.py`.
 
 ## Data quirks and limits
 
