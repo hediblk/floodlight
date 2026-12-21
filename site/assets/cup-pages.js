@@ -208,8 +208,9 @@ export async function showCup(comp) {
     stages.get(name).games.push(m);
   }
   const rounds = [...stages.values()];
+  const ongoing = rounds.findIndex((r) => r.games.some((m) => !m.score));
   if (last) rounds.push(last);
-  const current = rounds.indexOf(last || rounds.find((r) => r.games.some((m) => !m.score)) || rounds.at(-1));
+  const current = ongoing < 0 ? rounds.length - 1 : ongoing;
   const options = rounds.map((r, i) => [i, r.name]);
   const note = domestic && !draw ? "Only fixtures involving tracked clubs are available. " : "";
   root.innerHTML = `<div id="cup-hero"></div>

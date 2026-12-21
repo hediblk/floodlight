@@ -271,11 +271,14 @@ def build_cup(data_dir, season, espn_slug, espn_to_club):
     slug = COMP_MAP[espn_slug][0]
     year = int(season[:4])
     matches = []
+    limit = 300
     # Scoreboards span calendar years. The team calendars omit ties between two untracked clubs.
     for calendar_year in (year, year + 1):
-        board = fetch_json(f"{ESPN_SITE}/{espn_slug}/scoreboard", {"dates": calendar_year, "limit": 300})
+        board = fetch_json(f"{ESPN_SITE}/{espn_slug}/scoreboard", {"dates": calendar_year, "limit": limit})
         if board["leagues"][0]["slug"] != espn_slug:
             raise ValueError("wrong ESPN competition")
+        if len(board["events"]) >= limit:
+            raise ValueError(f"{calendar_year} scoreboard reached the {limit}-event limit")
         for event in board["events"]:
             if event["season"]["year"] != year:
                 continue
@@ -298,6 +301,13 @@ def build_schedule(data_dir, workers=6):
     season = clubs_file["season"]
     year = int(season[:4])
     espn_to_club, domestic = map_espn_clubs(clubs_file["clubs"])
+    for code, slug, _, _ in EXTRA_COMPS:
+        if slug in DOMESTIC_CUPS:
+            try:
+                build_cup(data_dir, season, code, espn_to_club)
+            except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
+                print(f"WARNING: {slug} draw refresh failed, keeping the previous file: {exc}")
+
     domestic_ids = {club["id"] for _, club in domestic}
     core_keys = load_core_keys(data_dir)
     by_id, stop = {}, threading.Event()
@@ -333,12 +343,6 @@ def build_schedule(data_dir, workers=6):
     dest = data_dir / "schedule.json"
     guard_finished_history(dest, season, matches)
     write_json(dest, payload)
-    for code, slug, _, _ in EXTRA_COMPS:
-        if slug in DOMESTIC_CUPS:
-            try:
-                build_cup(data_dir, season, code, espn_to_club)
-            except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
-                print(f"WARNING: {slug} draw refresh failed, keeping the previous file: {exc}")
     finished = sum(1 for m in matches if m["status"] == "FINISHED")
     print(f"Schedule: {len(matches)} matches ({finished} finished, {len(matches) - finished} upcoming) across {len(competitions)} competitions for {len(domestic)} clubs")
     return payload

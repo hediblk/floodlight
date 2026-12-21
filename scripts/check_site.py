@@ -103,12 +103,16 @@ def routes(data):
     schedule = load("schedule.json")
     extra = schedule["matches"] if schedule and schedule["season"] == clubs_data["season"] else []
     for slug in (*DOMESTIC_CUPS, "supercopa-de-espana", "supercoppa-italiana", "community-shield", "trophee-des-champions", "german-supercup", "uefa-super-cup"):
-        games = [m for m in extra if m["comp"] == slug]
+        tracked = {m["id"]: m for m in extra if m["comp"] == slug}
         draw = load(f"cups/{slug}.json")
         if draw and draw["season"] == clubs_data["season"]:
             # A retained draw can be a round behind the tracked schedule.
-            games = games + draw["matches"] if not schedule or draw["generated_at"] > schedule["generated_at"] else draw["matches"] + games
-        games = [m for m in {m["id"]: m for m in games}.values() if m["status"] != "CANCELLED"]
+            newer = not schedule or draw["generated_at"] > schedule["generated_at"]
+            for match in draw["matches"]:
+                old = tracked.get(match["id"])
+                if not old or match.get("score") or (newer and not old.get("score")):
+                    tracked[match["id"]] = match
+        games = [m for m in tracked.values() if m["status"] != "CANCELLED"]
         selectors = [f'#others-list a[href="#{slug}"][aria-current=true]']
         if not games:
             found.append((f"#{slug}", selectors + ['#cup-view [role=status]:not(:has-text("Loading"))'], [], None))
@@ -118,17 +122,18 @@ def routes(data):
         semis = [m for m in games if "semi" in m.get("stage", "").lower()]
         final = any(m.get("stage", "").strip().lower() == "final" for m in games)
         interactions = []
-        if slug in DOMESTIC_CUPS and not semis and not final:
+        pending = any(not m.get("score") and m not in semis and m.get("stage", "").lower() != "final" for m in games)
+        if slug in DOMESTIC_CUPS and (pending or not (semis or final)):
             selectors.append("#cup-bracket .cup-grid .tie")
             if len({m.get("stage") for m in games}) > 1:
                 first = '#cup-rounds [data-round="0"]'
                 interactions.append((first, first + '[aria-pressed=true]', "#cup-bracket .cup-grid .tie"))
-        elif slug not in DOMESTIC_CUPS:
-            selectors.append(tie)
-        if semis and not final:
-            selectors += ["#cup-view .cup-feeders .tie", "#cup-view .tie.direct"]
-        if len(semis) == 4:
-            selectors.append("#cup-view .cup-feeders > .tie:nth-child(2):last-child .cup-date:last-child")
+        else:
+            selectors.append(tie if slug not in DOMESTIC_CUPS else "#cup-bracket .cup-layout .tie")
+            if semis and not final:
+                selectors += ["#cup-view .cup-feeders .tie", "#cup-view .tie.direct"]
+            if len(semis) == 4:
+                selectors.append("#cup-view .cup-feeders > .tie:nth-child(2):last-child .cup-date:last-child")
         if slug not in DOMESTIC_CUPS and any(m["status"] == "TIMED" and datetime.fromisoformat(m["kickoff"]) <= datetime.fromisoformat(origin) for m in games):
             selectors.append('#cup-view .tie:has-text("Result pending")')
         found.append((f"#{slug}", selectors, [tie], [f'#m-day .mrow[data-c="{slug}"]', f'#m-chips [data-comp="{slug}"][aria-pressed=true]'], interactions))
