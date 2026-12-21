@@ -13,6 +13,7 @@ COMPETITIONS = {
 }
 LEAGUE_SLUGS = tuple(s for s in COMPETITIONS if s != "champions-league")
 EUROPE_ROUNDS = {"europa-league": 8, "conference-league": 6}
+DOMESTIC_CUPS = ("fa-cup", "carabao-cup", "copa-del-rey", "dfb-pokal", "coppa-italia", "coupe-de-france")
 COMP_CODES = ("PL", "PD", "BL1", "SA", "FL1")
 INDEX_FIELDS = ("slug", "code", "name", "country", "season", "generated_at")
 PROFILE_METRICS = frozenset({
@@ -292,7 +293,6 @@ SCHEDULE_COMP = obj({"slug": SLUG, "label": STR, "short": STR}, strict=True)
 
 
 def check_schedule_match(v, c):
-    require(v["home_id"] is not None or v["away_id"] is not None, f"{c}: at least one club ID is required")
     require(v["home_id"] is None or v["home_id"] != v["away_id"], f"{c}: home_id equals away_id")
     if v["status"] == "FINISHED":
         require("score" in v, f"{c}: missing required property 'score'")
@@ -304,13 +304,13 @@ def check_schedule_match(v, c):
         require("pens" in v, f"{c}: ended == 'PEN' requires pens")
 
 
-SCHEDULE_MATCH = obj(
-    {"id": POS_INT, "comp": SLUG, "kickoff": ts, "status": enum("FINISHED", "TIMED", "POSTPONED", "SUSPENDED", "CANCELLED", "IN_PLAY"),
-     "home": STR, "away": STR, "home_id": ID, "away_id": ID},
-    {"score": SCORE, "stage": STR, "neutral": is_bool, "ended": enum("AET", "PEN"), "pens": SCORE},
-    strict=True,
-    extra=check_schedule_match,
-)
+FIXTURE = {
+    "id": POS_INT, "comp": SLUG, "kickoff": ts, "status": enum("FINISHED", "TIMED", "POSTPONED", "SUSPENDED", "CANCELLED", "IN_PLAY"),
+    "home": STR, "away": STR, "home_id": ID, "away_id": ID,
+}
+FIXTURE_OPTIONS = {"score": SCORE, "neutral": is_bool, "ended": enum("AET", "PEN"), "pens": SCORE}
+SCHEDULE_MATCH = obj(FIXTURE, {**FIXTURE_OPTIONS, "stage": STR}, strict=True, extra=check_schedule_match)
+CUP_MATCH = obj({**FIXTURE, "stage": STR}, {**FIXTURE_OPTIONS, "provisional": is_bool}, strict=True, extra=check_schedule_match)
 
 
 MATCH_OBJ = obj(
@@ -553,6 +553,9 @@ FAMILIES = {
         "competitions": arr(SCHEDULE_COMP),
         "matches": arr(SCHEDULE_MATCH),
     }, strict=True),
+    "cup": obj({
+        "slug": enum(*DOMESTIC_CUPS), "season": SEASON, "generated_at": ts, "matches": arr(CUP_MATCH, 1),
+    }, strict=True),
     "standings": obj({
         "slug": enum(*EUROPE_ROUNDS), "season": SEASON, "generated_at": ts,
         "teams": arr(obj({
@@ -699,6 +702,7 @@ def validate_schedule(data):
     require(not overlap, f"schedule duplicates core competitions {sorted(overlap)}")
     unique(data["matches"], "id")
     for match in data["matches"]:
+        require(match["home_id"] is not None or match["away_id"] is not None, "schedule: at least one club ID is required")
         require(match["comp"] in comp_slugs, f"schedule match {match['id']}: unknown competition {match['comp']!r}")
 
 
@@ -714,6 +718,10 @@ def validate_payload(data, family):
         validate_competition(data)
     elif family == "index":
         unique(data, "slug")
+    elif family == "cup":
+        unique(data["matches"], "id")
+        for match in data["matches"]:
+            require(match["comp"] == data["slug"], f"wrong cup for match {match['id']}")
     elif family == "clubs":
         unique(data["clubs"], "id")
     elif family in CHECKS:
@@ -733,6 +741,8 @@ def file_family(path):
         return "backtest"
     if len(parts) == 2 and parts[0] == "standings" and path.stem in EUROPE_ROUNDS:
         return "standings"
+    if len(parts) == 2 and parts[0] == "cups" and path.stem in DOMESTIC_CUPS:
+        return "cup"
     if len(parts) == 2 and parts[0] in ("matches", "notes") and path.stem in COMPETITIONS:
         return parts[0]
     if (len(parts) == 4 and parts[0] == "match" and parts[1].isdigit()
@@ -767,7 +777,7 @@ def validate_site_data(data_dir, *, site_dir=None):
             family = file_family(relative)
             data = json.loads(path.read_text(), parse_constant=reject_constant)
             validate_payload(data, family)
-            if family in ("league", "ucl", "matches", "history", "forecast_receipts", "standings"):
+            if family in ("league", "ucl", "matches", "history", "forecast_receipts", "standings", "cup"):
                 require(data["slug"] == path.stem, "slug differs from filename")
             if family in ("league", "ucl"):
                 require(data["code"] == COMPETITIONS[path.stem], "competition code differs from slug")
@@ -844,12 +854,14 @@ def validate_site_data(data_dir, *, site_dir=None):
             if club is None or club["id"] != data["club_id"]:
                 errors.append(f"{name}: squad identity differs from clubs.json")
     clubs_by_id = {club["id"]: club for club in files.get("clubs.json", {}).get("clubs", [])}
-    if "schedule.json" in files and clubs_by_id and files["schedule.json"]["season"] == files["clubs.json"]["season"]:
-        for match in files["schedule.json"]["matches"]:
+    for name in ["schedule.json", *(f"cups/{slug}.json" for slug in DOMESTIC_CUPS)]:
+        if name not in files or not clubs_by_id or files[name]["season"] != files["clubs.json"]["season"]:
+            continue
+        for match in files[name]["matches"]:
             for side in ("home_id", "away_id"):
                 cid = match[side]
                 if cid is not None and cid not in clubs_by_id:
-                    errors.append(f"schedule.json: match {match['id']} references unknown {side} {cid}")
+                    errors.append(f"{name}: match {match['id']} references unknown {side} {cid}")
     for crest in files.get("crests.json", {}).values():
         if not (site_dir / crest["path"]).is_file():
             errors.append(f"crests.json: missing asset {crest['path']}")

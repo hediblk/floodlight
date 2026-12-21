@@ -1,8 +1,15 @@
-import { $, esc, clubName, dayKey, when, pct1, setStatus, callScore } from "./core.js";
-import { isFinalStage, isSemiStage, pairTwoLegs, winnerOf } from "./cups.js";
+import { $, esc, chips, clubName, dayKey, when, utcDate, getJSON, pct1, setStatus, callScore } from "./core.js";
+import { isFinalStage, isSemiStage, pairTwoLegs, tieRule, winnerOf } from "./cups.js";
 import { cupBoard, loadExtra, PENDING } from "./matches.js";
 
-export const CUPS = [{ slug: "carabao-cup", label: "Carabao Cup" }];
+export const CUPS = [
+  { slug: "fa-cup", label: "FA Cup" },
+  { slug: "carabao-cup", label: "Carabao Cup" },
+  { slug: "copa-del-rey", label: "Copa del Rey" },
+  { slug: "dfb-pokal", label: "DFB-Pokal" },
+  { slug: "coppa-italia", label: "Coppa Italia" },
+  { slug: "coupe-de-france", label: "Coupe de France" },
+];
 export const SUPER_CUPS = [
   { slug: "supercopa-de-espana", label: "Supercopa de España" },
   { slug: "supercoppa-italiana", label: "Supercoppa Italiana" },
@@ -14,6 +21,11 @@ export const SUPER_CUPS = [
 
 const matchLink = (m) => `#matches/${dayKey(new Date(m.kickoff))}?comp=${m.comp}`;
 const missingShootout = "Shootout result unavailable";
+const fixtureTime = (m) => m.provisional ? `${utcDate(m.kickoff)} · provisional` : when(m.kickoff);
+
+function fixture(m, cls, content) {
+  return m.extra ? `<a class="${cls}" href="${matchLink(m)}">${content}</a>` : `<div class="${cls}">${content}</div>`;
+}
 
 function matchStatus(m) {
   if (m.score) return "";
@@ -41,9 +53,8 @@ function game(m, title) {
     values = final ? [home, away] : [pct1(home), pct1(away)];
     if (home !== away) highlight = home > away ? m.home : m.away;
   }
-  return `<a class="tie" href="${matchLink(m)}">
-    <span class="cup-round">${title} <span>${label}</span></span>${sides(m, values, highlight)}
-    <span class="cup-date">${when(m.kickoff)} <span aria-hidden="true">→</span></span></a>`;
+  return fixture(m, "tie", `<span class="cup-round">${esc(title)} <span>${label}</span></span>${sides(m, values, highlight)}
+    <span class="cup-date">${fixtureTime(m)}${m.extra ? ' <span aria-hidden="true">→</span>' : ""}</span>`);
 }
 
 function twoLegTie(legs, title, winner) {
@@ -54,7 +65,7 @@ function twoLegTie(legs, title, winner) {
   else if (!next) {
     label = winner ? "Aggregate" : missingShootout;
     values = [a.score[0] + b.score[1], a.score[1] + b.score[0]];
-  } else if (!label && next.ko) {
+  } else if (!label && next.ko && legs.every((m) => m.extra)) {
     label = "To advance";
     const p = next === a ? next.ko.homeP : next.ko.awayP;
     values = [pct1(p), pct1(1 - p)];
@@ -62,8 +73,8 @@ function twoLegTie(legs, title, winner) {
   }
   const links = legs.map((m, i) => {
     const extra = m.pens ? ` · ${m.pens.join("–")} pens` : m.ended === "AET" ? " AET" : "";
-    const result = m.score ? m.score.join("–") + extra : matchStatus(m) || when(m.kickoff);
-    return `<a class="cup-date" href="${matchLink(m)}">${b ? `Leg ${i + 1} · ` : ""}At ${esc(m.home)}<span>${result} →</span></a>`;
+    const result = m.score ? m.score.join("–") + extra : matchStatus(m) || fixtureTime(m);
+    return fixture(m, "cup-date", `${b ? `Leg ${i + 1} · ` : ""}At ${esc(m.home)}<span>${result}${m.extra ? " →" : ""}</span>`);
   });
   return `<div class="tie"><span class="cup-round">${title} <span>${label}</span></span>
     ${sides(a, values, highlight)}${links.join("")}</div>`;
@@ -78,7 +89,7 @@ function finalSlots(winners) {
     <span class="cup-date">Fixture to be confirmed</span></div>`;
 }
 
-function headline(comp, season, { final, status, trophy }) {
+function headline(comp, season, { final, status, trophy, round }) {
   const winner = final && winnerOf([final]);
   const lead = winner || trophy?.contenders[0];
   let caption, number = "";
@@ -92,13 +103,85 @@ function headline(comp, season, { final, status, trophy }) {
     number = `${Math.round(lead.trophy * 100)}<sup>%</sup>`;
     const path = lead.opp ? `vs ${esc(lead.opp)}` : lead.inFinal ? "In the final" : pct1(lead.final) + " to reach the final";
     caption = `<b>Trophy favourite</b> · ${path}`;
+  } else if (round) {
+    const left = round.games.filter((m) => !m.score).length;
+    number = left || round.games.length;
+    caption = `<b>${esc(round.name)}</b> · ${number === 1 ? "Tie" : "Ties"} ${left ? "to play" : "played"}`;
   } else {
     caption = status || "Trophy chances unavailable";
   }
-  return `<fieldset class="frame hero"><legend>${comp.label} · ${esc(season)}</legend>
+  return `<fieldset class="frame hero${round ? " cup-count" : ""}"><legend>${comp.label} · ${esc(season)}</legend>
     <div class="hero-in"><div class="who"><h1>${lead ? clubName(lead.id, lead.name, "hero") : comp.label}</h1>
       <p class="caption">${caption}</p></div>${number ? `<div class="numeral on">${number}</div>` : ""}
     </div></fieldset>`;
+}
+
+function roundDraw(round, previous) {
+  // Follow known winners only. The order of fixtures cannot predict the next draw.
+  const through = new Map();
+  for (const m of previous?.games || []) {
+    const winner = winnerOf([m]);
+    if (winner) through.set(winner.id ?? winner.name, m);
+  }
+  const ties = round.games.map((m) => {
+    const tie = game(m, round.name);
+    const path = [through.get(m.home_id ?? m.home), through.get(m.away_id ?? m.away)].filter(Boolean);
+    if (!path.length) return tie;
+    return `<div class="cup-draw"><div class="cup-feeders">${path.map((g) => game(g, previous.name)).join("")}</div>${tie}</div>`;
+  });
+  return `<fieldset class="frame"><legend>${esc(round.name)} · ${ties.length} ${ties.length === 1 ? "tie" : "ties"}</legend>
+    <div class="cup-grid${through.size ? " cup-paths" : ""}">${ties.join("")}</div></fieldset>`;
+}
+
+function finals(comp, semis, final, tournaments) {
+  const twoLegs = tieRule(comp.slug, "Semifinals", semis)?.legs === 2;
+  const confirmed = final && ![final.home, final.away].includes("To be confirmed");
+  const tracked = confirmed ? final.extra : semis.length === (twoLegs ? 4 : 2) && semis.every((m) => m.extra);
+  const trophy = tracked ? tournaments.find((t) => t.comp === comp.slug && t.format === (confirmed ? "final" : "semis")
+    && Date.parse(t.nextKickoff) > Date.now()) : null;
+  const pairs = pairTwoLegs(semis, comp.slug);
+  const ties = [...new Set(semis.map((m) => pairs.get(m.id) || [m]))];
+  const winners = ties.map((legs) => twoLegs && legs.length < 2 ? null : winnerOf(legs));
+  const unresolved = ties.some((legs, i) => !winners[i] && (!twoLegs || legs.length === 2) && legs.every((m) => m.score));
+  const status = confirmed ? matchStatus(final) || (final.score && missingShootout)
+    : unresolved ? missingShootout : semis.map(matchStatus).find(Boolean);
+  const draw = ties.map((legs, i) => {
+    const title = `Semi-final ${i + 1}`;
+    return twoLegs ? twoLegTie(legs, title, winners[i]) : game(legs[0], title);
+  });
+  const html = `<div class="cup-layout">
+    <fieldset class="frame"><legend>${semis.length ? "Road to the final" : final.score ? "Result" : "Fixture"}</legend>
+      <div class="cup-draw">${draw.length ? `<div class="cup-feeders">${draw.join("")}</div>` : ""}
+        ${final ? game(final, "Final") : finalSlots(winners)}</div>
+    </fieldset>
+    ${trophy ? `<fieldset class="frame"><legend>Trophy chances</legend>${cupBoard(trophy)}
+      <p class="note">${final?.p ? `${pct1(final.p[1])} chance of a draw after 90 minutes. ` : ""}${esc(trophy.rules)}.</p></fieldset>` : ""}
+  </div>`;
+  return { name: semis.length ? "Semi-finals & final" : "Final", html, status, final, trophy };
+}
+
+function cupGames(slug, draw, extra) {
+  const byId = new Map(draw?.matches.map((m) => [m.id, m]));
+  const newerDraw = Date.parse(draw?.generated_at) > Date.parse(extra.generated_at);
+  for (const m of extra.matches) {
+    if (m.comp !== slug) continue;
+    const tie = byId.get(m.id);
+    if (!tie) {
+      byId.set(m.id, m);
+      continue;
+    }
+    const same = tie.kickoff === m.kickoff && tie.home === m.home && tie.away === m.away
+      && tie.status === m.status && Boolean(tie.neutral) === Boolean(m.neutral);
+    // Keep completed results and shootouts even when the other feed is still catching up.
+    if (tie.score && !m.score) continue;
+    if (tie.pens && !m.pens && String(tie.score) === String(m.score)) continue;
+    if (newerDraw && (!m.score || tie.score)) {
+      if (!same || String(tie.score) !== String(m.score)) continue;
+      if (tie.ended && (tie.ended !== m.ended || String(tie.pens) !== String(m.pens))) continue;
+    }
+    byId.set(m.id, { ...m, stage: m.stage || tie.stage, provisional: !m.score && same && tie.provisional });
+  }
+  return [...byId.values()].filter((m) => m.status !== "CANCELLED").sort((a, b) => a.kickoff.localeCompare(b.kickoff));
 }
 
 export async function showCup(comp) {
@@ -106,41 +189,56 @@ export async function showCup(comp) {
   root.dataset.slug = comp.slug;
   document.title = `${comp.label} · Floodlight`;
   root.innerHTML = '<p class="note" role="status">Loading draw…</p>';
-  const extra = await loadExtra();
+  const domestic = CUPS.includes(comp);
+  const [extra, file] = await Promise.all([
+    loadExtra(), domestic ? getJSON(`cups/${comp.slug}.json`).catch(() => null) : null,
+  ]);
   if (root.hidden || root.dataset.slug !== comp.slug) return;
-  setStatus(extra.generated_at);
-  const games = extra.matches.filter((m) => m.comp === comp.slug && m.status !== "CANCELLED");
+  const draw = file && file.season === extra.season ? file : null;
+  const updated = draw?.generated_at || extra.generated_at;
+  setStatus(updated);
+  const games = cupGames(comp.slug, draw, extra);
   if (!games.length) {
-    const message = extra.season ? `No confirmed ${comp.label} fixtures for this season.` : `The ${comp.label} schedule is unavailable.`;
+    const message = updated ? `No confirmed ${comp.label} fixtures for this season.` : `The ${comp.label} schedule is unavailable.`;
     root.innerHTML = `<p class="note" role="status">${message}</p>`;
     return;
   }
-  const carabao = comp.slug === "carabao-cup";
   const semis = games.filter((m) => isSemiStage(m.stage));
-  const final = games.find((m) => carabao ? isFinalStage(m.stage) : !isSemiStage(m.stage));
-  const pairs = pairTwoLegs(semis, comp.slug);
-  const ties = [...new Set(semis.map((m) => pairs.get(m.id) || [m]))];
-  const winners = ties.map((legs) => carabao && legs.length < 2 ? null : winnerOf(legs));
-  const unresolved = ties.some((legs, i) => !winners[i] && (!carabao || legs.length === 2) && legs.every((m) => m.score));
-  const status = final ? matchStatus(final) || (final.score && missingShootout)
-    : unresolved ? missingShootout : semis.map(matchStatus).find(Boolean);
-  const trophy = extra.tournaments.find((t) => t.comp === comp.slug && Date.parse(t.nextKickoff) > Date.now());
-  const draw = ties.map((legs, i) => {
-    const title = `Semi-final ${i + 1}`;
-    return carabao ? twoLegTie(legs, title, winners[i]) : game(legs[0], title);
-  });
-  const earlier = carabao ? games.filter((m) => !isSemiStage(m.stage) && m !== final).reverse() : [];
-  root.innerHTML = `${headline(comp, extra.season, { final, status, trophy })}
-    <div class="cup-layout">
-      <fieldset class="frame"><legend>${semis.length || !final ? "Road to the final" : final.score ? "Result" : "Fixture"}</legend>
-        <div class="cup-draw">${draw.length ? `<div class="cup-semis">${draw.join("")}</div>` : ""}
-          ${final ? game(final, "Final") : draw.length ? finalSlots(winners) : '<p class="note">Semi-final draw to be confirmed.</p>'}</div>
-        <p class="note">Select a game to open it in Matches. Updated ${when(extra.generated_at)}.</p>
-      </fieldset>
-      ${trophy ? `<fieldset class="frame"><legend>Trophy chances</legend>${cupBoard(trophy)}
-        <p class="note">${final?.p ? `${pct1(final.p[1])} chance of a draw after 90 minutes. ` : ""}${esc(trophy.rules)}.</p></fieldset>` : ""}
-    </div>
-    ${earlier.length ? `<details class="cup-earlier"><summary>Earlier rounds · ${earlier.length} tracked fixtures</summary>
-      <p class="note">Includes matches involving clubs we cover.</p><div class="cup-grid">
-      ${earlier.map((m) => game(m, esc(m.stage || "Cup tie"))).join("")}</div></details>` : ""}`;
+  const final = games.find((m) => domestic ? isFinalStage(m.stage) : !isSemiStage(m.stage));
+  const last = semis.length || final ? finals(comp, semis, final, extra.tournaments) : null;
+  const stages = new Map();
+  for (const m of games) {
+    if (isSemiStage(m.stage) || m === final) continue;
+    const name = m.stage || "Cup ties";
+    if (!stages.has(name)) stages.set(name, { name, games: [] });
+    stages.get(name).games.push(m);
+  }
+  const rounds = [...stages.values()];
+  const ongoing = rounds.findIndex((r) => r.games.some((m) => !m.score));
+  if (last) rounds.push(last);
+  const current = ongoing < 0 ? rounds.length - 1 : ongoing;
+  const options = rounds.map((r, i) => [i, r.name]);
+  const note = domestic && !draw ? "Only fixtures involving tracked clubs are available. " : "";
+  root.innerHTML = `<div id="cup-hero"></div>
+    ${rounds.length > 1 ? `<div class="chips" id="cup-rounds" role="group" aria-label="Round">${chips(options, current, "round")}</div>` : ""}
+    <div id="cup-bracket" aria-live="polite"></div>
+    <p class="note">${note}${games.some((m) => m.extra) ? "Games marked → open in Matches. " : ""}Updated ${when(updated)}.</p>`;
+  function select(i) {
+    const round = rounds[i];
+    $("cup-hero").innerHTML = headline(comp, extra.season, round === last ? last : { round });
+    $("cup-bracket").innerHTML = round.html || roundDraw(round, rounds[i - 1]);
+  }
+  select(current);
+  const nav = $("cup-rounds");
+  if (nav) {
+    const active = nav.querySelector('[aria-pressed="true"]');
+    nav.scrollLeft = active.offsetLeft + (active.offsetWidth - nav.clientWidth) / 2;
+    nav.onclick = (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      nav.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", "true");
+      select(+button.dataset.round);
+    };
+  }
 }
