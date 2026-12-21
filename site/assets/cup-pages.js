@@ -133,13 +133,17 @@ function roundDraw(round, previous) {
     <div class="cup-grid${through.size ? " cup-paths" : ""}">${ties.join("")}</div></fieldset>`;
 }
 
-function finals(comp, semis, final, trophy) {
+function finals(comp, semis, final, tournaments) {
   const twoLegs = tieRule(comp.slug, "Semifinals", semis)?.legs === 2;
+  const confirmed = final && ![final.home, final.away].includes("To be confirmed");
+  const tracked = confirmed ? final.extra : semis.length === (twoLegs ? 4 : 2) && semis.every((m) => m.extra);
+  const trophy = tracked ? tournaments.find((t) => t.comp === comp.slug && t.format === (confirmed ? "final" : "semis")
+    && Date.parse(t.nextKickoff) > Date.now()) : null;
   const pairs = pairTwoLegs(semis, comp.slug);
   const ties = [...new Set(semis.map((m) => pairs.get(m.id) || [m]))];
   const winners = ties.map((legs) => twoLegs && legs.length < 2 ? null : winnerOf(legs));
   const unresolved = ties.some((legs, i) => !winners[i] && (!twoLegs || legs.length === 2) && legs.every((m) => m.score));
-  const status = final ? matchStatus(final) || (final.score && missingShootout)
+  const status = confirmed ? matchStatus(final) || (final.score && missingShootout)
     : unresolved ? missingShootout : semis.map(matchStatus).find(Boolean);
   const draw = ties.map((legs, i) => {
     const title = `Semi-final ${i + 1}`;
@@ -153,7 +157,7 @@ function finals(comp, semis, final, trophy) {
     ${trophy ? `<fieldset class="frame"><legend>Trophy chances</legend>${cupBoard(trophy)}
       <p class="note">${final?.p ? `${pct1(final.p[1])} chance of a draw after 90 minutes. ` : ""}${esc(trophy.rules)}.</p></fieldset>` : ""}
   </div>`;
-  return { name: semis.length ? "Semi-finals & final" : "Final", html, status };
+  return { name: semis.length ? "Semi-finals & final" : "Final", html, status, final, trophy };
 }
 
 function cupGames(slug, draw, extra) {
@@ -162,16 +166,20 @@ function cupGames(slug, draw, extra) {
   for (const m of extra.matches) {
     if (m.comp !== slug) continue;
     const tie = byId.get(m.id);
-    if (tie) {
-      // Keep completed results and shootouts even when the other feed is still catching up.
-      if (tie.score && !m.score) continue;
-      if (tie.pens && !m.pens && String(tie.score) === String(m.score)) continue;
-      if (newerDraw && (!m.score || tie.score)) {
-        if (tie.kickoff !== m.kickoff || tie.home !== m.home || tie.away !== m.away || tie.status !== m.status) continue;
-        if (String(tie.score) !== String(m.score) || (tie.pens && String(tie.pens) !== String(m.pens))) continue;
-      }
+    if (!tie) {
+      byId.set(m.id, m);
+      continue;
     }
-    byId.set(m.id, { ...m, stage: m.stage || tie?.stage, provisional: !m.score && tie?.provisional });
+    const same = tie.kickoff === m.kickoff && tie.home === m.home && tie.away === m.away
+      && tie.status === m.status && Boolean(tie.neutral) === Boolean(m.neutral);
+    // Keep completed results and shootouts even when the other feed is still catching up.
+    if (tie.score && !m.score) continue;
+    if (tie.pens && !m.pens && String(tie.score) === String(m.score)) continue;
+    if (newerDraw && (!m.score || tie.score)) {
+      if (!same || String(tie.score) !== String(m.score)) continue;
+      if (tie.ended && (tie.ended !== m.ended || String(tie.pens) !== String(m.pens))) continue;
+    }
+    byId.set(m.id, { ...m, stage: m.stage || tie.stage, provisional: !m.score && same && tie.provisional });
   }
   return [...byId.values()].filter((m) => m.status !== "CANCELLED").sort((a, b) => a.kickoff.localeCompare(b.kickoff));
 }
@@ -197,9 +205,7 @@ export async function showCup(comp) {
   }
   const semis = games.filter((m) => isSemiStage(m.stage));
   const final = games.find((m) => domestic ? isFinalStage(m.stage) : !isSemiStage(m.stage));
-  const tracked = final ? final.extra : semis.every((m) => m.extra);
-  const trophy = tracked ? extra.tournaments.find((t) => t.comp === comp.slug && Date.parse(t.nextKickoff) > Date.now()) : null;
-  const last = semis.length || final ? finals(comp, semis, final, trophy) : null;
+  const last = semis.length || final ? finals(comp, semis, final, extra.tournaments) : null;
   const stages = new Map();
   for (const m of games) {
     if (isSemiStage(m.stage) || m === final) continue;
@@ -219,7 +225,7 @@ export async function showCup(comp) {
     <p class="note">${note}${games.some((m) => m.extra) ? "Games marked → open in Matches. " : ""}Updated ${when(updated)}.</p>`;
   function select(i) {
     const round = rounds[i];
-    $("cup-hero").innerHTML = headline(comp, extra.season, round === last ? { final, status: last.status, trophy } : { round });
+    $("cup-hero").innerHTML = headline(comp, extra.season, round === last ? last : { round });
     $("cup-bracket").innerHTML = round.html || roundDraw(round, rounds[i - 1]);
   }
   select(current);

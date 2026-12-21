@@ -121,13 +121,11 @@ def routes(data):
         selectors.append("#cup-view .hero h1")
         semis = [m for m in games if "semi" in m.get("stage", "").lower()]
         final = any(m.get("stage", "").strip().lower() == "final" for m in games)
-        interactions = []
         pending = any(not m.get("score") and m not in semis and m.get("stage", "").lower() != "final" for m in games)
         if slug in DOMESTIC_CUPS and (pending or not (semis or final)):
             selectors.append("#cup-bracket .cup-grid .tie")
             if len({m.get("stage") for m in games}) > 1:
-                first = '#cup-rounds [data-round="0"]'
-                interactions.append((first, first + '[aria-pressed=true]', "#cup-bracket .cup-grid .tie"))
+                selectors.append("#cup-rounds [aria-pressed=true]")
         else:
             selectors.append(tie if slug not in DOMESTIC_CUPS else "#cup-bracket .cup-layout .tie")
             if semis and not final:
@@ -136,7 +134,7 @@ def routes(data):
                 selectors.append("#cup-view .cup-feeders > .tie:nth-child(2):last-child .cup-date:last-child")
         if slug not in DOMESTIC_CUPS and any(m["status"] == "TIMED" and datetime.fromisoformat(m["kickoff"]) <= datetime.fromisoformat(origin) for m in games):
             selectors.append('#cup-view .tie:has-text("Result pending")')
-        found.append((f"#{slug}", selectors, [tie], [f'#m-day .mrow[data-c="{slug}"]', f'#m-chips [data-comp="{slug}"][aria-pressed=true]'], interactions))
+        found.append((f"#{slug}", selectors, [tie], [f'#m-day .mrow[data-c="{slug}"]', f'#m-chips [data-comp="{slug}"][aria-pressed=true]']))
     scorecard = load("scorecard.json")
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
@@ -289,6 +287,12 @@ def visit(context, url, origin, selectors, rows, opened, interactions=(), *, pho
     page.clock.set_fixed_time(datetime.fromisoformat(origin))
     page.goto(url, wait_until="networkidle")
     problems += [f"empty: nothing matches {s}" for s in selectors if not page.locator(s).count()]
+    if page.locator("#cup-rounds").count():
+        # Return to the active round before testing its links to Matches.
+        current = page.locator("#cup-rounds [aria-pressed=true]").get_attribute("data-round")
+        for index in ("1" if current == "0" else "0", current):
+            button = f'#cup-rounds [data-round="{index}"]'
+            interactions = [*interactions, (button, button + "[aria-pressed=true]", "#cup-bracket .tie")]
     for button, selected, content in interactions:
         button, value = button if isinstance(button, tuple) else (button, None)
         if not page.locator(button).count():
