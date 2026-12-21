@@ -256,10 +256,11 @@ TEAM_BASE = {
     "xpts": NUM, "p10": INT, "p90": INT, "xpos": num(lo=1), "title": PCT, "probs": arr(PCT, 1),
 }
 LEAGUE_TEAM = obj({**TEAM_BASE, "ucl": PCT, "europe": PCT, "releg": PCT})
-UCL_TEAM = obj({
-    **TEAM_BASE, "key": STR, "r16": PCT, "playoff": PCT, "out": PCT,
+EUROPE_PROBS = {
+    "r16": PCT, "playoff": PCT, "out": PCT, "title": PCT,
     "stages": obj({k: PCT for k in ("round16", "quarterfinal", "semifinal", "final")}),
-})
+}
+UCL_TEAM = obj({**TEAM_BASE, "key": STR, **EUROPE_PROBS})
 FIXTURE_NOTE = obj({"home": STR, "away": STR, "kickoff": OPT_TS, "reported_status": STR,
                     "used_status": STR, "score": OPT_STR, "reason": STR})
 TIE = obj({"team1": STR, "team2": STR, "winner": STR, "team1_id": ID, "team2_id": ID, "winner_id": ID,
@@ -560,7 +561,10 @@ FAMILIES = {
             "lost": NONNEG_INT, "gf": NONNEG_INT, "ga": NONNEG_INT,
         }), 36, 36),
         "matches": arr(obj({"md": POS_INT, "kickoff": ts, "home": POS_INT, "away": POS_INT}, {"score": SCORE})),
-    }),
+    }, {"forecast": obj({
+        "as_of": ts, "n_sim": POS_INT, "knockout_ids": arr(POS_INT, 0, 45, uniq=True), "bracket": BRACKET,
+        "teams": arr(obj({"uefa_id": POS_INT, "domestic_games": NONNEG_INT, "xpts": num(lo=0, hi=24), **EUROPE_PROBS}), 36, 36),
+    })}),
     "backtest": obj({
         "version": const(1), "season": num(lo=1900, hi=2200, integer=True), "generated_at": ts,
         "calibration_version": STR, "columns": BT_COLS,
@@ -588,10 +592,15 @@ def validate_competition(data):
     for column in zip(*(team["probs"] for team in teams)):
         close(sum(column), 100, rounding(size), "position column probability sum")
     if data["kind"] == "ucl":
-        for key, places in {"r16": 8, "playoff": 16, "out": 12, "title": 1}.items():
-            close(sum(team[key] for team in teams), places * 100, rounding(size), f"{key} place total")
-        final = data["bracket"]["stages"]["final"][0]
-        require(data["bracket"]["champion"] == final["winner"], "bracket champion differs from final winner")
+        validate_european_forecast(data)
+
+
+def validate_european_forecast(data):
+    teams = data["teams"]
+    for key, places in {"r16": 8, "playoff": 16, "out": 12, "title": 1}.items():
+        close(sum(team[key] for team in teams), places * 100, rounding(len(teams)), f"{key} place total")
+    final = data["bracket"]["stages"]["final"][0]
+    require(data["bracket"]["champion"] == final["winner"], "bracket champion differs from final winner")
 
 
 def validate_forecast(match, label):
@@ -649,6 +658,20 @@ def validate_standings(data):
     unique(teams, "club_id")
     require([t["rank"] for t in teams] == list(range(1, 37)), "expected UEFA ranks 1 to 36 in order")
     rounds = EUROPE_ROUNDS[data["slug"]]
+    if "forecast" in data:
+        forecast = data["forecast"]
+        require(data["slug"] == "europa-league", "unexpected forecast outside Europa League")
+        require({t["uefa_id"] for t in forecast["teams"]} == {t["uefa_id"] for t in teams}, "forecast clubs differ from standings")
+        require(datetime.fromisoformat(forecast["as_of"]) <= datetime.fromisoformat(data["generated_at"]), "forecast postdates table")
+        validate_european_forecast(forecast)
+        for stage, size in {"round16": 16, "quarterfinal": 8, "semifinal": 4, "final": 2}.items():
+            close(sum(t["stages"][stage] for t in forecast["teams"]), size * 100, rounding(36), f"{stage} place total")
+        for team in forecast["teams"]:
+            close(team["r16"] + team["playoff"] + team["out"], 100, rounding(3), "league phase chances")
+            stages = team["stages"]
+            require(team["r16"] <= stages["round16"] <= 100 - team["out"] + 0.01 and
+                    team["title"] <= stages["final"] <= stages["semifinal"] <= stages["quarterfinal"] <= stages["round16"],
+                    "inconsistent Europa League progression")
     slots = {(t["uefa_id"], md) for t in teams for md in range(1, rounds + 1)}
     results = {t["uefa_id"]: [] for t in teams}
     for m in data["matches"]:

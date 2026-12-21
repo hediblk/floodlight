@@ -193,9 +193,9 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
 .ko td.p { min-width: 70px; }
 
 /* ---------- UEFA league-phase standings ---------- */
-:is(#europe, #super-cup) .hero-in { min-height: 170px; gap: 16px; }
-:is(#europe, #super-cup) .numeral { font-size: clamp(120px, 19vw, 245px); margin: 0 0 .02em; }
-:is(#europe, #super-cup) .who h1 { font-size: clamp(36px, 7vw, 88px); }
+:is(#europe, #cup-view) .hero-in { min-height: 170px; gap: 16px; }
+:is(#europe, #cup-view) .numeral { font-size: clamp(120px, 19vw, 245px); margin: 0 0 .02em; }
+:is(#europe, #cup-view) .who h1 { font-size: clamp(36px, 7vw, 88px); }
 #europe .res:last-child { margin: 0; }
 #europe tr.panel { display: table-row; }
 .eu-country { display: inline-block; width: 38px; color: var(--dim); font: 500 11px var(--mono); vertical-align: middle; }
@@ -205,9 +205,9 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
 .eu-detail strong { color: var(--ink); }
 .eu-detail a { margin-top: 10px; }
 @media (max-width: 699px) {
-  :is(#europe, #super-cup) .hero-in { min-height: 0; }
-  :is(#europe, #super-cup) .caption { font-size: 11px; }
-  :is(#europe, #super-cup) .numeral { font-size: min(32vw, 150px); margin: 6px 0; mask-size: 6px 6px; }
+  :is(#europe, #cup-view) .hero-in { min-height: 0; }
+  :is(#europe, #cup-view) .caption { font-size: 11px; }
+  :is(#europe, #cup-view) .numeral { font-size: min(32vw, 150px); margin: 6px 0; mask-size: 6px 6px; }
   #europe .club { min-width: min(35vw, 130px); max-width: min(35vw, 130px); white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
   #europe tr.row .res { width: 15px; margin-right: 2px; }
   .eu-country { display: none; }
@@ -422,18 +422,23 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 .cup-p b { color: var(--ink); font-weight: 700; }
 .cup-in { font: 700 11px/1 var(--sign); letter-spacing: .12em; text-transform: uppercase; color: var(--amber-t); }
 
-/* ---------- Super cup brackets ---------- */
-#super-cup { container-type: inline-size; }
+/* ---------- Cup brackets ---------- */
+#cup-view { container-type: inline-size; }
 .cup-layout { display: grid; gap: 0 24px; }
 .cup-draw { display: grid; gap: 40px; align-items: center; }
 .cup-semis { display: grid; gap: 18px; position: relative; }
-.cup-draw .tie { display: block; text-decoration: none; }
-.cup-draw a.tie:hover, .cup-draw a.tie:focus-visible { border-color: var(--amber); }
-.cup-draw .tm { gap: 12px; padding: 8px 12px; font-size: 18px; cursor: inherit; }
-.cup-draw .tm em { font-size: 14px; white-space: nowrap; }
-.cup-draw .club-crest { width: 24px; height: 24px; }
-.cup-draw .club-name { gap: 10px; color: var(--ink-2); }
-.cup-draw .win .club-name { color: var(--ink); }
+#cup-view .tie { display: block; text-decoration: none; }
+#cup-view a.tie:hover, #cup-view a.tie:focus-visible { border-color: var(--amber); }
+#cup-view .tm { gap: 12px; padding: 8px 12px; font-size: 18px; cursor: inherit; }
+#cup-view .tm em { font-size: 14px; white-space: nowrap; }
+#cup-view .tm .club-crest { width: 24px; height: 24px; }
+#cup-view .tm .club-name { gap: 10px; color: var(--ink-2); }
+#cup-view .win .club-name { color: var(--ink); }
+.cup-earlier summary { cursor: pointer; color: var(--amber-t); padding: 12px 0; }
+.cup-earlier .cup-grid { margin: 16px 0; }
+a.cup-date { min-height: 36px; text-decoration: none; }
+a.cup-date span { white-space: nowrap; }
+a.cup-date:is(:hover, :focus-visible) { background: var(--panel); color: var(--ink); }
 .cup-round, .cup-date { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 12px; color: var(--dim); font-size: 11px; }
 .cup-round { background: var(--panel); color: var(--ink-2); font: 700 13px var(--sign); letter-spacing: .14em; text-transform: uppercase; }
 .cup-date { border-top: 1px solid var(--rule-2); }

@@ -215,6 +215,19 @@ def export_league(src, slug, code, name, country, zones):
     }
 
 
+def export_bracket(bracket, label, ids):
+    stages = {
+        stage: [{
+            "team1": label(t["team1"]), "team2": label(t["team2"]), "winner": label(t["winner"]),
+            "team1_id": ids.get(t["team1"]), "team2_id": ids.get(t["team2"]), "winner_id": ids.get(t["winner"]),
+            "advance": num(t["advance_probability"], 1), "observed": bool(t["observed"]),
+        } for t in ties]
+        for stage, ties in bracket["stages"].items()
+    }
+    return {"stages": stages, "champion": label(bracket["champion"]), "champion_id": ids.get(bracket["champion"]),
+            "note": bracket["draw_label"], "seeds": [label(t) for t in bracket.get("projected_league_order", [])[:24]]}
+
+
 def export_ucl(src):
     bundle = _source_bundle(src, "cl")
     summary, probs_map, bracket, meta = bundle["summary"], bundle["probs"], bundle["bracket"], bundle["meta"]
@@ -231,21 +244,12 @@ def export_ucl(src):
         "out": num(summary[key]["eliminated_pct"]),
         "stages": {s: num(summary[key][f"{s}_pct"]) for s in UCL_STAGES},
     } for key in order]
-    stages = {
-        stage: [{
-            "team1": label(t["team1"]), "team2": label(t["team2"]), "winner": label(t["winner"]),
-            "team1_id": ids.get(t["team1"]), "team2_id": ids.get(t["team2"]), "winner_id": ids.get(t["winner"]),
-            "advance": num(t["advance_probability"], 1), "observed": bool(t["observed"]),
-        } for t in ties]
-        for stage, ties in bracket["stages"].items()
-    }
     val = meta["league_validation"]
     return {
         **_competition_envelope("champions-league", "ucl", "CL", "Champions League", "Europe", meta, UCL_ZONES,
                                 val["finished"], val["remaining"], teams,
                                 data_cutoff=meta.get("data_cutoff") or meta["as_of"]),
-        "bracket": {"stages": stages, "champion": label(bracket["champion"]), "champion_id": ids.get(bracket["champion"]),
-                    "note": bracket["draw_label"], "seeds": [label(t) for t in bracket.get("projected_league_order", [])[:24]]},
+        "bracket": export_bracket(bracket, label, ids),
     }
 
 
@@ -879,12 +883,17 @@ def build_site(src, dest, *, history=True):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run forecasts in-process and export static site JSON.")
     parser.add_argument("--dest", type=Path, default=Path("site/data"))
-    parser.add_argument("--refresh", action="store_true", help="Accepted for compatibility; forecasts always run in-process")
+    parser.add_argument("--refresh", action="store_true", help="Also refresh UEFA standings and the Europa League forecast")
     parser.add_argument("--n-sim", type=int, default=10000)
     parser.add_argument("--fresh-out", type=Path, help="Optional file to write space-separated refreshed competition slugs")
     parser.add_argument("--history", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args(argv)
-    fresh = build_site(run_refresh_forecasts(args.n_sim), args.dest, history=args.history)
+    src = run_refresh_forecasts(args.n_sim)
+    fresh = build_site(src, args.dest, history=args.history)
+    if args.refresh:
+        from build_europe import refresh
+        if refresh(args.dest, inputs=src["cl"].inputs if "cl" in src else None, n_sim=args.n_sim):
+            _warn("UEFA refresh incomplete. Check the competition warnings above.")
     if args.fresh_out:
         args.fresh_out.write_text(" ".join(fresh) + "\n")
 
