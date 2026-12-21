@@ -29,7 +29,7 @@ export function loadExtra() {
     const sched = raw && clubs?.season && raw.season === clubs.season ? raw : null;
     const out = enrichSchedule(sched, clubs?.clubs || [], matchups);
     extraMeta = Object.fromEntries(out.comps.map((c) => [c.slug, c]));
-    return { ...out, season: sched?.season, generated_at: sched?.generated_at };
+    return { ...out, season: clubs?.season, generated_at: sched?.generated_at };
   });
 }
 

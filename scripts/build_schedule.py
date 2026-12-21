@@ -10,7 +10,7 @@ import time
 import requests
 
 from fetch_events import ESPN_SITE, LEAGUES, team_name, write_json
-from validate_site_data import COMPETITIONS, validate_payload
+from validate_site_data import COMPETITIONS, DOMESTIC_CUPS, validate_payload
 
 EXTRA_COMPS = [
     ("uefa.europa", "europa-league", "Europa League", "UEL"),
@@ -156,22 +156,27 @@ def is_neutral(comp_obj, espn_slug, stage):
     return False
 
 
-def parse_event(event, espn_to_club, domestic_ids, core_keys):
-    espn_slug = (event.get("league") or {}).get("slug") or ""
+def parse_event(event, espn_to_club, domestic_ids=(), core_keys=(), *, cup=None):
+    espn_slug = cup or (event.get("league") or {}).get("slug") or ""
     if espn_slug not in COMP_MAP:
         return None
     comp_obj = event["competitions"][0]
     sides = {row["homeAway"]: row for row in comp_obj["competitors"]}
     if "home" not in sides or "away" not in sides:
         return None
+    unknown = [side for side in ("home", "away") if is_placeholder(sides[side])]
+    if unknown:
+        if not cup or len(unknown) == 2:
+            return None
+        if comp_obj["status"]["type"].get("completed"):
+            raise ValueError(f"unknown participant in finished match {event['id']}")
+        sides[unknown[0]] = {"id": None, "team": {"displayName": "To be confirmed"}}
     home_side, away_side = sides["home"], sides["away"]
-    if is_placeholder(home_side) or is_placeholder(away_side):
-        return None
     home_club = espn_to_club.get(str(home_side["id"]))
     away_club = espn_to_club.get(str(away_side["id"]))
     home_id = home_club["id"] if home_club else None
     away_id = away_club["id"] if away_club else None
-    if home_id not in domestic_ids and away_id not in domestic_ids:
+    if not cup and home_id not in domestic_ids and away_id not in domestic_ids:
         return None
     if home_id is not None and home_id == away_id:
         return None
@@ -195,7 +200,12 @@ def parse_event(event, espn_to_club, domestic_ids, core_keys):
         "home_id": home_id,
         "away_id": away_id,
     }
-    stage = clean_stage(event, espn_slug)
+    if cup:
+        stage = event["season"]["slug"].replace("-", " ").title().replace(" Of ", " of ")
+        if not completed and (unknown or not comp_obj.get("timeValid")):
+            row["provisional"] = True
+    else:
+        stage = clean_stage(event, espn_slug)
     if stage:
         row["stage"] = stage
     if is_neutral(comp_obj, espn_slug, stage):
@@ -257,6 +267,32 @@ def guard_finished_history(dest, season, matches):
         raise ValueError(f"refusing to drop {len(missing)} finished match(es) from {season} schedule: {sorted(missing)[:5]}")
 
 
+def build_cup(data_dir, season, espn_slug, espn_to_club):
+    slug = COMP_MAP[espn_slug][0]
+    year = int(season[:4])
+    matches = []
+    # Scoreboards span calendar years. The team calendars omit ties between two untracked clubs.
+    for calendar_year in (year, year + 1):
+        board = fetch_json(f"{ESPN_SITE}/{espn_slug}/scoreboard", {"dates": calendar_year, "limit": 300})
+        if board["leagues"][0]["slug"] != espn_slug:
+            raise ValueError("wrong ESPN competition")
+        for event in board["events"]:
+            if event["season"]["year"] != year:
+                continue
+            if event["season"]["slug"] in ("qualifying-round", "seventh-round", "eighth-round"):
+                continue
+            row = parse_event(event, espn_to_club, cup=espn_slug)
+            if row:
+                matches.append(row)
+    matches.sort(key=lambda m: (m["kickoff"], m["id"]))
+    payload = {"slug": slug, "season": season, "generated_at": datetime.now(timezone.utc).isoformat(), "matches": matches}
+    validate_payload(payload, "cup")
+    dest = data_dir / "cups" / f"{slug}.json"
+    guard_finished_history(dest, season, matches)
+    write_json(dest, payload)
+    print(f"{slug}: {len(matches)} cup fixtures")
+
+
 def build_schedule(data_dir, workers=6):
     clubs_file = json.loads((data_dir / "clubs.json").read_text())
     season = clubs_file["season"]
@@ -297,13 +333,19 @@ def build_schedule(data_dir, workers=6):
     dest = data_dir / "schedule.json"
     guard_finished_history(dest, season, matches)
     write_json(dest, payload)
+    for code, slug, _, _ in EXTRA_COMPS:
+        if slug in DOMESTIC_CUPS:
+            try:
+                build_cup(data_dir, season, code, espn_to_club)
+            except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
+                print(f"WARNING: {slug} draw refresh failed, keeping the previous file: {exc}")
     finished = sum(1 for m in matches if m["status"] == "FINISHED")
     print(f"Schedule: {len(matches)} matches ({finished} finished, {len(matches) - finished} upcoming) across {len(competitions)} competitions for {len(domestic)} clubs")
     return payload
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Build site/data/schedule.json for extra competitive fixtures.")
+    parser = argparse.ArgumentParser(description="Build the extra competitive schedule and domestic cup draws.")
     parser.add_argument("--data", type=Path, default=Path("site/data"))
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args(argv)

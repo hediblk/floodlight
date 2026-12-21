@@ -8,6 +8,8 @@ import threading
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
+from validate_site_data import DOMESTIC_CUPS
+
 COMPETITIONS = ["la-liga", "premier-league", "bundesliga", "ligue-1", "serie-a", "champions-league"]
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ["#hero-in h1", "#table tbody tr.row", "#table th.vsm", "#table tbody tr.row td.vsm",
@@ -100,8 +102,11 @@ def routes(data):
         found.append((f"#{slug}", selectors, ["#europe td.club"] if current else [], "#europe .eu-detail li", menu))
     schedule = load("schedule.json")
     extra = schedule["matches"] if schedule and schedule["season"] == clubs_data["season"] else []
-    for slug in ("carabao-cup", "supercopa-de-espana", "supercoppa-italiana", "community-shield", "trophee-des-champions", "german-supercup", "uefa-super-cup"):
+    for slug in (*DOMESTIC_CUPS, "supercopa-de-espana", "supercoppa-italiana", "community-shield", "trophee-des-champions", "german-supercup", "uefa-super-cup"):
         games = [m for m in extra if m["comp"] == slug and m["status"] != "CANCELLED"]
+        draw = load(f"cups/{slug}.json")
+        if draw and draw["season"] == clubs_data["season"]:
+            games = [m for m in draw["matches"] if m["status"] != "CANCELLED"] or games
         selectors = [f'#others-list a[href="#{slug}"][aria-current=true]']
         if not games:
             found.append((f"#{slug}", selectors + ['#cup-view [role=status]:not(:has-text("Loading"))'], [], None))
@@ -110,17 +115,21 @@ def routes(data):
         selectors.append("#cup-view .hero h1")
         semis = [m for m in games if "semi" in m.get("stage", "").lower()]
         final = any(m.get("stage", "").strip().lower() == "final" for m in games)
-        if slug == "carabao-cup" and not semis and not final:
-            found.append((f"#{slug}", selectors + ["#cup-view .cup-earlier summary"], ["#cup-view summary"], tie))
-            continue
-        selectors.append(tie)
+        interactions = []
+        if slug in DOMESTIC_CUPS and not semis and not final:
+            selectors.append("#cup-bracket .cup-grid .tie")
+            if len({m.get("stage") for m in games}) > 1:
+                first = '#cup-rounds [data-round="0"]'
+                interactions.append((first, first + '[aria-pressed=true]', "#cup-bracket .cup-grid .tie"))
+        elif slug not in DOMESTIC_CUPS:
+            selectors.append(tie)
         if semis and not final:
-            selectors += ["#cup-view .cup-semis .tie", "#cup-view .tie.direct"]
-        if slug == "carabao-cup" and len(semis) == 4:
-            selectors.append("#cup-view .cup-semis > .tie:nth-child(2):last-child a.cup-date:nth-of-type(2)")
-        if any(m["status"] == "TIMED" and datetime.fromisoformat(m["kickoff"]) <= datetime.fromisoformat(origin) for m in games):
+            selectors += ["#cup-view .cup-feeders .tie", "#cup-view .tie.direct"]
+        if len(semis) == 4:
+            selectors.append("#cup-view .cup-feeders > .tie:nth-child(2):last-child .cup-date:last-child")
+        if slug not in DOMESTIC_CUPS and any(m["status"] == "TIMED" and datetime.fromisoformat(m["kickoff"]) <= datetime.fromisoformat(origin) for m in games):
             selectors.append('#cup-view .tie:has-text("Result pending")')
-        found.append((f"#{slug}", selectors, [tie], [f'#m-day .mrow[data-c="{slug}"]', f'#m-chips [data-comp="{slug}"][aria-pressed=true]']))
+        found.append((f"#{slug}", selectors, [tie], [f'#m-day .mrow[data-c="{slug}"]', f'#m-chips [data-comp="{slug}"][aria-pressed=true]'], interactions))
     scorecard = load("scorecard.json")
     missed = bool(scorecard and scorecard["all"]["n"] and scorecard["all"].get("misses"))
     found += [("#matches", ["#m-day .day-head", "#m-record-table tbody tr"] + (["#m-misses a[href='#model/misses']"] if missed else []),
@@ -268,7 +277,7 @@ def visit(context, url, origin, selectors, rows, opened, interactions=(), *, pho
     problems = []
     page = context.new_page()
     optional = lambda u: ("/data/match/" in u or "/data/notes/" in u or "/ratings/" in u or "/data/squads/" in u or "/data/standings/" in u
-                          or u.split("?")[0].endswith(("/data/highlights.json", "/data/schedule.json")))
+                          or "/data/cups/" in u or u.split("?")[0].endswith(("/data/highlights.json", "/data/schedule.json")))
     attach_listeners(page, problems, optional=optional)
     page.clock.set_fixed_time(datetime.fromisoformat(origin))
     page.goto(url, wait_until="networkidle")

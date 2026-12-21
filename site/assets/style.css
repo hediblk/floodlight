@@ -426,16 +426,21 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 #cup-view { container-type: inline-size; }
 .cup-layout { display: grid; gap: 0 24px; }
 .cup-draw { display: grid; gap: 40px; align-items: center; }
-.cup-semis { display: grid; gap: 18px; position: relative; }
+.cup-feeders { display: grid; gap: 18px; position: relative; }
 #cup-view .tie { display: block; text-decoration: none; }
 #cup-view a.tie:hover, #cup-view a.tie:focus-visible { border-color: var(--amber); }
 #cup-view .tm { gap: 12px; padding: 8px 12px; font-size: 18px; cursor: inherit; }
 #cup-view .tm em { font-size: 14px; white-space: nowrap; }
 #cup-view .tm .club-crest { width: 24px; height: 24px; }
-#cup-view .tm .club-name { gap: 10px; color: var(--ink-2); }
+#cup-view .tm .club-name { gap: 10px; color: var(--ink-2); overflow-wrap: anywhere; }
 #cup-view .win .club-name { color: var(--ink); }
-.cup-earlier summary { cursor: pointer; color: var(--amber-t); padding: 12px 0; }
-.cup-earlier .cup-grid { margin: 16px 0; }
+#cup-rounds { position: relative; }
+#cup-rounds .chip { white-space: nowrap; }
+.cup-paths { grid-template-columns: repeat(auto-fit, minmax(min(510px, 100%), 1fr)); }
+#cup-view .cup-paths .cup-feeders .tm { font-size: 15px; padding: 4px 10px; }
+#cup-view .cup-paths .cup-feeders .club-crest { width: 18px; height: 18px; }
+.cup-paths .cup-feeders .cup-round { font-size: 11px; padding: 5px 10px; }
+.cup-paths .cup-feeders .cup-date { display: none; }
 a.cup-date { min-height: 36px; text-decoration: none; }
 a.cup-date span { white-space: nowrap; }
 a.cup-date:is(:hover, :focus-visible) { background: var(--panel); color: var(--ink); }
@@ -447,13 +452,25 @@ a.cup-date:is(:hover, :focus-visible) { background: var(--panel); color: var(--i
   .cup-layout:has(.cup-board) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
 }
 @container (min-width: 620px) {
-  .cup-draw:has(.cup-semis) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cup-semis::after { content: ""; position: absolute; top: calc(25% - 4.5px); bottom: calc(25% - 4.5px); left: 100%; width: 20px; border: 1px solid var(--rule); border-left: 0; }
-  .cup-semis + .tie::before { content: ""; position: absolute; top: 50%; right: 100%; width: 20px; border-top: 1px solid var(--rule); }
+  .cup-draw:has(.cup-feeders) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cup-feeders::after { content: ""; position: absolute; top: calc(25% - 4.5px); bottom: calc(25% - 4.5px); left: 100%; width: 20px; border: 1px solid var(--rule); border-left: 0; }
+  .cup-feeders:has(> :only-child)::after { top: 50%; bottom: auto; border-width: 1px 0 0; }
+  .cup-feeders + .tie::before { content: ""; position: absolute; top: 50%; right: 100%; width: 20px; border-top: 1px solid var(--rule); }
 }
 @container (max-width: 619px) {
+  #cup-view .cup-count .hero-in { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+  #cup-view .cup-count .numeral { order: 0; font-size: min(26vw, 140px); margin: 0 0 16px; }
+  #cup-view .cup-count .caption { margin-top: 10px; }
   .cup-draw { gap: 24px; }
-  .cup-semis + .tie::before { content: ""; position: absolute; bottom: 100%; left: 50%; height: 24px; border-left: 1px solid var(--rule); }
+  .cup-feeders + .tie::before { content: ""; position: absolute; bottom: 100%; left: 50%; height: 24px; border-left: 1px solid var(--rule); }
+  .cup-paths .cup-feeders:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cup-paths .cup-feeders:has(> :nth-child(2))::after { content: ""; position: absolute; top: 100%; left: 25%; right: 25%; height: 12px; border: 1px solid var(--rule); border-top: 0; }
+  .cup-paths .cup-feeders:has(> :nth-child(2)) + .tie::before { height: 12px; }
+  #cup-view .cup-paths .cup-feeders .tie { display: grid; grid-template-rows: auto 1fr 1fr; align-self: stretch; }
+  .cup-paths .cup-feeders .cup-round span { display: none; }
+  #cup-view .cup-paths .cup-feeders .tm { gap: 4px; padding: 6px; font-size: 13px; }
+  #cup-view .cup-paths .cup-feeders .tm em { font-size: 11px; }
+  #cup-view .cup-paths .cup-feeders .club-name { gap: 4px; }
 }
 
 .panel { display: grid; gap: 18px 36px; padding: 14px 8px 18px 60px; margin: 0 -8px; background: var(--panel); }
