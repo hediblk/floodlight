@@ -33,6 +33,7 @@ Light mode also defines `--on-accent: #FCFAF6`, `--pitch-line: #817465`, removes
 
 - **Line charts (`charts.js`):** All data lines are solid; dashes are for reference rules only (calibration diagonal, baseline Monday, bankroll start). Clubs pick from `charts.js` (`clubColors`) by football-data ID, enforcing ≥15 OKLab ΔE×100 separation in chart order (leader first). Non-club series use `--amber`, `--series-2`, `--series-3`. Every line has an end label or keyed legend; hover/focus dims other lines to 18%.
 - **Crests:** Full-colour SVGs/PNGs on transparent backgrounds (`18px` inline, `24px` rows, `16px` bracket, `36px` cards/match header, `80px` heroes / `64px` phone, `120px` What-if / `84px` phone). Always keep club name visible.
+- **Crest lookup:** Use `data/crests.json` for Floodlight IDs. For teams without an ID, `assets/extra-crests.js` maps exact UEFA and ESPN names to local PNGs in `assets/crests/extra/`. Point aliases at the same file. Check new badges against both themes at row and bracket sizes. Unknown opponents keep their text label alone.
 
 ## Views and components
 
