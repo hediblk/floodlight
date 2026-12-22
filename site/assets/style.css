@@ -34,6 +34,10 @@ button { font: inherit; color: inherit; }
 .club-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crest { display: inline-flex; flex: none; align-items: center; justify-content: center; }
 .club-crest { display: block; object-fit: contain; flex: none; }
+/* Give transparent artwork a fine contrasting edge. Use the opposite ink for monochrome marks. */
+.club-crest[src^="assets/crests/extra/"] { filter: drop-shadow(0 0 .7px var(--ink)) drop-shadow(0 0 .65px var(--ink)); }
+:root[data-theme="light"] .club-crest:is([src$="/109.svg"], [src$="/2016.svg"]),
+:root[data-theme="dark"] .club-crest[src$="/espn-318.png"] { filter: invert(1); }
 .club-name--inline { gap: 5px; }
 .club-name--hero { gap: clamp(12px, 2vw, 24px); }
 .club-name--hero .club-label { overflow: visible; white-space: normal; }
@@ -201,7 +205,7 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
 .eu-country { display: inline-block; width: 38px; color: var(--dim); font: 500 11px var(--mono); vertical-align: middle; }
 .eu-detail ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; margin: 12px 0 0; padding: 0; }
 .eu-detail li { display: grid; grid-template-columns: auto 6ch 1ch 1fr auto; align-items: center; gap: 10px; border-top: 1px solid var(--rule); min-height: 36px; font-size: 12px; color: var(--dim); }
-.eu-detail b { color: var(--ink); font: 700 16px/1.2 var(--sign); text-transform: uppercase; letter-spacing: .06em; }
+.eu-detail b { min-width: 0; white-space: normal; color: var(--ink); font: 700 16px/1.2 var(--sign); text-transform: uppercase; letter-spacing: .06em; }
 .eu-detail strong { color: var(--ink); }
 .eu-detail a { margin-top: 10px; }
 @media (max-width: 699px) {
@@ -210,6 +214,7 @@ tr.detail td { height: auto; padding: 14px 8px 20px; background: var(--panel); t
   :is(#europe, #cup-view) .numeral { font-size: min(32vw, 150px); margin: 6px 0; mask-size: 6px 6px; }
   #europe .club { min-width: min(35vw, 130px); max-width: min(35vw, 130px); white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
   #europe tr.row .res { width: 15px; margin-right: 2px; }
+  #europe .club-name--row { gap: 5px; }
   .eu-country { display: none; }
   .eu-detail ol { grid-template-columns: 1fr; }
   .eu-detail li { gap: 6px; }

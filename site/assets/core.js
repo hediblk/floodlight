@@ -1,3 +1,5 @@
+import { extraCrests } from "./extra-crests.js";
+
 export const COMPS = [
   { slug: "la-liga", label: "La Liga", short: "ESP" },
   { slug: "premier-league", label: "Premier League", short: "ENG" },
@@ -91,16 +93,20 @@ export const loadScheduleRaw = () => getJSON("schedule.json").catch(() => null);
 
 let crests = {};
 export async function loadCrests() { crests = await getJSON("crests.json"); }
-export const crestPath = (id) => crests[id]?.path || null;
+export function crestPath(id, name) {
+  if (id != null) return crests[id]?.path || null;
+  const key = extraCrests.get(name);
+  return key ? `assets/crests/extra/${key}.png` : null;
+}
 const crestSizes = { inline: 18, row: 24, card: 36, hero: 80 };
-export function clubCrest(id, size = "row") {
-  const c = crests[id];
-  if (!c) return "";
+export function clubCrest(id, size = "row", name) {
+  const path = crestPath(id, name);
+  if (!path) return "";
   const px = crestSizes[size];
-  return `<span class="crest"><img class="club-crest" src="${esc(c.path)}" width="${px}" height="${px}" alt="" decoding="async"${size === "hero" ? "" : ' loading="lazy"'}></span>`;
+  return `<span class="crest"><img class="club-crest" src="${esc(path)}" width="${px}" height="${px}" alt="" decoding="async"${size === "hero" ? "" : ' loading="lazy"'}></span>`;
 }
 export const clubName = (id, name, size = "row") =>
-  `<span class="club-name club-name--${size}">${clubCrest(id, size)}<span class="club-label" title="${esc(name)}">${esc(name)}</span></span>`;
+  `<span class="club-name club-name--${size}">${clubCrest(id, size, name)}<span class="club-label" title="${esc(name)}">${esc(name)}</span></span>`;
 
 document.addEventListener("error", (e) => {
   const img = e.target;

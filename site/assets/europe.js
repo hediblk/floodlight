@@ -8,13 +8,13 @@ export const EUROPE = [
 
 const cuts = { 8: "▲ Round of 16 · ▼ Play-offs", 24: "▼ Eliminated" };
 
-function fixtures(team, matches, names) {
+function fixtures(team, matches, byId) {
   const id = team.uefa_id;
   return matches.filter((m) => m.home === id || m.away === id).sort((a, b) => a.md - b.md).map((m) => {
-    const home = m.home === id, opponent = names.get(home ? m.away : m.home);
+    const home = m.home === id, opponent = byId.get(home ? m.away : m.home);
     const score = home ? m.score : m.score?.slice().reverse();
     const result = score ? outcome(score) : null;
-    const title = `Matchday ${m.md} · ${opponent} (${home ? "H" : "A"}) · ${score ? score.join("–") : when(m.kickoff)}`;
+    const title = `Matchday ${m.md} · ${opponent.name} (${home ? "H" : "A"}) · ${score ? score.join("–") : when(m.kickoff)}`;
     const badge = `<span class="res${score ? ` r${result}` : ""}" title="${esc(title)}">${score ? "WDL"[result] : "·"}</span>`;
     return { badge, opponent, home, score, kickoff: m.kickoff };
   });
@@ -26,7 +26,7 @@ function detail(team, games, slug, columns) {
   row.innerHTML = `<td colspan="${columns}"><div class="eu-detail">
     <h3 class="sub">${esc(team.name)} · League phase</h3>
     <ol>${games.map((m) => `<li>${m.badge}<time datetime="${esc(m.kickoff)}">${utcDate(m.kickoff)}</time>
-      <span>${m.home ? "H" : "A"}</span><b>${esc(m.opponent)}</b>
+      <span>${m.home ? "H" : "A"}</span><b>${clubName(m.opponent.club_id, m.opponent.name, "inline")}</b>
       <strong>${m.score ? m.score.join("–") : new Date(m.kickoff).toISOString().slice(11, 16)}</strong></li>`).join("")}</ol>
     <p class="note">Scores show ${esc(team.name)} first. H = home, A = away. Times in UTC.</p>
     ${slug ? `<a class="more" href="#clubs/${esc(slug)}">${esc(team.name)} club profile →</a>` : ""}
@@ -49,8 +49,8 @@ export async function showEurope(comp) {
     root.innerHTML = `<p class="note" role="status">${comp.label} standings are unavailable for this season. See ${source}.</p>`;
     return;
   }
-  const names = new Map(data.teams.map((t) => [t.uefa_id, t.name]));
-  const games = data.teams.map((t) => fixtures(t, data.matches, names));
+  const byId = new Map(data.teams.map((t) => [t.uefa_id, t]));
+  const games = data.teams.map((t) => fixtures(t, data.matches, byId));
   const played = data.matches.filter((m) => m.score).length, final = played === data.matches.length;
   const forecast = data.forecast;
   const predictions = new Map(forecast?.teams.map((t) => [t.uefa_id, t]));
@@ -66,7 +66,7 @@ export async function showEurope(comp) {
     const cut = cuts[t.rank] ? `<tr class="cut${t.rank === 24 ? " bad" : ""}"><td colspan="${headers.length}"><span>${cuts[t.rank]}</span></td></tr>` : "";
     return `<tr class="row" tabindex="0" aria-expanded="false" data-index="${i}">
       <td class="rk l">${String(t.rank).padStart(2, "0")}</td>
-      <td class="club l"><span class="eu-country">${esc(t.country)} </span>${esc(t.name)}${t.domestic_games === 0 ? " †" : ""}</td>
+      <td class="club l"><span class="eu-country">${esc(t.country)} </span>${clubName(t.club_id, t.name)}${t.domestic_games === 0 ? " †" : ""}</td>
       <td class="lit">${t.points}</td>
       ${forecast ? `<td class="b">${t.xpts.toFixed(1)}</td><td>${pct(t.r16)}</td><td>${pct(t.playoff)}</td>
         <td>${pct(t.out)}</td><td class="lit">${pct(t.title)}</td>` : ""}
