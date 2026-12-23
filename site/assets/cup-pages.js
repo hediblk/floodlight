@@ -218,11 +218,11 @@ export async function showCup(comp) {
   if (last) rounds.push(last);
   const current = ongoing < 0 ? rounds.length - 1 : ongoing;
   const options = rounds.map((r, i) => [i, r.name]);
-  const note = domestic && !draw ? "Only fixtures involving tracked clubs are available. " : "";
+  const note = domestic && !draw ? "Only fixtures involving tracked clubs are available." : "";
   root.innerHTML = `<div id="cup-hero"></div>
     ${rounds.length > 1 ? `<div class="chips" id="cup-rounds" role="group" aria-label="Round">${chips(options, current, "round")}</div>` : ""}
     <div id="cup-bracket" aria-live="polite"></div>
-    <p class="note">${note}${games.some((m) => m.extra) ? "Games marked → open in Matches. " : ""}Updated ${when(updated)}.</p>`;
+    ${note ? `<p class="note">${note}</p>` : ""}`;
   function select(i) {
     const round = rounds[i];
     $("cup-hero").innerHTML = headline(comp, extra.season, round === last ? last : { round });

@@ -21,7 +21,7 @@ const edition = (e) => String(e).replace(/^fc\s*(\d+)$/i, "FC $1");
 const canUse = (u) => Boolean(u && u.covered > 0 && u.most_used_xi?.slots?.length);
 const rated = (p) => p && ["matched", "observed"].includes(p.status) && p.ea;
 const observedLabel = (p) => (p.status === "observed" ? '<small class="sq-seen">seen in match sheets, not in the listed squad</small>' : "");
-const minutesSource = (s) => (s === "champions-league" ? "Champions League minutes are UEFA's and include stoppage time, so a share can pass 100%." : "League minutes are Understat's, without stoppage time.");
+const minutesNote = (s) => (s === "champions-league" ? " Minutes include stoppage time, so a share can pass 100%." : "");
 const lineOf = (p) => (rated(p) && p.ea.positions?.length ? LINE_OF[p.ea.positions[0]] || "" : PROVIDER_LINE[p.provider_position] || "");
 
 function surname(name) {
@@ -94,15 +94,15 @@ function xiFrame(u) {
     const mean = ratedXi.length === 11 ? ratedXi.reduce((t, p) => t + p.ea.overall, 0) / 11 : null;
     return `<fieldset class="frame sq-xi"><legend>Most used XI · ${esc(compLabel)}</legend>${ctl}<p class="mp-key sq-sum"><span>Formation <b>${esc(xi.formation)}</b></span>${mean == null ? "" : `<span>Mean EA overall <b>${dec(mean)}</b></span>`}<span>Covered <b>${u.covered}/${u.games}</b> games</span></p>
       <div class="sq-xi-in"><div class="mp-pitch sq-pitch"><svg viewBox="-3 -3 74 111" role="img" aria-label="${esc(`${squad.name}'s most used ${compLabel} XI in a ${xi.formation}, attacking upwards; each ring fills with the player's share of minutes. The same eleven are listed with their roles.`)}"><g class="pitch" transform="matrix(0 -1 1 0 0 105)">${pitchLines(68)}</g>${dots}</svg></div><ol class="sq-list" aria-label="Most used XI, goalkeeper to attack">${list}</ol></div>
-      <p class="note">Most ${esc(compLabel)} minutes in each ${esc(xi.formation)} role, from ${u.covered} of ${u.games} games with a full match sheet; rings fill with the share of minutes. ${why.join(" ")} ${minutesSource(state.comp)} Dot number: EA overall (${esc(edition(r.edition))}).</p></fieldset>`;
+      <p class="note">${[...why, `Rings show the share of minutes, numbers the EA overall (${esc(edition(r.edition))}).`].join(" ")}${minutesNote(state.comp)}</p></fieldset>`;
   }
   if (xi.status === "provisional") why.push(unrated > 0 ? `Provisional: ${unrated} squad ${unrated === 1 ? "player has" : "players have"} no EA rating, so a stronger XI could exist.` : "Provisional: the squad's ratings don't settle every role.");
   else if (xi.status === "insufficient_coverage") why.push("Too few squad players are rated to pick a full XI.");
   if (missingRoles.length) why.push(`No rated player fills ${missingRoles.join(", ")}.`);
-  if (u) why.push(`Each ring fills with the player's share of ${compLabel} minutes.`);
+  if (u) why.push(`Rings show the share of ${compLabel} minutes.`);
   return `<fieldset class="frame sq-xi"><legend>Ideal XI · EA ratings</legend>${ctl}<p class="mp-key sq-sum"><span>Formation <b>${esc(xi.formation)}</b></span>${xi.mean_overall == null ? "" : `<span>Mean EA overall <b>${dec(xi.mean_overall)}</b></span>`}<span>Rated <b>${squad.coverage.matched}/${squad.coverage.players}</b> of the squad</span>${u ? `<span>Covered <b>${u.covered}/${u.games}</b> games</span>` : ""}${xi.status === "complete" ? "" : `<span class="sq-plate">${xi.status === "provisional" ? "Provisional" : "Too few rated players"}</span>`}</p>
     <div class="sq-xi-in"><div class="mp-pitch sq-pitch"><svg viewBox="-3 -3 74 111" role="img" aria-label="${esc(`${squad.name}'s best EA-rated XI in a ${xi.formation}, attacking upwards.${u ? ` Each ring fills with the player's share of ${compLabel} minutes.` : ""} The same eleven are listed with their roles.`)}"><g class="pitch" transform="matrix(0 -1 1 0 0 105)">${pitchLines(68)}</g>${dots}</svg></div><ol class="sq-list" aria-label="Ideal XI, goalkeeper to attack">${list}</ol></div>
-    <p class="note">Best EA-rated XI from listed positions, everyone available. ${why.join(" ")} Ratings: ${esc(r.source)}, ${esc(edition(r.edition))}, ${esc(utcDate(r.snapshot_date.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }))}. EA overall rates players, not the club's strength.</p></fieldset>`;
+    <p class="note">Assumes everyone is available. ${why.join(" ")} ${esc(edition(r.edition))} ratings, ${esc(utcDate(r.snapshot_date.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }))}.</p></fieldset>`;
 }
 
 function squadTable(squad, inXi, u) {
@@ -127,10 +127,9 @@ function squadTable(squad, inXi, u) {
     }).join("");
     return `<h3 class="dgroup">${label} <span>${rows.length}</span></h3><table class="board sq-table${u ? " used" : ""}">${cols}<thead><tr><th scope="col" class="l sq-player">Player</th><th scope="col"><abbr title="EA overall">OVR</abbr></th><th scope="col">Age</th><th scope="col" class="l">EA pos</th>${extra.map(([a, t], i) => `<th scope="col"${i ? "" : ' class="sq-u0"'}><abbr title="${t}">${a}</abbr></th>`).join("")}${faces.map(([a, t]) => `<th scope="col"><abbr title="${t}">${a}</abbr></th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
   }).join("");
-  const unrated = squad.coverage.players - squad.coverage.matched, seen = squad.players.filter((p) => p.status === "observed").length;
+  const seen = squad.players.filter((p) => p.status === "observed").length;
   return `<fieldset class="frame sq-squad"><legend>Squad · EA ratings${u ? ` and ${esc(compBySlug[state.comp].label)} minutes` : ""}</legend><div class="scroll sq-scroll">${tables}</div>
-    <p class="note">${squad.coverage.players} players listed by ${esc(squad.roster.source)} on ${esc(shortDate(obs))}, by EA position and overall. ${unrated ? `${unrated} not rated (no confident EA match). ` : ""}${seen ? `${seen} more seen in two or more match sheets; membership unknown, and they count toward playing time, not the ideal XI. ` : ""}${esc(squad.ratings.source)} ${esc(edition(squad.ratings.edition))} ratings; 80+ bold, under 60 dim.</p>
-    ${u ? `<p class="note">From ${u.covered} of ${u.games} ${esc(compBySlug[state.comp].label)} games with a full match sheet; MIN% = minutes ÷ (90 × ${u.covered}); a dash is unknown, not zero. ${minutesSource(state.comp)} ${extra.length > 4 ? "xG90 and xA90 from Understat, 90+ minutes. " : "No xG per 90 for UEFA games. "}Competitions are never added together.</p>` : ""}</fieldset>`;
+    <p class="note">${squad.coverage.players} players listed on ${esc(shortDate(obs))}. ${esc(edition(squad.ratings.edition))} ratings.${seen ? ` ${seen} more seen in two or more match sheets count toward minutes, not the ideal XI.` : ""}${u ? ` Minutes from ${u.covered} of ${u.games} games.${minutesNote(state.comp)} A dash means no data${extra.length > 4 ? " or, for xG90 and xA90, under 90 minutes" : ""}.` : ""}</p></fieldset>`;
 }
 
 function history(u, inXi) {
@@ -151,5 +150,5 @@ function history(u, inXi) {
     return `<tr>${date}<td class="l"><span class="sq-strip" aria-hidden="true">${strip}</span><span class="vh">${esc(spoken)}</span></td><td>${g.ideal_started ?? "–"}/11</td><td class="sq-h-rot">${rot}</td><td class="sq-h-go">${link}</td></tr>`;
   }).reverse().join("");
   return `<fieldset class="frame sq-hist"><legend>XI history · ${esc(compLabel)}</legend><div class="scroll"><table class="board sq-htable"><thead><tr><th scope="col" class="l">Date</th><th scope="col" class="l">Opponent</th><th scope="col" class="l">Starters</th><th scope="col"><abbr title="Ideal-XI players starting">Ideal</abbr></th><th scope="col">Rotation</th><th scope="col"><span class="vh">Match page</span></th></tr></thead><tbody>${rows || `<tr><td class="l sq-nr" colspan="6">No ${esc(compLabel)} games played yet.</td></tr>`}</tbody></table></div>
-    <p class="note">Bulbs: starters from goalkeeper to attack; lit = ideal XI, dashed = not identified. Rotation = starters changed since the last fully identified XI.${state.comp === "champions-league" ? " Heatmap links open the activity map." : ""}</p></fieldset>`;
+    <p class="note">Lit dots are in the ideal XI; dashed ones were not identified. Rotation counts changes since the last fully identified XI.</p></fieldset>`;
 }

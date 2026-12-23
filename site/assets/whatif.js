@@ -1,4 +1,4 @@
-import { $, esc, getJSON, setStatus, crestPath, bulb, when, LEAGUES, chips, signed } from "./core.js";
+import { $, esc, getJSON, setStatus, crestPath, bulb, LEAGUES, chips, signed } from "./core.js";
 import { NO_TWEAKS, isTweaked, game, tie, rake, markets, sampleScore, samplePoisson } from "./matchup-engine.js";
 
 const GROUPS = [...["premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1"].map((slug) => ({ slug, label: LEAGUES.find((l) => l.slug === slug).label })), { slug: null, label: "Rest of Europe" }];
@@ -129,7 +129,7 @@ function renderResults(view, partial = false) {
   if (partial && $("wi-main")) { $("wi-main").innerHTML = main; $("wi-reset").disabled = !modified; }
   else view.innerHTML = `<div id="wi-main">${main}</div>${tweakFrame(home, away, engine, koMode, mode)}
     <fieldset class="frame"><legend>Simulation</legend><div class="wi-play"><button type="button" class="wi-kick" id="wi-roll">Play it ▸</button><div id="wi-rolled"><p class="note">One random result drawn from these chances.</p></div></div></fieldset>
-    <p class="note wi-foot">Model only, no bookmaker prices · ${esc(name)}, run ${when(engine.generated_at)}${mode === "neutral" || mode === "final" ? " · neutral ground means no home advantage" : ""} · not saved as a forecast. <a href="#model">How the forecasts are made →</a></p>`;
+    <p class="note wi-foot">${esc(name)}. <a href="#model">How the forecasts are made →</a></p>`;
   $("wi-mode").innerHTML = chips([["single", "Single match"], ["legs", "Two legs"], ["final", "Final"]], modeOf(mode), "mode");
   $("wi-venue").innerHTML = chips(venueChoices(mode, home, away), mode === "legs" ? "first" : mode, "venue");
   $("wi-mode").onclick = (e) => { const b = e.target.closest("[data-mode]"); if (b && b.dataset.mode !== modeOf(mode)) location.hash = hashFor(home.slug, away.slug, b.dataset.mode, null); };
@@ -153,8 +153,7 @@ function throughFrame(ko, home, away, mode) {
       <div class="wi-split" role="img" aria-label="${segs.map(([p, , t]) => `${t} ${pc(p)}`).join(", ")}">${segs.map(([p, c, t]) => `<i style="width:${p * 100}%;background:${c}" data-tip="${esc(t)}: ${pc(p)}"></i>`).join("")}</div>
       <ul class="wi-key">${segs.map(([p, c, t]) => `<li><em style="background:${c}"></em>${esc(t)} <b>${pc(p)}</b></li>`).join("")}</ul></div>
     <div><h3>${mode === "final" ? "Goal difference after 90 minutes" : "Aggregate goal difference"} · ${esc(home.name)}'s side</h3>
-      <div class="wi-agg" role="img" aria-label="${keys.map((d) => `${d > 0 ? "+" : ""}${d}: ${pc(ko.aggregate.get(d))}`).join(", ")}">${keys.map((d) => `<div class="${d > 0 ? "w" : d === 0 ? "z" : ""}" data-tip="${d > 0 ? "+" : ""}${d}: ${pc(ko.aggregate.get(d))}"><i style="height:${(ko.aggregate.get(d) / top) * 80}px"></i>${d > 0 ? `+${d}` : d}</div>`).join("")}</div>
-      <p class="note">Level goes to extra time, then penalties.</p></div></div></fieldset>`;
+      <div class="wi-agg" role="img" aria-label="${keys.map((d) => `${d > 0 ? "+" : ""}${d}: ${pc(ko.aggregate.get(d))}`).join(", ")}">${keys.map((d) => `<div class="${d > 0 ? "w" : d === 0 ? "z" : ""}" data-tip="${d > 0 ? "+" : ""}${d}: ${pc(ko.aggregate.get(d))}"><i style="height:${(ko.aggregate.get(d) / top) * 80}px"></i>${d > 0 ? `+${d}` : d}</div>`).join("")}</div></div></div></fieldset>`;
 }
 
 function forecastFrame(legs, mode) {
@@ -179,7 +178,7 @@ function tweakFrame(home, away, engine, koMode, mode) {
   return `<fieldset class="frame" id="wi-tweak-frame"><legend>Tweak</legend><div class="wi-tweak">${club(home, "h")}${club(away, "a")}<h3>The game</h3>
     ${sl("wi-home", "Home advantage", Math.round(t.home * 100), 0, 200, 10, 100, "pct", neutral)}${koMode ? sl("wi-pens", `Shootout · ${esc(home.name)} win`, Math.round(t.pens * 100), 20, 80, 1, 50, "pct") : ""}</div>
     <div class="chips"><button type="button" class="chip" id="wi-reset"${isTweaked(activeTweaks()) ? "" : " disabled"}>Reset to model</button></div>
-    <p class="note">Attack scales the goals a club scores; defence the goals it concedes. They move the goal model only; Elo, ${Math.round(engine.weights.elo * 100)}% of the blend, keeps its rating. Home advantage scales both${neutral ? "; it has no effect on neutral ground" : ""}. Anything off the model's value marks the result as modified.</p></fieldset>`;
+    <p class="note">Attack and defence change the goal model only. Elo, ${Math.round(engine.weights.elo * 100)}% of the blend, stays fixed.${neutral ? " Home advantage is off on neutral ground." : ""}</p></fieldset>`;
 }
 
 function wire(view, home, away, mode, partial) {

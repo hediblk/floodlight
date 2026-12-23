@@ -401,6 +401,7 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 .m-exp::before { content: "exp "; color: var(--dim); font-size: 10px; }
 .m-exp:empty::before { content: none; }
 .matter.by-team { margin-top: 0; }
+.matter .m-stake { display: none; }
 .matter .m-swing { contain: inline-size; grid-column: 2 / -1; margin-top: 6px; font: 500 12px/1.4 var(--mono); color: var(--dim); }
 .m-ko, .c-ko { contain: inline-size; margin-top: 4px; font: 500 11.5px/1.45 var(--mono); color: var(--dim); }
 .m-ko { grid-column: 2 / -1; }

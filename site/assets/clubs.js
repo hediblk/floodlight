@@ -251,7 +251,7 @@ function renderSeason(club, main, label, europe, all) {
   $("p-season").innerHTML = `${boardTable(["", "P", "W", "D", "L", "GF", "GA", "xG", "xGA", "Pts"], rows.map(([nm, s]) =>
     `<tr><td class="l">${nm}</td><td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td class="b">${s.gf}</td><td>${s.ga}</td><td>${s.xgn ? dec(s.xg) : "–"}</td><td>${s.xgn ? dec(s.xga) : "–"}</td><td class="b">${s.pts}</td></tr>`), { cls: "stats", leftFirst: true, raw: true })}
     <p class="formline"><span class="lbl">Form</span>${form || "No games yet"}<span class="lbl">oldest → latest</span></p>
-    <p class="formline"><span class="lbl">Home</span>${formDots(club.id, undefined, 5, true) || "–"}<span class="lbl">Away</span>${formDots(club.id, undefined, 5, false) || "–"}<span class="lbl">last five of each</span></p>`;
+    <p class="formline"><span class="lbl">Home</span>${formDots(club.id, undefined, 5, true) || "–"}<span class="lbl">Away</span>${formDots(club.id, undefined, 5, false) || "–"}</p>`;
 }
 
 function renderGoals(league, label, name) {
@@ -431,7 +431,7 @@ function renderStrength(club, comparison, history) {
     const f = history?.fields?.indexOf(metric) ?? -1, before = f >= 0 ? baseline.clubs[String(club.id)]?.[f] : null, since = utcDate(baseline.date);
     if (!Number.isFinite(before)) return moveBadge("new", { label: `new since ${since}` });
     const d = Number((club[metric] - before).toFixed(1));
-    return `<span class="mv ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" aria-label="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}" title="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}">${d > 0 ? "▲" : d < 0 ? "▼" : "–"}<b>${signed(d, 1)}</b> since ${since}</span>`;
+    return `<span class="mv ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" aria-label="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}" title="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}">${d > 0 ? "▲" : d < 0 ? "▼" : "–"}<b>${signed(d, 1)}</b></span>`;
   };
   const meter = (lbl, m, v, rk, note) => `<div class="gauge"><h3>${lbl}</h3><b>${dec(v)}</b><span class="rank">${rankTag(rk, "span")} of ${n}${rChg(m)}</span>
     <span class="meter big" role="img" aria-label="${esc(`${lbl} ${dec(v)}; average ${dec(avg)}${comparison ? `; ${comparison.name} ${dec(comparison[m])}` : ""}`)}"><i style="width:${v}%"></i><em style="left:${avg}%" title="Average club"></em>${comparison ? `<span class="rating-compare-tick" style="left:${comparison[m]}%;border-color:${cmpColor}" title="${esc(`${comparison.name}: ${dec(comparison[m])}`)}"></span>` : ""}</span>
@@ -439,8 +439,9 @@ function renderStrength(club, comparison, history) {
   const opts = (xs) => xs.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name)).map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
   const euro = clubs.clubs.filter((c) => !c.league && c.id !== club.id);
   const cmpSelect = `<label class="rating-compare">Compare with <select id="p-compare" aria-label="Compare with"><option value="">None</option>${LEAGUES.map(({ slug, label }) => { const xs = clubs.clubs.filter((c) => c.league === slug && c.id !== club.id); return xs.length ? `<optgroup label="${esc(label)}">${opts(xs)}</optgroup>` : ""; }).join("")}${euro.length ? `<optgroup label="Champions League">${opts(euro)}</optgroup>` : ""}</select></label>`;
+  $("p-strength").closest("fieldset").querySelector("legend").textContent = `Strength${baseline ? ` · change since ${utcDate(baseline.date)}` : ""}`;
   $("p-strength").innerHTML = `<div class="gauges">${meter("Overall", "rating", club.rating, club.rating_rank, place)}${meter("Attack", "attack", club.attack, club.attack_rank, `${dec(club.gf, 2)} goals a game v an average side`)}${meter("Defence", "defense", club.defense, club.defense_rank, `${dec(club.ga, 2)} conceded a game`)}</div>
-    <p class="note">Home <b>${dec(club.home)}</b> · away <b>${dec(club.away)}</b></p>
+    <p class="note">Home <b>${dec(club.home)}</b> · away <b>${dec(club.away)}</b> · Tick: average club</p>
     ${cmpSelect}<div class="chips rating-metrics" role="group" aria-label="Rating history measure">${chips(RATING_METRICS, ratingMetric, "rating-metric")}</div>
     <figure class="rating-history"><div class="rating-chart" id="p-rating-chart" data-series></div><figcaption class="note" id="p-rating-caption"></figcaption></figure>
     <details class="rating-history-values"><summary>Weekly values</summary><div id="p-rating-table"></div></details>`;

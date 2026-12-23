@@ -132,7 +132,7 @@ function hero(m, comp, slugs) {
   return `<p class="crumbs"><a href="#matches/${dayKey(day)}">← Matches, ${esc(day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}</a></p>
     <fieldset class="frame hero mp-hero" ${askData(matchSubject(m, comp.slug))}><legend>${esc(stageLabel(comp, [{ m }]))}</legend>${askTag}
       <div class="hero-in"><div class="who"><h1>${side(m.home_id, m.home)}<span class="mp-v">v</span>${side(m.away_id, m.away)}</h1>
-        <p class="caption">${when}${m.p ? ` · expected goals <b>${dec(m.exp[0])}–${dec(m.exp[1])}</b>` : ""}</p>
+        <p class="caption">${when}${m.p && !after ? ` · expected goals <b>${dec(m.exp[0])}–${dec(m.exp[1])}</b>` : ""}</p>
         ${post ? `<div class="chips mp-modes" role="group" aria-label="Show">${chips([["after", "After"], ["before", "Before"]], page.mode, "mode")}</div>` : ""}${m.p ? cardChips("match", after ? "full-time" : "match preview") : ""}</div>
         ${board || m.p ? `<div class="mp-board">${board}${probs}${said}</div>` : ""}</div></fieldset>`;
 }
@@ -168,16 +168,18 @@ function changed(m, comp) {
   const { hist, span } = page, parts = [], caveat = "Other results in between count too.";
   if (span) {
     const seen = new Set(), rows = [];
+    let dash = false;
     const add = (id, name, k, w, always) => {
       const [b, a] = [histVal(hist, span, id, k, "b"), histVal(hist, span, id, k, "a")];
       if (b == null || a == null || seen.has(`${id}/${k}`) || (!always && (Math.max(a, b) < 1 || Math.min(a, b) > 99))) return;
       seen.add(`${id}/${k}`);
       const d = Math.round(a) - Math.round(b);
+      dash ||= rows.length < 8 && Math.abs(d) < NOISE;
       rows.push(`<tr><td class="l">${clubName(id, name, "inline")} <small>${w}</small></td><td>${pct(b)}</td><td class="b">${pct(a)}</td><td>${moveBadge(d, { good: k === "releg" ? d < 0 : d > 0, min: NOISE, label: Math.abs(d) < NOISE ? `Less than ${NOISE} points` : `${d > 0 ? "up" : "down"} ${Math.abs(d)} points` })}</td></tr>`);
     };
     for (const [id, nm] of [[m.home_id, m.home], [m.away_id, m.away]]) for (const [k, w] of stakeKinds(comp.slug)) add(id, nm, k, w, false);
     for (const l of stakeLines(m, comp.slug)) add(l.team.id, l.team.name, l.key, l.word, true);
-    if (rows.length) parts.push(`<h4>Season chances</h4>${boardTable(["", utcDate(hist.dates[span.b]), utcDate(hist.dates[span.a]), "Change"], rows.slice(0, 8), { cls: "stakes-table mp-chances", leftFirst: true, raw: true })}<p class="note">${caveat} A dash means under ${NOISE} points.</p>`);
+    if (rows.length) parts.push(`<h4>Season chances</h4>${boardTable(["", utcDate(hist.dates[span.b]), utcDate(hist.dates[span.a]), "Change"], rows.slice(0, 8), { cls: "stakes-table mp-chances", leftFirst: true, raw: true })}<p class="note">${caveat}${dash ? ` A dash means under ${NOISE} points.` : ""}</p>`);
   }
   if (page.pastStakes) parts.push(`<h4>At stake before kickoff</h4>${page.pastStakes}`);
   const runs = page.runs || [], k = Date.parse(m.kickoff), before = runs.findLast((r) => Date.parse(r.as_of) < k), after = before && runs.find((r) => holdsGame(r, k));
@@ -188,7 +190,7 @@ function changed(m, comp) {
     const row = (l, fn) => { const [h, a] = [m.home_id, m.away_id].map((id) => cell(fn(before, id), fn(after, id))); return h || a ? `<tr><td class="h">${h}</td><th scope="row">${l}</th><td class="a">${a}</td></tr>` : ""; };
     const rows = STRENGTH.map(([, l], i) => row(l, (r, id) => r.clubs[String(id)]?.[i])).join("");
     const lgs = row("League average", (r, id) => r.leagues[page.clubs?.clubs.find((c) => c.id === id)?.league]);
-    if (rows) parts.push(`<h4>Strength</h4>${sidesTable(m, rows + lgs)}${parts.some((p) => p.includes(caveat)) ? "" : `<p class="note">${caveat}</p>`}`);
+    if (rows) parts.push(`<h4>Strength · ${utcDate(before.as_of)} → ${utcDate(after.as_of)}</h4>${sidesTable(m, rows + lgs)}${parts.some((p) => p.includes(caveat)) ? "" : `<p class="note">${caveat}</p>`}`);
   }
   return parts.length ? `<fieldset class="frame mp-after"><legend>What it changed</legend>${parts.join("")}</fieldset>` : "";
 }
@@ -222,7 +224,7 @@ function matchStats(m) {
   const head = `<div class="mp-stat-head">${["h", "a"].map((s) => `<div class="mp-stat-club ${s}">${clubName(s === "h" ? m.home_id : m.away_id, s === "h" ? m.home : m.away, "card")}${scorers(s)}</div>`).join(`<div class="mp-stat-score">${m.score[0]}<span>–</span>${m.score[1]}</div>`)}</div>`;
   const ruler = !page.shots && events.length ? (() => {
     const last = Math.max(90, ...events.map((e) => e.minute)), marks = events.filter((e) => isGoal(e) || ["red", "yellow"].includes(e.type)), pos = (t) => `${(t / last) * 100}%`;
-    return `<h4>Through the game</h4><div class="mp-ruler" role="img" aria-label="${esc(`Match timeline. ${marks.map((e) => eventLabel(e, m)).join("; ") || "No goals or cards."}`)}"><div class="mp-ruler-rail"></div><div class="mp-ruler-ht" style="left:${pos(45)}"></div>${[0, 15, 30, 45, 60, 75, ...(last >= 100 ? [90] : []), last].map((t) => `<span class="mp-ruler-tick" style="left:${pos(t)}">${t}'</span>`).join("")}${marks.map((e) => `<span class="mp-event ${eventSide(e)}" style="left:${pos(e.minute)}" data-tip="${esc(esc(eventLabel(e, m)))}">${icon(e.type)}</span>`).join("")}</div><p class="mp-key"><span>${clubName(m.home_id, m.home, "inline")} above · ${clubName(m.away_id, m.away, "inline")} below</span><span>${icon("goal")} Goal</span><span>${icon("yellow")} Yellow</span><span>${icon("red")} Red</span></p>`;
+    return `<h4>Through the game</h4><div class="mp-ruler" role="img" aria-label="${esc(`Match timeline. ${marks.map((e) => eventLabel(e, m)).join("; ") || "No goals or cards."}`)}"><div class="mp-ruler-rail"></div><div class="mp-ruler-ht" style="left:${pos(45)}"></div>${[0, 15, 30, 45, 60, 75, ...(last >= 100 ? [90] : []), last].map((t) => `<span class="mp-ruler-tick" style="left:${pos(t)}">${t}'</span>`).join("")}${marks.map((e) => `<span class="mp-event ${eventSide(e)}" style="left:${pos(e.minute)}" data-tip="${esc(esc(eventLabel(e, m)))}">${icon(e.type)}</span>`).join("")}</div><p class="mp-key"><span>${clubName(m.home_id, m.home, "inline")} above · ${clubName(m.away_id, m.away, "inline")} below</span></p>`;
   })() : "";
   let feedHtml = "";
   if (events.length) {
@@ -288,7 +290,7 @@ function wherePlayed(m) {
     <p class="mp-key"><span>Less<i class="k heat"></i>More activity</span>${dots ? '<span><i class="k pos"></i>Starter\'s average position</span>' : ""}</p>
     <p class="mp-key"><span>Thirds</span>${thirds.map((n, i) => `<span>${["Defensive", "Middle", "Attacking"][i]} <b>${sh(n)}</b></span>`).join("")}</p>
     ${positions.length ? `<details class="mp-list"><summary>Starters' average positions</summary>${boardTable(["#", '<span class="l">Player</span>', "Across", "Down"], positions.map((p) => `<tr><td>${p.number}</td><td class="l">${esc(p.player)}</td><td>${dec(p.x * 100, 0)}%</td><td>${dec(p.y * 100, 0)}%</td></tr>`), { raw: true })}</details>` : ""}
-    <p class="note">${esc(name)}'s activity, relative to the busiest cell. Player maps need 30 minutes; positions are averages, not the formation. Data: UEFA.</p></fieldset>`;
+    <p class="note">Colours scale to the busiest cell. Player maps need 30 minutes.</p></fieldset>`;
 }
 
 function xgLines(shots, m) {
@@ -323,10 +325,9 @@ function shotReport(m) {
     <p class="mp-key"><span><i class="k goal"></i>Goal</span><span><i class="k saved"></i>Saved</span><span><i class="k off"></i>Missed, blocked or post</span><span>Circle area is the shot's xG</span></p>
     <details class="mp-list"><summary>Shot list</summary>${boardTable(["Min", "Player", "xG", "Result", "Situation", "Body", "Assist"], shots.map((s) => `<tr class="${s[5] === "Goal" || own(s) ? "lit" : ""}"><td>${s[0] + 1}'</td><td class="l">${clubCrest(ids[s[1]], "inline")} ${esc(s[8])}</td><td>${own(s) ? "–" : dec(s[4], 2)}</td><td class="l">${esc(word(s[5]))}</td><td class="l">${esc(word(s[6]))}</td><td class="l">${esc(word(s[7]))}</td><td class="l">${s[9] ? esc(s[9]) : ""}</td></tr>`), { raw: true })}</details>
     <h4>xG through the game</h4><p class="mp-key">${sides.map((l, i) => `<span class="k-item" data-s="${"ha"[i]}"><i class="sw" style="background:${colors[i]}"></i>${clubName(ids["ha"[i]], names["ha"[i]], "inline")} <b>${dec(l.total, 2)}</b>${l.summed ? " summed shot xG" : ""}</span>`).join("")}</p>
-    <div class="mp-xgline" id="mp-xgline"></div><p class="note">Each step is a chance; amber bulbs are goals.${off.length ? ` ${off.join(" ")}` : ""}${owns.length ? ` Own goals are left off: ${owns.map((s) => `${esc(s[8])} (${s[0] + 1}') for ${esc(names[other(s[1])])}`).join("; ")}.` : ""}</p>
+    <div class="mp-xgline" id="mp-xgline"></div>${off.length || owns.length ? `<p class="note">${[...off, ...(owns.length ? [`Own goals are left off: ${owns.map((s) => `${esc(s[8])} (${s[0] + 1}') for ${esc(names[other(s[1])])}`).join("; ")}.`] : [])].join(" ")}</p>` : ""}
     ${data.retro ? `<h4>From the chances</h4><p class="mp-retro"><span><b>${pct1(data.retro[0])}</b> ${esc(m.home)} win</span><span><b>${pct1(data.retro[1])}</b> Draw</span><span><b>${pct1(data.retro[2])}</b> ${esc(m.away)} win</span></p><p class="note">How often these chances give each result. After the fact, not a forecast.</p>` : ""}
-    ${top.length ? `<h4>Standouts</h4>${boardTable(["Player", "Min", "Shots", "xG", "xA", "Key passes"], top.map((p) => `<tr><td class="l">${clubCrest(ids[p.side], "inline")} <b>${esc(p.player)}</b></td><td>${p.minutes}</td><td>${p.shots}</td><td class="b">${dec(p.xg, 2)}</td><td class="b">${dec(p.xa, 2)}</td><td>${p.key_passes}</td></tr>`), { cls: "mp-stand", leftFirst: true, raw: true })}<p class="note">Top three by xG + xA.</p>` : ""}
-    <p class="note">Data: Understat.</p></fieldset>`;
+    ${top.length ? `<h4>Standouts</h4>${boardTable(["Player", "Min", "Shots", "xG", "xA", "Key passes"], top.map((p) => `<tr><td class="l">${clubCrest(ids[p.side], "inline")} <b>${esc(p.player)}</b></td><td>${p.minutes}</td><td>${p.shots}</td><td class="b">${dec(p.xg, 2)}</td><td class="b">${dec(p.xa, 2)}</td><td>${p.key_passes}</td></tr>`), { cls: "mp-stand", leftFirst: true, raw: true })}<p class="note">Top three by xG + xA.</p>` : ""}</fieldset>`;
 }
 
 function drawXg() {
@@ -382,7 +383,7 @@ function sides(m, comp, table, clubs, files) {
     + row("Last five", (id) => { const ls = played(id, m.kickoff).slice(-5); return ls.length ? `<span class="mp-form">${ls.map((x) => `<span data-tip="${x.tip}"><span class="res r${x.r}">${"WDL"[x.r]}</span><small>${x.gf}–${x.ga}</small></span>`).join("")}</span>` : ""; })
     + row("Goals per game", (id) => (goals[id].n ? `${pg(goals[id].goals, goals[id].n)} <small>for – against · ${gms(goals[id].n)}</small>` : ""))
     + (goals[m.home_id].nx || goals[m.away_id].nx ? row("xG per game", (id) => (!goals[id].n ? "" : goals[id].nx ? `${pg(goals[id].xg, goals[id].nx)} <small>for – against · xG for ${goals[id].nx} of ${gms(goals[id].n)}</small>` : `<small>No xG for its ${gms(goals[id].n)}</small>`)) : "");
-  return rows ? `<fieldset class="frame"><legend>The two sides</legend>${sidesTable(m, rows)}<p class="note">Rating = share of points against an average European side; tick = average club. Last five and goals cover every competition before kickoff; xG covers the five leagues only.</p></fieldset>` : "";
+  return rows ? `<fieldset class="frame"><legend>The two sides</legend>${sidesTable(m, rows)}<p class="note">Tick: average club. Last five and goals cover every competition before kickoff; xG covers the five leagues only.</p></fieldset>` : "";
 }
 
 const updateHeat = (focus) => { $("view-match").querySelector(".mp-where").outerHTML = wherePlayed(page.m); $("view-match").querySelector(focus)?.focus(); };

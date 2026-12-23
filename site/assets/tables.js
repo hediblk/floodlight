@@ -206,9 +206,7 @@ export function renderBracket(data, el = $("bracket")) {
   el.innerHTML = `<svg class="b-lines" aria-hidden="true"></svg>${koRounds.map(([s, l], d) => col(s, l, "l", d)).join("")}<div class="b-col c" data-side="c" data-depth="${koRounds.length}"><h3>Final<small>&nbsp;</small></h3><div class="b-ties">${champ}${final ? tieHtml(final, "final", 'style="grid-row:8 / span 2"') : ""}</div></div>${koRounds.map(([s, l], d) => col(s, l, "r", d)).reverse().join("")}`;
   const frame = el.closest("fieldset");
   frame.querySelector("legend").textContent = final?.observed ? "Knockout bracket" : "Projected bracket";
-  frame.querySelector(".note").textContent = (final?.observed ? "Completed bracket." :
-    "One possible path. Favourites win the remaining ties. Pairings are illustrative until the draw.") +
-    " Dashed cards show the top eight. Hover over a club to trace its run.";
+  frame.querySelector(".note").textContent = (final?.observed ? "" : "One possible path: favourites win, and pairings are illustrative until the draw. ") + "Dashed cards show the top eight.";
   el.onpointerover = (e) => traceTeam(el, e.target.closest(".tm, .champ")?.dataset.t);
   el.onpointerleave = (e) => { if (e.pointerType === "mouse") traceTeam(el, null); };
   drawBracketLines(el);
