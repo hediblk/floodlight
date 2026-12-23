@@ -191,9 +191,13 @@ export function setStatus(pageRun, cutoff) {
 setInterval(() => { if (statusSource) setStatus(statusSource.generatedAt, statusSource.cutoff); }, 60000);
 
 const tip = $("tip");
-let tipTimer;
+let tipTimer, tipHtml;
 function showTip(el, x, y) {
-  tip.innerHTML = el.dataset.tip;
+  // Rebuilding on every mouse move, or loading lazily, makes the crest blink.
+  if (tipHtml !== el.dataset.tip) {
+    tipHtml = el.dataset.tip;
+    tip.innerHTML = tipHtml.replaceAll('decoding="async" loading="lazy"', 'decoding="sync"');
+  }
   tip.hidden = false;
   const r = tip.getBoundingClientRect();
   tip.style.left = `${Math.min(innerWidth - r.width - 8, Math.max(8, x + 14))}px`;
