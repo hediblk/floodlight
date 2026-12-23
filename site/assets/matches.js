@@ -196,18 +196,10 @@ export function cupBoard(t) {
 }
 
 function cupCard(t) {
-  let line = `${shortDate(t.nextKickoff)} · ${t.rules}.`;
-  if (t.format === "semis") {
-    const parts = t.branches.map((b) => (b.decided
-      ? `${b.dist[0].club.name} reached the final`
-      : `${b.match.home} v ${b.match.away} (${shortDate(b.match.kickoff)})`));
-    line = `${parts.join(" · ")}. ${t.rules}.`;
-  }
   const jump = `#matches/${dayKey(new Date(t.nextKickoff))}?comp=${t.comp}`;
   const sub = t.format === "final" ? shortDate(t.nextKickoff) : `${t.contenders.length} clubs · ${shortDate(t.nextKickoff)}`;
   return `<section class="cup-card"><div class="cup-head"><h3>${esc(t.label)}</h3><a class="more" href="${jump}">${esc(sub)} →</a></div>
-    ${cupBoard(t)}
-    <p class="note">${esc(line)}</p></section>`;
+    ${cupBoard(t)}</section>`;
 }
 
 function renderCups() {
@@ -216,8 +208,7 @@ function renderCups() {
   const list = comp === "all" ? data.tournaments : data.tournaments.filter((t) => t.comp === comp);
   frame.hidden = !list.length;
   if (!list.length) return;
-  $("m-cups-body").innerHTML = `<div class="cup-grid">${list.map(cupCard).join("")}</div>
-    <p class="note">Trophy odds appear only when the remaining draw is set and every club left is rated. Rated ties in other cups show match progression on their fixture date.</p>`;
+  $("m-cups-body").innerHTML = `<div class="cup-grid">${list.map(cupCard).join("")}</div>`;
 }
 
 export function stageLabel(c, rows) {
@@ -388,8 +379,7 @@ export async function stakesTable(m, league, past = null) {
   const now = new Map((table?.teams || []).map((t) => [t.id, t])), lit = past ? outcome(m.score) : pick(m.p);
   const base = (id, k) => (past ? past.before(id, k) : now.has(id) ? stakeNow(now.get(id), k) : null);
   const rows = lines.map(({ team, key, word, values }) => `<tr><td class="l">${clubName(team.id, team.name, "inline")} <small>${word}</small></td><td class="b">${base(team.id, key) == null ? "–" : pct(base(team.id, key))}</td>${values.map((v, i) => v == null ? '<td class="dim" title="Too few simulations">–</td>' : `<td${i === lit ? ' class="lit"' : ""}>${pct(v)}</td>`).join("")}</tr>`);
-  return `${boardTable(["", past ? "Before" : "Now", `If ${esc(m.home)} win`, "Draw", `If ${esc(m.away)} win`], rows, { cls: "stakes-table", leftFirst: true, raw: true })}
-    <p class="note">Chances once this result is in. Shown only for swings of ${BIG_STAKE.title}+ points for the ${league === "champions-league" ? "trophy" : "title"}, ${league === "champions-league" ? `${BIG_STAKE.top8}+ for the top 8 or top 24` : `${BIG_STAKE.ucl}+ for the top four or relegation`}.${past ? ` Saved before kickoff (${esc(past.day)}); what happened is lit.` : ""}</p>`;
+  return `${boardTable(["", past ? "Before" : "Now", `If ${esc(m.home)} win`, "Draw", `If ${esc(m.away)} win`], rows, { cls: "stakes-table", leftFirst: true, raw: true })}`;
 }
 
 const openRow = (row) => matchPanel(data.byKey.get(`${row.dataset.c}:${row.dataset.id}`), data.slugs, row.dataset.c);

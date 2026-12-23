@@ -143,7 +143,7 @@ function renderTable(data, matches) {
   table.onclick = (e) => { if (e.target.closest("a")) return; const h = e.target.closest("th.sortable"); if (h) return resort(h); const tr = e.target.closest("tr.row"); if (tr) toggle(tr); };
   table.onkeydown = (e) => { if (!["Enter", " "].includes(e.key)) return; const h = e.target.closest("th.sortable"), tr = e.target.closest("tr.row"); if (h) { e.preventDefault(); resort(h); } else if (tr && e.target === tr) { e.preventDefault(); toggle(tr); } };
   $("table-legend").textContent = ucl ? "League phase · projected" : "Projected table";
-  $("table-key").innerHTML = `<span><i class="k-range"></i>80% range</span><span><i class="k-proj"></i>Projected</span><span><i class="k-now"></i>Now</span><span><span class="k-bulbs">${[1, 5, 20, 50].map((p) => `<i style="background:${bulb(p, top)}"></i>`).join("")}</span>Chance of each place</span><span>Tap a club for more</span>`;
+  $("table-key").innerHTML = `<span><i class="k-range"></i>80% range</span><span><i class="k-proj"></i>Projected</span><span><i class="k-now"></i>Now</span><span><span class="k-bulbs">${[1, 5, 20, 50].map((p) => `<i style="background:${bulb(p, top)}"></i>`).join("")}</span>Chance of each place</span>`;
   const notes = (data.fixture_notes || []).map((f) => ` ${f.home} v ${f.away}${f.kickoff ? ` (${utcDate(f.kickoff)})` : ""} was reported ${f.reported_status.toLowerCase()} and ${f.used_status === "FINISHED" ? `is counted as ${f.score} (${f.reason.replace(/^override: /, "")})` : "is simulated as if it will be replayed"}.`).join("");
   $("table-note").textContent = (ucl ? "1–8 go to the round of 16, 9–24 to the play-offs, 25–36 are out."
     : `Europe = places ${data.zones[1].from}–${data.zones[1].to}; cup winners can change the real spots.${n === 18 ? ` Down includes ${ordinal(bad.from)} (relegation play-off).` : ""}${notes}`)
@@ -326,7 +326,7 @@ function showOpponents(data, matches, clubs) {
   const frame = $("opponent-frame");
   frame.hidden = opponents.length < 2 || opponents.some(t => t.rating == null);
   if (frame.hidden) return;
-  $("opponent-note").textContent = `${data.kind === "ucl" ? "League phase only. " : ""}Each game counts once, using current Floodlight ratings (0–100). Dashed lines show the averages across clubs.`;
+  $("opponent-note").textContent = `${data.kind === "ucl" ? "League phase only. " : ""}Uses current ratings. Dashed lines show averages.`;
   if (data.kind === "ucl") $("bracket-frame").after(frame);
   else $("race-frame").before(frame);
   drawOpponents();
@@ -420,8 +420,6 @@ function drawRace() {
     return { id: t.id, label: t.name, values: vals, now: now ?? 0, peak: Math.max(0, ...vals.filter((v) => v != null)), ok: now != null };
   }).filter((r) => r.ok && (WIDE.has(key) ? Math.max(r.peak, r.now) >= 3 : r.now >= 3 && r.now <= 97)).sort((a, b) => b.now - a.now).slice(0, 6);
   const first = utcDate(hist.dates[0]), baseMs = base ? dayMs(base.monday) : NaN;
-  const baseOn = baseMs > dayMs(hist.dates[0]) && baseMs <= dayMs(hist.dates.at(-1));
-  $("race-note").textContent = `Daily since ${first}.${baseOn ? ` Dotted line: Monday ${utcDate(base.monday)}.` : ""}`;
   if (!rows.length) { $("race-chart").innerHTML = '<p class="note">Nobody has been in this race yet.</p>'; return; }
   const W = Math.round(Math.max(300, $("race-chart").clientWidth || 760)), phone = W < 480;
   const chart = timeSeriesChart({

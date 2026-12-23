@@ -39,11 +39,12 @@ export async function renderScorecardTable(lens = "score") {
     if (!card.all.n) { frame.hidden = true; return; }
     frame.hidden = false;
     const xg = lens === "xg" && card.all.misses;
-    $("m-called-note").textContent = xg ? "Called on xG: the favourite out-xG'd its opponent by more than 0.5; level games and games without xG are left out." : "Called = hit rate.";
+    $("m-called-note").textContent = xg ? "Called on xG: the favourite out-xG'd its opponent by more than 0.5; level games and games without xG are left out." : "";
     const line = (name, row, total = false) => `<tr${total ? ' class="total"' : ""}><td class="club l">${esc(name)}</td><td>${row.n}</td>
-      <td class="lit">${dec(row.model.log_loss, 3)}</td><td>${delta(row)}</td><td>${dec(row.model.brier, 3)}</td>
-      <td>${xg ? xgCalled(row) : share(row.called, row.n)}</td><td>${share(row.n_published, row.n)}</td></tr>`;
-    $("m-record-table").innerHTML = `<thead><tr><th class="club l">Competition</th><th>Played</th><th>Log loss</th><th>vs baseline</th><th>Brier</th><th>${xg ? "Called on xG" : "Called"}</th><th>Published share</th></tr></thead>
+      <td class="lit">${dec(row.model.log_loss, 3)}</td><td>${delta(row)}</td>
+      <td>${xg ? xgCalled(row) : share(row.called, row.n)}</td></tr>`;
+    $("m-published").textContent = `${card.all.n_published} published before kickoff, ${card.all.n - card.all.n_published} reconstructed.`;
+    $("m-record-table").innerHTML = `<thead><tr><th class="club l">Competition</th><th>Played</th><th>Log loss</th><th>vs <a href="#model/benchmarks">historical rates</a></th><th>${xg ? "Called on xG" : "Called"}</th></tr></thead>
       <tbody>${rows.map(([n, r]) => line(n, r)).join("")}${line("All", card.all, true)}</tbody>`;
     $("m-misses").hidden = !card.all.misses;
     if (card.all.misses) $("m-misses").innerHTML = `${esc(missLine(card.all))} <a href="#model/misses">How we miss →</a>`;
@@ -207,8 +208,7 @@ export function pointsComparison(club, matches, leaguePhaseOnly = false, frameWi
       <div class="key"><span class="k-item" data-s="0"><i class="sw" style="background:var(--amber)"></i>Actual points</span><span class="k-item" data-s="1"><i class="sw" style="background:var(--series-2)"></i>Model-expected points</span></div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${club.name}: cumulative actual and model-expected points across ${stats.n} finished games with forecasts`)}">
         ${grid}<path class="expected" data-s="1" d="${pts("expectedTotal")}"/><path class="actual" data-s="0" d="${pts("actualTotal")}"/>
-        <text class="tick" x="${pad.l}" y="${H - 6}">Start</text><text class="tick" x="${W - pad.r}" y="${H - 6}" text-anchor="end">Game ${stats.n}</text></svg>
-      <figcaption class="note">Expected points = 3 × win chance + draw chance.</figcaption></figure>
+        <text class="tick" x="${pad.l}" y="${H - 6}">Start</text><text class="tick" x="${W - pad.r}" y="${H - 6}" text-anchor="end">Game ${stats.n}</text></svg></figure>
     <details class="pm-list"><summary>Game-by-game points and forecast origin</summary>${boardTable(["Game", "Date", '<span class="l">Opponent</span>', "Result", "Actual pts", "Model pts", "Forecast"], rows, { raw: true })}</details>`;
 }
 
@@ -223,7 +223,7 @@ export function rollingXg(club, matches, frameWidth = 600) {
   const played = matches.filter((m) => m.status === "FINISHED" && Array.isArray(m.score)).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const cells = [5, 10].map((size) => {
     const w = xgWindow(played.slice(-size));
-    return `<tr><td class="l" aria-label="Last ${size}, xG coverage ${w.n} of ${w.total} games">Last ${size} <small>${w.n}/${w.total}</small></td><td>${dec(w.for, 2)}</td><td>${dec(w.against, 2)}</td><td>${w.difference == null ? "–" : signed(w.difference, 1, true)}</td></tr>`;
+    return `<tr><td class="l" aria-label="Last ${size}, xG coverage ${w.n} of ${w.total} games">Last ${size}${w.n < w.total ? ` <small>xG for ${w.n} of ${w.total}</small>` : ""}</td><td>${dec(w.for, 2)}</td><td>${dec(w.against, 2)}</td><td>${w.difference == null ? "–" : signed(w.difference, 1, true)}</td></tr>`;
   });
   const rolling = played.map((_, i) => {
     const s = xgWindow(played.slice(Math.max(0, i - 4), i + 1));
@@ -240,10 +240,8 @@ export function rollingXg(club, matches, frameWidth = 600) {
     const dots = avail.map((v) => `<circle cx="${x(v.game)}" cy="${y(v.difference)}" r="2.5"/>`).join("");
     chart = `<figure class="pm-spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${club.name}: five-game rolling xG difference, ${avail.length} windows with xG`)}">
       <line class="zero" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/><g class="line">${d ? `<path d="${d}"/>` : ""}${dots}</g>
-      <text class="tick" x="${pad.l}" y="${H - 5}">Game 1</text>${rolling.length > 1 ? `<text class="tick" x="${W - pad.r}" y="${H - 5}" text-anchor="end">Game ${rolling.length}</text>` : ""}</svg>
-      <figcaption class="note">Five-game rolling xG difference.</figcaption></figure>`;
+      <text class="tick" x="${pad.l}" y="${H - 5}">Game 1</text>${rolling.length > 1 ? `<text class="tick" x="${W - pad.r}" y="${H - 5}" text-anchor="end">Game ${rolling.length}</text>` : ""}</svg></figure>`;
   }
   const detail = avail.length ? `<details class="pm-list"><summary>Five-game rolling xG values</summary>${boardTable(["After game", "Difference / game", "Coverage"], avail.map((v) => [v.game, signed(v.difference, 1, true), `${v.n} of ${v.total} games`]))}</details>` : "";
-  return `<h3 class="sub">Rolling xG · last 5 and last 10</h3>${boardTable(["Window / xG", "xG for", "xG against", "Difference"], cells, { cls: "stats pm-xg-table", leftFirst: true, raw: true })}
-    <p class="note">${avail.length ? "Small count: games with xG." : "No xG for these games yet."}</p>${chart}${detail}`;
+  return `<h3 class="sub">Rolling xG · last 5 and last 10</h3>${boardTable(["Window / xG", "xG for", "xG against", "Difference"], cells, { cls: "stats pm-xg-table", leftFirst: true, raw: true })}${avail.length ? "" : '<p class="note">No xG for these games yet.</p>'}${chart}${detail}`;
 }

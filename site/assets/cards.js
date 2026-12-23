@@ -5,7 +5,7 @@ const TOKENS = ["bg", "bulb-off", "rule", "rule-2", "ink", "ink-2", "dim", "ambe
 const KINDS = [["called", "Called", "green"], ["draw", "Draw", "draw"], ["upset", "Upset", "red"]];
 const builders = {};
 
-export const cardChips = (kind, what) => `<div class="card-dl" role="group" aria-label="Download ${what} card"><span class="card-dl-lbl" aria-hidden="true">Download card</span>${Object.entries(SIZES).map(([sz, [w, h]]) => `<button type="button" class="chip" data-card="${kind}" data-size="${sz}" aria-label="Download ${what} card, ${sz}, ${w} by ${h} PNG">${sz === "portrait" ? "Portrait" : "Landscape"}<span>${w}×${h}</span></button>`).join("")}</div>`;
+export const cardChips = (kind, what) => `<div class="card-dl" role="group" aria-label="Download ${what} card"><span class="card-dl-lbl" aria-hidden="true">Download card</span>${Object.entries(SIZES).map(([sz, [w, h]]) => `<button type="button" class="chip" data-card="${kind}" data-size="${sz}" aria-label="Download ${what} card, ${sz}, ${w} by ${h} PNG">${sz === "portrait" ? "Portrait" : "Landscape"}</button>`).join("")}</div>`;
 export const offerCard = (kind, build) => { builders[kind] = build; };
 export const fileName = (...parts) => ["floodlight", ...parts].join("-").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-");
 
@@ -51,7 +51,7 @@ export function matchCard(m, o) {
     detail: [
       heading(`Our forecast · ${m.published ? "published before kickoff" : "reconstructed"}`), bulbs(m.p, labels, actual),
       lamp(hit, hit ? "Called" : "Missed", `${labels[actual]} had ${pct1(m.p[actual])}`), o.verdict ? text(o.verdict, { color: "ink" }) : null,
-      heading("On chances · from xG, not a forecast"), m.xg ? bulbs(m.xg_p || onChances(m.xg), labels, -1, true) : note("No xG for this game, so no on-chances line."),
+      heading("From match xG, not a forecast"), m.xg ? bulbs(m.xg_p || onChances(m.xg), labels, -1, true) : note("No xG for this game, so no on-chances line."),
       rows([["Expected goals before kickoff", pair(m.exp, 1)], ...(m.xg ? [[`Shot xG (${xgBy(m)})`, pair(m.xg, 2)]] : [])]),
       note((m.published ? `Published before kickoff, from the model run of ${utcDate(m.at)}, ${kTime(m.at)}.` : "Reconstructed: forecast as of 00:00 UTC on match day, from results before then.") + (m.xg ? " On-chances shares treat each side's xG as the mean of a Poisson." : "")),
     ],

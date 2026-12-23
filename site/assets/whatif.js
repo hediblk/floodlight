@@ -128,7 +128,7 @@ function renderResults(view, partial = false) {
   current = { legs, ko, home, away, mode };
   if (partial && $("wi-main")) { $("wi-main").innerHTML = main; $("wi-reset").disabled = !modified; }
   else view.innerHTML = `<div id="wi-main">${main}</div>${tweakFrame(home, away, engine, koMode, mode)}
-    <fieldset class="frame"><legend>Play it</legend><div class="wi-play"><button type="button" class="wi-kick" id="wi-roll">Play it ▸</button><div id="wi-rolled"><p class="note">One random result drawn from these chances. Press again for another.</p></div></div></fieldset>
+    <fieldset class="frame"><legend>Simulation</legend><div class="wi-play"><button type="button" class="wi-kick" id="wi-roll">Play it ▸</button><div id="wi-rolled"><p class="note">One random result drawn from these chances.</p></div></div></fieldset>
     <p class="note wi-foot">Model only, no bookmaker prices · ${esc(name)}, run ${when(engine.generated_at)}${mode === "neutral" || mode === "final" ? " · neutral ground means no home advantage" : ""} · not saved as a forecast. <a href="#model">How the forecasts are made →</a></p>`;
   $("wi-mode").innerHTML = chips([["single", "Single match"], ["legs", "Two legs"], ["final", "Final"]], modeOf(mode), "mode");
   $("wi-venue").innerHTML = chips(venueChoices(mode, home, away), mode === "legs" ? "first" : mode, "venue");
@@ -201,7 +201,7 @@ function wire(view, home, away, mode, partial) {
 
 function playIt({ legs, ko, home, away, mode }) {
   const board = (h, a, sh, sa, lbl) => `<div class="wi-board" role="img" aria-label="${esc(lbl)}">${crest(bySlug[h], 36)}<b>${sh}</b><span>–</span><b>${sa}</b>${crest(bySlug[a], 36)}</div>`;
-  if (!ko) { const [h, a] = sampleScore(legs[0].raked); return `${board(home.slug, away.slug, h, a, `${home.name} ${h}, ${away.name} ${a}`)}<p class="note">This score had a ${(legs[0].raked[h][a] * 100).toFixed(1)}% chance. Press again for another.</p>`; }
+  if (!ko) { const [h, a] = sampleScore(legs[0].raked); return `${board(home.slug, away.slug, h, a, `${home.name} ${h}, ${away.name} ${a}`)}<p class="note">This score had a ${(legs[0].raked[h][a] * 100).toFixed(1)}% chance.</p>`; }
   const scores = legs.map((l, i) => (i === 0 && l.played ? l.played : sampleScore(l.grid)));
   const agg = legs.reduce((s, l, i) => s + (scores[i][0] - scores[i][1]) * (l.home === home.slug ? 1 : -1), 0);
   let decided = agg > 0 ? home : agg < 0 ? away : null, how = mode === "final" ? "in 90 minutes" : "on aggregate", extra = "";
@@ -212,5 +212,5 @@ function playIt({ legs, ko, home, away, mode }) {
     else { decided = Math.random() < state.tweaks.pens ? home : away; how = "on penalties"; }
   }
   const boards = legs.map((l, i) => `<div><span class="wi-leg">${mode === "final" ? "Final" : `${i ? "2nd" : "1st"} leg${i === 0 && l.played ? " · played" : ""}`}</span>${board(l.home, l.away, scores[i][0], scores[i][1], `${bySlug[l.home].name} ${scores[i][0]}, ${bySlug[l.away].name} ${scores[i][1]}`)}</div>`).join("");
-  return `<div class="wi-boards">${boards}</div>${extra}<p class="wi-won"><b>${esc(decided.name)}</b> go through ${how}.</p><p class="note">Press again for another.</p>`;
+  return `<div class="wi-boards">${boards}</div>${extra}<p class="wi-won"><b>${esc(decided.name)}</b> go through ${how}.</p>`;
 }

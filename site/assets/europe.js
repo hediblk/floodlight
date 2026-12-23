@@ -86,11 +86,11 @@ export async function showEurope(comp) {
       <p class="note top-note">${source} · Updated ${when(data.generated_at)}</p>
       ${forecast ? `<p class="note">Floodlight forecast · ${forecast.n_sim.toLocaleString("en-GB")} simulations as of ${when(forecast.as_of)}.</p>` : ""}
       ${teams.some((t) => t.domestic_games === 0) ? '<p class="note">† No domestic results available this season. These forecasts rely more on European matches.</p>' : ""}
-      <div class="key"><span>1–8 Round of 16</span><span>9–24 Play-offs</span><span>25–36 Out</span><span>Tap a club for fixtures</span></div>
+      <div class="key"><span>1–8 Round of 16</span><span>9–24 Play-offs</span><span>25–36 Out</span></div>
       <div class="scroll"><table class="board" aria-label="${comp.label} league phase">
         <thead><tr>${headers.map((h, i) => `<th scope="col" class="${i === 0 ? "rk l" : i === 1 ? "club l" : ""}">${h}</th>`).join("")}</tr></thead>
         <tbody>${rows}</tbody></table></div>
-      <p class="note">Matchdays run left to right. Dots mark unplayed games.</p>
+      <p class="note">Dots mark unplayed games.</p>
     </fieldset>
     ${forecast ? `<fieldset class="frame"><legend></legend>
       <p class="note top-note"></p><div class="scroll"><div class="bracket" id="eu-bracket"></div></div></fieldset>
