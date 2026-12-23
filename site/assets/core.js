@@ -175,14 +175,6 @@ export async function loadRun() {
   const index = await getJSON("index.json");
   siteRun = index.reduce((a, b) => (a.generated_at > b.generated_at ? a : b)).generated_at;
 }
-function nextRunText(generatedAt) {
-  const now = new Date(), last = new Date(now);
-  last.setUTCHours(REFRESH_UTC.hour, REFRESH_UTC.minute, 0, 0);
-  if (last > now) last.setUTCDate(last.getUTCDate() - 1);
-  if (new Date(generatedAt) < last) return "updating now";
-  const mins = Math.ceil((last.getTime() + 864e5 - now) / 60000);
-  return mins < 60 ? `next in ${mins} min` : `next in ${Math.round(mins / 60)} h`;
-}
 export function setStatus(pageRun, cutoff) {
   const generatedAt = siteRun || pageRun;
   if (!generatedAt) {
@@ -191,7 +183,7 @@ export function setStatus(pageRun, cutoff) {
   }
   statusSource = { generatedAt, cutoff };
   $("lamp").classList.toggle("stale", (Date.now() - new Date(generatedAt)) / 3.6e6 > STALE_HOURS);
-  $("status-text").textContent = `Updated ${ago(generatedAt)} · ${nextRunText(generatedAt)}`;
+  $("status-text").textContent = `Updated ${ago(generatedAt)}`;
   const through = cutoff ? ` · results through ${when(cutoff)}` : "";
   $("status-text").title = `Model run ${when(generatedAt)}${through} · refreshes daily at 01:00 UTC`;
   $("foot-updated").textContent = `Model run ${when(generatedAt)}${through}`;

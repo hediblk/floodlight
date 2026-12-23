@@ -1,6 +1,6 @@
 import {
   COMPS, compBySlug, $, esc, getJSON, setStatus, ordinal, dec, dayKey, pick, sidePair, clubName, clubCrest, loadForm, played,
-  verdict, pct, pct1, num, xgBy, askData, askTag, loadSlugs, utcDate, when as runLabel, moveBadge, chips, boardTable,
+  verdict, pct, pct1, num, askData, askTag, loadSlugs, utcDate, when as runLabel, moveBadge, chips, boardTable,
 } from "./core.js";
 import { clubColors, watchChart, yGrid, spreadLabels } from "./charts.js";
 import { forecastBlocks, stakesTable, stageLabel, probCells, PENDING, stakeKinds, stakeLines, matchSubject } from "./matches.js";
@@ -27,7 +27,6 @@ const eventLabel = (e, m) => `${e.clock}' ${EVENT_WORDS[e.type]} · ${e.type ===
 const word = (s) => SHOT_WORDS[s] || String(s).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`);
 const own = (s) => s[5] === "OwnGoal", surname = (n) => String(n).split(" ").at(-1);
 const holdsGame = (r, k) => r.cutoff != null && Date.parse(r.cutoff) >= k;
-const happened = (m, v) => (v.actual === 1 ? "a draw" : `a ${v.actual ? m.away : m.home} win`);
 const histVal = (hist, span, id, k, at) => (span && hist.teams.find((x) => x.id === id)?.[k]?.[span[at]]) ?? null;
 
 let showing = 0, page = null;
@@ -83,12 +82,12 @@ export async function showMatch(slug, id) {
     if (b === last && holds) b -= 1;
     return b < 0 || b + 1 > last || (b + 1 === last && !holds) ? null : { b, a: b + 1 };
   })();
-  const pastStakes = post && m.published ? await stakesTable(m, slug, { day: span ? utcDate(hist.dates[span.b]) : "–", before: (c, k) => histVal(hist, span, c, k, "b") }) : "";
+  const pastStakes = post && m.published ? await stakesTable(m, slug, { before: (c, k) => histVal(hist, span, c, k, "b") }) : "";
   if (ticket !== showing) return;
   document.title = `${m.home} v ${m.away} · Floodlight`;
   setStatus(file.generated_at);
   page = { m, comp, slugs, stakes, pastStakes, file, table, clubs, files: all.filter(Boolean), hist, span, runs,
-    note: notes?.fixtures?.[String(m.id)] || null, noteSeasons: notes?.seasons || [], mode: post ? "after" : "before",
+    note: notes?.fixtures?.[String(m.id)] || null, mode: post ? "after" : "before",
     heatSide: "h", heatPlayer: "", positions: true, detail: events, shots: events?.shots?.length ? events : null };
   render();
 }
@@ -125,22 +124,21 @@ function hero(m, comp, slugs) {
     : m.p ? `<p class="mp-lbl">${OUTCOMES[fav]}</p><div class="numeral on" role="img" aria-label="${esc(`${OUTCOMES[fav]}: ${Math.round(m.p[fav] * 100)}% chance`)}">${Math.round(m.p[fav] * 100)}<sup>%</sup></div>` : "";
   let said = "", probs = m.p ? probCells(m) : "";
   if (after) {
-    const v = verdict(m), tag = missVerdict(m);
-    said = `<p class="mp-said">The model gave ${esc(happened(m, v))} ${pct1(v.given)}. ${m.published ? "Published before kickoff." : "Reconstructed from results before match day."}</p>`;
-    probs = `<div class="mp-rows"><span class="mp-rlbl">Forecast</span>${probs}<span class="mp-rlbl">On chances</span>${m.xg_p ? probCells({ p: m.xg_p, score: m.score }) : '<span class="m-probs none">No xG for this game</span>'}</div>
-      ${m.xg_p ? '<p class="mp-said mp-xgp">On chances: from each side\'s xG, not a forecast.</p>' : ""}
+    const tag = missVerdict(m);
+    said = `<p class="mp-said">${m.published ? "Published before kickoff." : "Reconstructed from results before match day."}</p>`;
+    probs = `<div class="mp-rows"><span class="mp-rlbl">Forecast</span>${probs}<span class="mp-rlbl">From match xG</span>${m.xg_p ? probCells({ p: m.xg_p, score: m.score }) : '<span class="m-probs none">No xG for this game</span>'}</div>
       ${tag ? `<p class="mp-verdict"><span class="m-verdict ${tag.hit ? "hit" : "miss"}">${tag.word}</span>${tag.clause ? `<span>${esc(tag.clause)}</span>` : ""}</p>` : ""}`;
   }
   return `<p class="crumbs"><a href="#matches/${dayKey(day)}">← Matches, ${esc(day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}</a></p>
     <fieldset class="frame hero mp-hero" ${askData(matchSubject(m, comp.slug))}><legend>${esc(stageLabel(comp, [{ m }]))}</legend>${askTag}
       <div class="hero-in"><div class="who"><h1>${side(m.home_id, m.home)}<span class="mp-v">v</span>${side(m.away_id, m.away)}</h1>
-        <p class="caption">${when}${m.p ? ` · expected goals <b>${dec(m.exp[0])}–${dec(m.exp[1])}</b>` : ""}</p>
+        <p class="caption">${when}${m.p && !after ? ` · expected goals <b>${dec(m.exp[0])}–${dec(m.exp[1])}</b>` : ""}</p>
         ${post ? `<div class="chips mp-modes" role="group" aria-label="Show">${chips([["after", "After"], ["before", "Before"]], page.mode, "mode")}</div>` : ""}${m.p ? cardChips("match", after ? "full-time" : "match preview") : ""}</div>
         ${board || m.p ? `<div class="mp-board">${board}${probs}${said}</div>` : ""}</div></fieldset>`;
 }
 
 function notesFrame() {
-  const { note, noteSeasons } = page, after = page.mode === "after";
+  const { note } = page, after = page.mode === "after";
   const notes = note ? (after ? note.post || [] : note.pre || []) : [], meets = !after && note?.meetings ? note.meetings : [];
   if (!notes.length && !meets.length) return "";
   const list = notes.map((i) => `<li><span class="mp-note-bulb" aria-hidden="true"></span>${esc(i.text)}</li>`).join("");
@@ -149,8 +147,7 @@ function notesFrame() {
     return `<details class="mp-meeting"><summary title="${esc(det)}" aria-label="${esc(`${sc}; ${det}`)}">${sc}</summary><span>${esc(det)}</span></details>`;
   }).join("");
   return `<fieldset class="frame mp-notes"><legend>Notes</legend><h4>${after ? "What it meant" : "On the line"}</h4>${list ? `<ul class="mp-note-list">${list}</ul>` : ""}
-    ${chipHtml ? `<div class="mp-meetings"><h5>Last meetings</h5><div class="mp-meeting-chips">${chipHtml}</div></div>` : ""}
-    ${noteSeasons.length ? `<p class="note">Results in our records: ${esc(noteSeasons.join(", "))}.</p>` : ""}</fieldset>`;
+    ${chipHtml ? `<div class="mp-meetings"><h5>Last meetings</h5><div class="mp-meeting-chips">${chipHtml}</div></div>` : ""}</fieldset>`;
 }
 
 const sidesTable = (m, rows, cls = "") => `<div class="scroll"><table class="board mp-sides${cls ? ` ${cls}` : ""}"><thead><tr><th class="h">${clubName(m.home_id, m.home, "inline")}</th><th></th><th class="a">${clubName(m.away_id, m.away, "inline")}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -160,30 +157,31 @@ function against(m, comp, file) {
   const chance = m.p_score == null ? `The actual <b>${hs}–${as}</b> was not among the ${four} saved.` : `The actual <b>${hs}–${as}</b> had <b>${pct1(m.p_score)}</b>, ${rank < 0 ? `outside the ${four}` : rank ? `the ${ordinal(rank + 1)} likeliest score` : "the likeliest score"}.`;
   const done = file.matches.filter((x) => x.score && x.p), given = done.map((x) => verdict(x).given);
   const least = 1 + given.filter((g) => g < v.given).length, most = 1 + given.filter((g) => g > v.given).length;
-  const [n, w] = least <= most ? [least, "least"] : [most, "most"];
+  const [n, w] = least <= most ? [least, "biggest surprise"] : [most, "most expected result"];
   const row = (l, pair, d) => `<tr><td class="h"><b>${dec(pair[0], d)}</b></td><th scope="row">${l}</th><td class="a"><b>${dec(pair[1], d)}</b></td></tr>`;
   return `<fieldset class="frame"><legend>Forecast against result</legend><p class="mp-line">${chance}</p>
-    <p class="mp-line">${n === 1 ? `The ${w}` : `The ${ordinal(n)} ${w}`} expected result of ${done.length} in ${comp.slug === "champions-league" ? "the " : ""}${esc(comp.label)} this season, by the chance the model gave what happened (${esc(happened(m, v))}, ${pct1(v.given)}).</p>
-    ${sidesTable(m, row("Expected before kickoff (model)", m.exp, 1) + row("Goals", m.score, 0) + (m.xg ? row(`Shot xG (${xgBy(m)})`, m.xg, 2) : ""), "mp-vs")}
-    <p class="note">${m.published ? "Published before kickoff." : "Reconstructed from results before match day."} ${m.xg ? `Shot xG from ${xgBy(m)}.` : "No shot xG for this game."}</p></fieldset>`;
+    <p class="mp-line">The ${n === 1 ? "" : `${ordinal(n)} `}${w} of ${done.length} ${esc(comp.label)} games this season.</p>
+    ${sidesTable(m, row("Model expected", m.exp, 1) + row("Goals", m.score, 0) + (m.xg ? row("xG", m.xg, 2) : ""), "mp-vs")}</fieldset>`;
 }
 
 function changed(m, comp) {
-  const { hist, span } = page, parts = [];
+  const { hist, span } = page, parts = [], caveat = "Other results in between count too.";
   if (span) {
     const seen = new Set(), rows = [];
+    let dash = false;
     const add = (id, name, k, w, always) => {
       const [b, a] = [histVal(hist, span, id, k, "b"), histVal(hist, span, id, k, "a")];
       if (b == null || a == null || seen.has(`${id}/${k}`) || (!always && (Math.max(a, b) < 1 || Math.min(a, b) > 99))) return;
       seen.add(`${id}/${k}`);
       const d = Math.round(a) - Math.round(b);
+      dash ||= rows.length < 8 && Math.abs(d) < NOISE;
       rows.push(`<tr><td class="l">${clubName(id, name, "inline")} <small>${w}</small></td><td>${pct(b)}</td><td class="b">${pct(a)}</td><td>${moveBadge(d, { good: k === "releg" ? d < 0 : d > 0, min: NOISE, label: Math.abs(d) < NOISE ? `Less than ${NOISE} points` : `${d > 0 ? "up" : "down"} ${Math.abs(d)} points` })}</td></tr>`);
     };
     for (const [id, nm] of [[m.home_id, m.home], [m.away_id, m.away]]) for (const [k, w] of stakeKinds(comp.slug)) add(id, nm, k, w, false);
     for (const l of stakeLines(m, comp.slug)) add(l.team.id, l.team.name, l.key, l.word, true);
-    if (rows.length) parts.push(`<h4>Season chances</h4>${boardTable(["", utcDate(hist.dates[span.b]), utcDate(hist.dates[span.a]), "Change"], rows.slice(0, 8), { cls: "stakes-table mp-chances", leftFirst: true, raw: true })}<p class="note">Refreshes either side of the game, so other results count too. – is under ${NOISE} points (noise).</p>`);
+    if (rows.length) parts.push(`<h4>Season chances</h4>${boardTable(["", utcDate(hist.dates[span.b]), utcDate(hist.dates[span.a]), "Change"], rows.slice(0, 8), { cls: "stakes-table mp-chances", leftFirst: true, raw: true })}<p class="note">${caveat}${dash ? ` A dash means under ${NOISE} points.` : ""}</p>`);
   }
-  if (page.pastStakes) parts.push(`<h4>What was at stake</h4>${page.pastStakes}`);
+  if (page.pastStakes) parts.push(`<h4>At stake before kickoff</h4>${page.pastStakes}`);
   const runs = page.runs || [], k = Date.parse(m.kickoff), before = runs.findLast((r) => Date.parse(r.as_of) < k), after = before && runs.find((r) => holdsGame(r, k));
   if (!before) parts.push(`<h4>Strength</h4><p class="note">Club ratings are saved at every refresh${runs.length ? ` since ${runLabel(runs[0].as_of)}` : ""}, which doesn't reach back to this game, so its rating change isn't shown.</p>`);
   else if (!after) parts.push('<h4>Strength</h4><p class="note">No refresh has included the result yet; the rating change appears once one does.</p>');
@@ -192,7 +190,7 @@ function changed(m, comp) {
     const row = (l, fn) => { const [h, a] = [m.home_id, m.away_id].map((id) => cell(fn(before, id), fn(after, id))); return h || a ? `<tr><td class="h">${h}</td><th scope="row">${l}</th><td class="a">${a}</td></tr>` : ""; };
     const rows = STRENGTH.map(([, l], i) => row(l, (r, id) => r.clubs[String(id)]?.[i])).join("");
     const lgs = row("League average", (r, id) => r.leagues[page.clubs?.clubs.find((c) => c.id === id)?.league]);
-    if (rows) parts.push(`<h4>Strength</h4>${sidesTable(m, rows + lgs)}<p class="note">${runLabel(before.as_of)} → ${runLabel(after.as_of)}; other results in between count too.${lgs ? " Read each change against its league average." : ""}</p>`);
+    if (rows) parts.push(`<h4>Strength · ${utcDate(before.as_of)} → ${utcDate(after.as_of)}</h4>${sidesTable(m, rows + lgs)}${parts.some((p) => p.includes(caveat)) ? "" : `<p class="note">${caveat}</p>`}`);
   }
   return parts.length ? `<fieldset class="frame mp-after"><legend>What it changed</legend>${parts.join("")}</fieldset>` : "";
 }
@@ -208,7 +206,7 @@ function matchStats(m) {
     return `<div class="mp-stat-row">${val(0)}${bar(0)}<span class="mp-stat-label">${l}</span>${bar(1)}${val(1)}</div>`;
   };
   const rows = BOX_ROWS.filter(([k]) => box[k]).map(([k, l, pf, fw]) => statRow(box[k], l, pf, leader(box[k], fw))).join("")
-    + (m.xg ? statRow(m.xg, `xG <small>${xgBy(m)}</small>`, false, leader(m.xg), 2) : "")
+    + (m.xg ? statRow(m.xg, "xG", false, leader(m.xg), 2) : "")
     + (physical ? [["distance", "Distance", " km", 1], ["sprints", "Sprints", "", 0], ["top_speed", "Top speed", " km/h", 1]].map(([k, l, u, d]) => statRow([physical.h[k], physical.a[k]], l, false, -1, d, u)).join("") : "");
   const poss = box.possession ? (() => {
     const p = box.possession, ld = leader(p), s = (i) => `<b class="${ld === i ? "best" : ""}">${dec(p[i], 0)}%</b>`;
@@ -226,7 +224,7 @@ function matchStats(m) {
   const head = `<div class="mp-stat-head">${["h", "a"].map((s) => `<div class="mp-stat-club ${s}">${clubName(s === "h" ? m.home_id : m.away_id, s === "h" ? m.home : m.away, "card")}${scorers(s)}</div>`).join(`<div class="mp-stat-score">${m.score[0]}<span>–</span>${m.score[1]}</div>`)}</div>`;
   const ruler = !page.shots && events.length ? (() => {
     const last = Math.max(90, ...events.map((e) => e.minute)), marks = events.filter((e) => isGoal(e) || ["red", "yellow"].includes(e.type)), pos = (t) => `${(t / last) * 100}%`;
-    return `<h4>Through the game</h4><div class="mp-ruler" role="img" aria-label="${esc(`Match timeline. ${marks.map((e) => eventLabel(e, m)).join("; ") || "No goals or cards."}`)}"><div class="mp-ruler-rail"></div><div class="mp-ruler-ht" style="left:${pos(45)}"></div>${[0, 15, 30, 45, 60, 75, ...(last >= 100 ? [90] : []), last].map((t) => `<span class="mp-ruler-tick" style="left:${pos(t)}">${t}'</span>`).join("")}${marks.map((e) => `<span class="mp-event ${eventSide(e)}" style="left:${pos(e.minute)}" data-tip="${esc(esc(eventLabel(e, m)))}">${icon(e.type)}</span>`).join("")}</div><p class="mp-key"><span>${clubName(m.home_id, m.home, "inline")} above · ${clubName(m.away_id, m.away, "inline")} below</span><span>${icon("goal")} Goal</span><span>${icon("yellow")} Yellow</span><span>${icon("red")} Red</span></p>`;
+    return `<h4>Through the game</h4><div class="mp-ruler" role="img" aria-label="${esc(`Match timeline. ${marks.map((e) => eventLabel(e, m)).join("; ") || "No goals or cards."}`)}"><div class="mp-ruler-rail"></div><div class="mp-ruler-ht" style="left:${pos(45)}"></div>${[0, 15, 30, 45, 60, 75, ...(last >= 100 ? [90] : []), last].map((t) => `<span class="mp-ruler-tick" style="left:${pos(t)}">${t}'</span>`).join("")}${marks.map((e) => `<span class="mp-event ${eventSide(e)}" style="left:${pos(e.minute)}" data-tip="${esc(esc(eventLabel(e, m)))}">${icon(e.type)}</span>`).join("")}</div><p class="mp-key"><span>${clubName(m.home_id, m.home, "inline")} above · ${clubName(m.away_id, m.away, "inline")} below</span></p>`;
   })() : "";
   let feedHtml = "";
   if (events.length) {
@@ -249,8 +247,7 @@ function matchStats(m) {
     const subs = events.filter((e) => e.type === "substitution").length;
     feedHtml = `<div class="mp-feed-head"><h4>Timeline</h4>${subs ? `<button type="button" class="chip mp-subs" aria-pressed="false">Substitutions<span>${subs}</span></button>` : ""}</div><ol class="mp-feed${subs ? " no-subs" : ""}">${mark("Kick-off")}${fRows.join("")}</ol>`;
   }
-  return `<fieldset class="frame mp-after mp-stats${physical ? " mp-running" : ""}"><legend>Match stats</legend>${head}${poss}${rows ? `<div class="mp-stat-rows">${rows}</div>` : ""}${ruler}${feedHtml}
-    <p class="note">Data: ${data.sources.espn ? "ESPN" : "match feed"}${physical ? ", UEFA" : ""}${m.xg ? `, xG ${xgBy(m)}` : ""}. The better figure is lit; fewer is better for fouls, offsides and cards${physical ? ", and running rows aren't judged" : ""}.</p></fieldset>`;
+  return `<fieldset class="frame mp-after mp-stats${physical ? " mp-running" : ""}"><legend>Match stats</legend>${head}${poss}${rows ? `<div class="mp-stat-rows">${rows}</div>` : ""}${ruler}${feedHtml}</fieldset>`;
 }
 
 function heatImage(grid) {
@@ -293,7 +290,7 @@ function wherePlayed(m) {
     <p class="mp-key"><span>Less<i class="k heat"></i>More activity</span>${dots ? '<span><i class="k pos"></i>Starter\'s average position</span>' : ""}</p>
     <p class="mp-key"><span>Thirds</span>${thirds.map((n, i) => `<span>${["Defensive", "Middle", "Attacking"][i]} <b>${sh(n)}</b></span>`).join("")}</p>
     ${positions.length ? `<details class="mp-list"><summary>Starters' average positions</summary>${boardTable(["#", '<span class="l">Player</span>', "Across", "Down"], positions.map((p) => `<tr><td>${p.number}</td><td class="l">${esc(p.player)}</td><td>${dec(p.x * 100, 0)}%</td><td>${dec(p.y * 100, 0)}%</td></tr>`), { raw: true })}</details>` : ""}
-    <p class="note">${esc(name)}'s activity, relative to the busiest cell. Player maps need 30 minutes; positions are averages, not the formation. Data: UEFA.</p></fieldset>`;
+    <p class="note">Colours scale to the busiest cell. Player maps need 30 minutes.</p></fieldset>`;
 }
 
 function xgLines(shots, m) {
@@ -328,10 +325,9 @@ function shotReport(m) {
     <p class="mp-key"><span><i class="k goal"></i>Goal</span><span><i class="k saved"></i>Saved</span><span><i class="k off"></i>Missed, blocked or post</span><span>Circle area is the shot's xG</span></p>
     <details class="mp-list"><summary>Shot list</summary>${boardTable(["Min", "Player", "xG", "Result", "Situation", "Body", "Assist"], shots.map((s) => `<tr class="${s[5] === "Goal" || own(s) ? "lit" : ""}"><td>${s[0] + 1}'</td><td class="l">${clubCrest(ids[s[1]], "inline")} ${esc(s[8])}</td><td>${own(s) ? "–" : dec(s[4], 2)}</td><td class="l">${esc(word(s[5]))}</td><td class="l">${esc(word(s[6]))}</td><td class="l">${esc(word(s[7]))}</td><td class="l">${s[9] ? esc(s[9]) : ""}</td></tr>`), { raw: true })}</details>
     <h4>xG through the game</h4><p class="mp-key">${sides.map((l, i) => `<span class="k-item" data-s="${"ha"[i]}"><i class="sw" style="background:${colors[i]}"></i>${clubName(ids["ha"[i]], names["ha"[i]], "inline")} <b>${dec(l.total, 2)}</b>${l.summed ? " summed shot xG" : ""}</span>`).join("")}</p>
-    <div class="mp-xgline" id="mp-xgline"></div><p class="note">Each step is a chance; amber bulbs are goals.${off.length ? ` ${off.join(" ")}` : ""}${owns.length ? ` Own goals are left off: ${owns.map((s) => `${esc(s[8])} (${s[0] + 1}') for ${esc(names[other(s[1])])}`).join("; ")}.` : ""}</p>
+    <div class="mp-xgline" id="mp-xgline"></div>${off.length || owns.length ? `<p class="note">${[...off, ...(owns.length ? [`Own goals are left off: ${owns.map((s) => `${esc(s[8])} (${s[0] + 1}') for ${esc(names[other(s[1])])}`).join("; ")}.`] : [])].join(" ")}</p>` : ""}
     ${data.retro ? `<h4>From the chances</h4><p class="mp-retro"><span><b>${pct1(data.retro[0])}</b> ${esc(m.home)} win</span><span><b>${pct1(data.retro[1])}</b> Draw</span><span><b>${pct1(data.retro[2])}</b> ${esc(m.away)} win</span></p><p class="note">How often these chances give each result. After the fact, not a forecast.</p>` : ""}
-    ${top.length ? `<h4>Standouts</h4>${boardTable(["Player", "Min", "Shots", "xG", "xA", "Key passes"], top.map((p) => `<tr><td class="l">${clubCrest(ids[p.side], "inline")} <b>${esc(p.player)}</b></td><td>${p.minutes}</td><td>${p.shots}</td><td class="b">${dec(p.xg, 2)}</td><td class="b">${dec(p.xa, 2)}</td><td>${p.key_passes}</td></tr>`), { cls: "mp-stand", leftFirst: true, raw: true })}<p class="note">Top three by xG + xA.</p>` : ""}
-    <p class="note">Data: Understat.</p></fieldset>`;
+    ${top.length ? `<h4>Standouts</h4>${boardTable(["Player", "Min", "Shots", "xG", "xA", "Key passes"], top.map((p) => `<tr><td class="l">${clubCrest(ids[p.side], "inline")} <b>${esc(p.player)}</b></td><td>${p.minutes}</td><td>${p.shots}</td><td class="b">${dec(p.xg, 2)}</td><td class="b">${dec(p.xa, 2)}</td><td>${p.key_passes}</td></tr>`), { cls: "mp-stand", leftFirst: true, raw: true })}<p class="note">Top three by xG + xA.</p>` : ""}</fieldset>`;
 }
 
 function drawXg() {
@@ -387,7 +383,7 @@ function sides(m, comp, table, clubs, files) {
     + row("Last five", (id) => { const ls = played(id, m.kickoff).slice(-5); return ls.length ? `<span class="mp-form">${ls.map((x) => `<span data-tip="${x.tip}"><span class="res r${x.r}">${"WDL"[x.r]}</span><small>${x.gf}–${x.ga}</small></span>`).join("")}</span>` : ""; })
     + row("Goals per game", (id) => (goals[id].n ? `${pg(goals[id].goals, goals[id].n)} <small>for – against · ${gms(goals[id].n)}</small>` : ""))
     + (goals[m.home_id].nx || goals[m.away_id].nx ? row("xG per game", (id) => (!goals[id].n ? "" : goals[id].nx ? `${pg(goals[id].xg, goals[id].nx)} <small>for – against · xG for ${goals[id].nx} of ${gms(goals[id].n)}</small>` : `<small>No xG for its ${gms(goals[id].n)}</small>`)) : "");
-  return rows ? `<fieldset class="frame"><legend>The two sides</legend>${sidesTable(m, rows)}<p class="note">Rating = share of points against an average European side; tick = average club. Last five and goals cover every competition before kickoff; xG covers the five leagues only.</p></fieldset>` : "";
+  return rows ? `<fieldset class="frame"><legend>The two sides</legend>${sidesTable(m, rows)}<p class="note">Tick: average club. Last five and goals cover every competition before kickoff; xG covers the five leagues only.</p></fieldset>` : "";
 }
 
 const updateHeat = (focus) => { $("view-match").querySelector(".mp-where").outerHTML = wherePlayed(page.m); $("view-match").querySelector(focus)?.focus(); };

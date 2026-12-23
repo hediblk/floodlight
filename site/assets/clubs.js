@@ -1,6 +1,6 @@
 import {
   LEAGUES, compBySlug, $, esc, getJSON, setStatus, REFRESH_UTC, ordinal, pct, pct1, dec, verdict, sideProbs, sidePair,
-  outcome, expandable, bulb, shortDate, dayKey, clock, callScore, clubName, loadForm, formDots, streak, xgBy, askData,
+  outcome, expandable, bulb, shortDate, dayKey, clock, callScore, clubName, loadForm, formDots, streak, askData,
   baseWeek, mondayOf, utcDate, dayMs, signed, share, moveBadge, chips, boardTable,
 } from "./core.js";
 import { clubColors, watchChart, yGrid, spreadLabels, placeLabel } from "./charts.js";
@@ -217,8 +217,8 @@ async function showProfile(club, comparison, squad) {
     ...cupTiles];
   $("p-tiles").innerHTML = tiles.map(([l, v, s]) => `<div class="tile"><h2>${l}</h2><b>${v}</b>${s ? `<span>${s}</span>` : ""}</div>`).join("");
 
-  renderSeason(club, main, domestic ? "League" : "Champions League", domestic ? europe : [], uclTeam, all);
-  renderGoals(main, domestic ? "League games" : "Champions League games", club.name);
+  renderSeason(club, main, domestic ? "League" : "Champions League", domestic ? europe : [], all);
+  renderGoals(main, domestic ? "Per league game" : "Per Champions League game", club.name);
   renderProfile(club, profiles?.season === clubs.season ? profiles : null);
   renderNext(all);
   renderStakes(club, [
@@ -231,7 +231,7 @@ async function showProfile(club, comparison, squad) {
   if (compareAnchor != null) { scrollBy(0, $("p-compare").getBoundingClientRect().top - compareAnchor); compareAnchor = null; }
 }
 
-function renderSeason(club, main, label, europe, uclTeam, all) {
+function renderSeason(club, main, label, europe, all) {
   const split = (rows) => {
     const s = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, xg: 0, xga: 0, xgn: 0, pts: 0 };
     for (const m of rows.filter((r) => r.score)) {
@@ -251,8 +251,7 @@ function renderSeason(club, main, label, europe, uclTeam, all) {
   $("p-season").innerHTML = `${boardTable(["", "P", "W", "D", "L", "GF", "GA", "xG", "xGA", "Pts"], rows.map(([nm, s]) =>
     `<tr><td class="l">${nm}</td><td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td class="b">${s.gf}</td><td>${s.ga}</td><td>${s.xgn ? dec(s.xg) : "–"}</td><td>${s.xgn ? dec(s.xga) : "–"}</td><td class="b">${s.pts}</td></tr>`), { cls: "stats", leftFirst: true, raw: true })}
     <p class="formline"><span class="lbl">Form</span>${form || "No games yet"}<span class="lbl">oldest → latest</span></p>
-    <p class="formline"><span class="lbl">Home</span>${formDots(club.id, undefined, 5, true) || "–"}<span class="lbl">Away</span>${formDots(club.id, undefined, 5, false) || "–"}<span class="lbl">last five of each</span></p>
-    ${uclTeam ? `<p class="note">Champions League league phase: ${ordinal(uclTeam.position)} on ${uclTeam.points} pts after ${uclTeam.played}.</p>` : ""}`;
+    <p class="formline"><span class="lbl">Home</span>${formDots(club.id, undefined, 5, true) || "–"}<span class="lbl">Away</span>${formDots(club.id, undefined, 5, false) || "–"}</p>`;
 }
 
 function renderGoals(league, label, name) {
@@ -261,9 +260,8 @@ function renderGoals(league, label, name) {
     const played = league.filter((m) => m.score && m.isHome === home), ahead = league.filter((m) => !m.score && m.exp && m.isHome === home);
     return `<tr><td class="l">${lbl}</td>${[per(played, "score", i, home), per(played.filter((m) => m.xg), "xg", i, home), per(ahead, "exp", i, home)].map((v, k) => `<td${k === 2 ? ' class="lit"' : ""}>${v == null ? "–" : dec(v, 2)}</td>`).join("")}</tr>`;
   };
-  $("p-goals").innerHTML = `${boardTable(["Per game", "Goals", "xG", `Model, next ${league.filter((m) => !m.score).length}`],
+  $("p-goals").innerHTML = `${boardTable([label, "Goals", "xG", `Model, next ${league.filter((m) => !m.score).length}`],
     [line("Scored at home", true, 0), line("Scored away", false, 0), line("Conceded at home", true, 1), line("Conceded away", false, 1)], { cls: "stats", leftFirst: true, raw: true })}
-    <p class="note">${label}; xG from ${[...new Set(league.filter((m) => m.xg).map(xgBy))].join(" and ") || "Understat"}. The last column is the model's expectation for the games left.</p>
     ${rollingXg({ name }, league, $("p-goals").clientWidth)}`;
 }
 
@@ -279,7 +277,7 @@ function renderProfile(club, profiles) {
   };
   const tags = Object.entries(p.metrics).filter(([k, m]) => STYLES[k]?.[m[2] > 0 ? 0 : 1] && m[2])
     .map(([k, [v, , lv]]) => `<li data-tip="${esc(`${STYLES[k][2]}: <b>${STYLES[k][3](v)}</b> · league average ${STYLES[k][3](league[k])}`)}" tabindex="0">${STYLES[k][lv > 0 ? 0 : 1]}</li>`);
-  const r = p.run_in, s = p.state, f = p.form, box = p.metrics.possession?.[3] || 0;
+  const r = p.run_in, s = p.state, f = p.form;
   const context = [
     r.left != null && ["Run-in", `<b>${ordinal(r.rank)}</b>-hardest of ${members}: opponents left rate <b>${dec(r.left)}</b> on average (${dec(r.played)} so far), ${r.games} game${r.games === 1 ? "" : "s"} to go.`],
     ["Form", `Last ${f.games[0]}: <b>${signed(f.xgd[0], 2)}</b> non-penalty xG difference, <b>${dec(f.ppg[0], 2)}</b> pts a game (all ${f.games[1]}: ${signed(f.xgd[1], 2)}, ${dec(f.ppg[1], 2)}).`],
@@ -294,20 +292,17 @@ function renderProfile(club, profiles) {
     <div class="pair"><section><h3 class="dgroup">Strengths</h3>${list(1)}</section><section><h3 class="dgroup">Weaknesses</h3>${list(-1)}</section></div>
     <h3 class="dgroup">Style</h3>${tags.length ? `<ul class="pf-style">${tags.join("")}</ul>` : '<p class="note">Close to the league average in every style measure.</p>'}
     <dl class="pf-context">${context.map(([t, tx]) => `<dt>${t}</dt><dd>${tx}</dd>`).join("")}</dl>
-    <details class="pf-every"><summary>Every measure</summary>${boardTable(["Measure", "Club", "League", "Rank", "Label", "Games"], every, { cls: "stats pf-table", leftFirst: true, raw: true })}</details>
-    <p class="note">Understat shots and ESPN match stats${box < p.games ? ` (ESPN covers ${box} of these games)` : ""}. Rates are pulled toward the league average, so short runs rarely earn a label; Strong is 0.8 and Very strong 1.5 standard deviations from it. Not adjusted for opponents, and none of it feeds the forecasts.</p>`;
+    <details class="pf-every"><summary>Every measure</summary>${boardTable(["Measure", "Club", "League", "Rank", "Label", "Games"], every, { cls: "stats pf-table", leftFirst: true, raw: true })}</details>`;
 }
 
 function renderNext(all) {
   const upcoming = all.filter((m) => !m.score);
   let expanded = false;
-  const hasKo = upcoming.some((m) => m.ko), hasExtra90 = upcoming.some((m) => m.extra && m.p);
-  const note = `W/D/L bulbs are 90-minute chances from this club's side; the pick is the likeliest score of the likeliest result.${hasKo ? " Cup progression and trophy odds follow each competition's tie-break rules." : hasExtra90 ? " Cup and European predictions are for 90 minutes." : ""}`;
   const paint = () => {
     if (!upcoming.length) { $("p-next").innerHTML = '<p class="note">No fixtures left.</p>'; return; }
     const shown = expanded ? upcoming : upcoming.slice(0, 6);
     const btn = upcoming.length > 6 ? `<button type="button" class="more-btn" id="p-next-more">${expanded ? "Show next 6" : `Show all ${upcoming.length} fixtures`}</button>` : "";
-    $("p-next").innerHTML = `<div class="clist">${shown.map(clubRow).join("")}</div>${btn}<p class="note">${note}</p>`;
+    $("p-next").innerHTML = `<div class="clist">${shown.map(clubRow).join("")}</div>${btn}${shown.some((m) => m.p && (m.ko || m.extra)) ? '<p class="note">Cup ties show 90-minute chances.</p>' : ""}`;
   };
   $("p-next").onclick = (e) => { if (e.target.closest("#p-next-more")) { expanded = !expanded; paint(); } };
   paint();
@@ -340,11 +335,11 @@ function renderStakes(club, groups) {
   const blocks = groups.flatMap((g) => { const k = g.keys.find((x) => rowsFor(g.file, x).length); return k ? [{ ...g, key: k, rows: rowsFor(g.file, k) }] : []; });
   $("p-stakes-frame").hidden = !blocks.length;
   if (!blocks.length) return;
-  $("p-stakes").innerHTML = blocks.map((b) => `${blocks.length > 1 ? `<h3 class="dgroup">${esc(b.label)}</h3>` : ""}<div class="slist">${b.rows.map(({ m, values }) => {
+  $("p-stakes").innerHTML = blocks.map((b) => `<h3 class="dgroup">${esc(b.label)} · ${b.words[b.key]} after each result · ${pct(stakeNow(b.team, b.key))} now</h3><div class="slist">${b.rows.map(({ m, values }) => {
     const labels = [`${m.home} win`, "Draw", `${m.away} win`], lit = m.p.indexOf(Math.max(...m.p)), own = m.home_id === club.id || m.away_id === club.id;
-    return `<div class="srow${own ? " own" : ""}"><span class="s-fix">${clubName(m.home_id, m.home, "inline")} <small>v</small> ${clubName(m.away_id, m.away, "inline")}<small>${shortDate(m.kickoff)}${own ? " · own game" : ""}</small></span>
+    return `<div class="srow${own ? " own" : ""}"><span class="s-fix">${clubName(m.home_id, m.home, "inline")} <small>v</small> ${clubName(m.away_id, m.away, "inline")}<small>${shortDate(m.kickoff)}</small></span>
       <span class="s-res">${values.map((v, i) => `<span${i === lit ? ' class="lit"' : ""}${v == null ? ' title="Too few simulations"' : ""}>${esc(labels[i])} <b>${v == null ? "–" : pct(v)}</b></span>`).join("")}</span>${matchLink(m)}</div>`;
-  }).join("")}</div><p class="note">${esc(club.name)}'s ${b.words[b.key]}: <b>${pct(stakeNow(b.team, b.key))}</b> now, and after each result. Games that move it ${BIG_STAKE[b.key]} points or more.</p>`).join("");
+  }).join("")}</div>`).join("");
 }
 
 function renderResults(club, league, europe, extra, extraComps) {
@@ -368,7 +363,7 @@ function renderResults(club, league, europe, extra, extraComps) {
       : `<p class="lead"><b>${played.length}</b> ${played.length === 1 ? "result" : "results"} · no saved pre-match forecast.</p>`;
     $("p-results").innerHTML = `${groups.length > 1 ? `<div class="chips" role="group" aria-label="Results by competition">${chips(groups.map((x) => [x.slug, x.label]), sel, "pcomp")}</div>` : ""}
       ${g.core ? pointsComparison(club, g.matches, g.leaguePhaseOnly, $("p-results").clientWidth) : ""}
-      ${played.length ? `${lead}${strip}<div class="clist">${played.map(clubRow).join("")}</div>${g.core ? '<p class="note">Tap a game for its likeliest scores.</p>' : ""}` : '<p class="note">No games played yet.</p>'}`;
+      ${played.length ? `${lead}${strip}<div class="clist">${played.map(clubRow).join("")}</div>` : '<p class="note">No games played yet.</p>'}`;
   };
   $("p-results").onclick = (e) => { const b = e.target.closest("button[data-pcomp]"); if (b) { sel = b.dataset.pcomp; paint(); } };
   paint();
@@ -416,11 +411,10 @@ function drawRatingHistory() {
   if (!ratingState) return;
   const { history, club, comparison, liveDate } = ratingState, rated = comparison ? [club, comparison] : [club], field = history?.fields?.indexOf(ratingMetric) ?? -1;
   $("p-rating-chart").innerHTML = renderRatingComparisonChart(history, rated, ratingMetric, $("p-rating-chart").clientWidth, liveDate);
-  const label = RATING_METRICS.find(([k]) => k === ratingMetric)?.[1] || "Rating";
-  $("p-rating-caption").textContent = `${label}: ${rated.map((c) => {
+  $("p-rating-caption").textContent = `${rated.map((c) => {
     const first = (history?.weeks || []).map((w) => ({ w, v: w.clubs[String(c.id)]?.[field] })).find((p) => Number.isFinite(p.v));
     return first ? `${c.name} ${signed(Number((c[ratingMetric] - first.v).toFixed(1)), 1)} since ${utcDate(first.w.date)}` : `${c.name}: no earlier weekly rating`;
-  }).join("; ")}. The last point is live.`;
+  }).join("; ")}.`;
   $("p-rating-table").innerHTML = !history?.weeks?.length ? '<p class="note">Weekly rating history is not available.</p>'
     : `<div class="scroll"><table class="board rating-values" aria-label="Weekly ${esc(ratingMetric)} rating history"><thead><tr><th scope="col">Week</th>${rated.map((c) => `<th scope="col">${esc(c.name)}</th>`).join("")}</tr></thead>
       <tbody>${history.weeks.map((w) => `<tr><th scope="row">${esc(utcDate(w.date))}</th>${rated.map((c) => `<td>${dec(w.clubs[String(c.id)]?.[field])}</td>`).join("")}</tr>`).join("")}
@@ -437,7 +431,7 @@ function renderStrength(club, comparison, history) {
     const f = history?.fields?.indexOf(metric) ?? -1, before = f >= 0 ? baseline.clubs[String(club.id)]?.[f] : null, since = utcDate(baseline.date);
     if (!Number.isFinite(before)) return moveBadge("new", { label: `new since ${since}` });
     const d = Number((club[metric] - before).toFixed(1));
-    return `<span class="mv ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" aria-label="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}" title="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}">${d > 0 ? "▲" : d < 0 ? "▼" : "–"}<b>${signed(d, 1)}</b> since ${since}</span>`;
+    return `<span class="mv ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" aria-label="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}" title="${d ? `${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)} rating points since ${since}` : `unchanged since ${since}`}">${d > 0 ? "▲" : d < 0 ? "▼" : "–"}<b>${signed(d, 1)}</b></span>`;
   };
   const meter = (lbl, m, v, rk, note) => `<div class="gauge"><h3>${lbl}</h3><b>${dec(v)}</b><span class="rank">${rankTag(rk, "span")} of ${n}${rChg(m)}</span>
     <span class="meter big" role="img" aria-label="${esc(`${lbl} ${dec(v)}; average ${dec(avg)}${comparison ? `; ${comparison.name} ${dec(comparison[m])}` : ""}`)}"><i style="width:${v}%"></i><em style="left:${avg}%" title="Average club"></em>${comparison ? `<span class="rating-compare-tick" style="left:${comparison[m]}%;border-color:${cmpColor}" title="${esc(`${comparison.name}: ${dec(comparison[m])}`)}"></span>` : ""}</span>
@@ -445,8 +439,9 @@ function renderStrength(club, comparison, history) {
   const opts = (xs) => xs.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name)).map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
   const euro = clubs.clubs.filter((c) => !c.league && c.id !== club.id);
   const cmpSelect = `<label class="rating-compare">Compare with <select id="p-compare" aria-label="Compare with"><option value="">None</option>${LEAGUES.map(({ slug, label }) => { const xs = clubs.clubs.filter((c) => c.league === slug && c.id !== club.id); return xs.length ? `<optgroup label="${esc(label)}">${opts(xs)}</optgroup>` : ""; }).join("")}${euro.length ? `<optgroup label="Champions League">${opts(euro)}</optgroup>` : ""}</select></label>`;
+  $("p-strength").closest("fieldset").querySelector("legend").textContent = `Strength${baseline ? ` · change since ${utcDate(baseline.date)}` : ""}`;
   $("p-strength").innerHTML = `<div class="gauges">${meter("Overall", "rating", club.rating, club.rating_rank, place)}${meter("Attack", "attack", club.attack, club.attack_rank, `${dec(club.gf, 2)} goals a game v an average side`)}${meter("Defence", "defense", club.defense, club.defense_rank, `${dec(club.ga, 2)} conceded a game`)}</div>
-    <p class="note">Home <b>${dec(club.home)}</b> · away <b>${dec(club.away)}</b> · <b>${dec(club.league_rating)}</b> against ${club.league ? `an average ${esc(leagueName(club.league))} side` : `an average side in ${esc(club.country)}'s top flight`}. Tick: average club${comparison ? `; coloured: ${esc(comparison.name)}` : ""}.</p>
+    <p class="note">Home <b>${dec(club.home)}</b> · away <b>${dec(club.away)}</b> · Tick: average club</p>
     ${cmpSelect}<div class="chips rating-metrics" role="group" aria-label="Rating history measure">${chips(RATING_METRICS, ratingMetric, "rating-metric")}</div>
     <figure class="rating-history"><div class="rating-chart" id="p-rating-chart" data-series></div><figcaption class="note" id="p-rating-caption"></figcaption></figure>
     <details class="rating-history-values"><summary>Weekly values</summary><div id="p-rating-table"></div></details>`;

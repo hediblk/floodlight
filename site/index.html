@@ -112,7 +112,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <p class="note" id="opponent-note"></p>
     </fieldset>
 
-    <fieldset class="frame" id="race-frame" hidden><legend>The race so far</legend><div class="chips" id="race-chips" role="group" aria-label="Race"></div><div class="moves race-moves" id="race-moves" hidden></div><div class="race-chart" id="race-chart" data-series></div><p class="note" id="race-note"></p><div id="race-card"></div></fieldset>
+    <fieldset class="frame" id="race-frame" hidden><legend>The race so far</legend><div class="chips" id="race-chips" role="group" aria-label="Race"></div><div class="moves race-moves" id="race-moves" hidden></div><div class="race-chart" id="race-chart" data-series></div><div id="race-card"></div></fieldset>
 
     <fieldset class="frame" id="bracket-frame" hidden>
       <legend>Projected bracket</legend>
@@ -122,7 +122,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 
     <fieldset class="frame" id="ko-frame" hidden>
       <legend>Road to the final</legend>
-      <p class="note top-note">Chance of reaching each round. Top 16 by title chance.</p>
+      <p class="note top-note">Top 16 by title chance.</p>
       <div class="scroll"><table class="board ko" id="ko-table"></table></div>
     </fieldset>
 
@@ -165,7 +165,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>Scorecard · this season</legend>
       <div class="scroll"><table class="board record" id="m-record-table"></table></div>
       <p class="sc-line" id="m-misses" hidden></p>
-      <p class="note">Lower is better; a blind guess scores 1.099. vs baseline = model minus <a href="#model/benchmarks">prior frequency</a>. <span id="m-called-note">Called = hit rate.</span></p>
+      <p class="note">Lower log loss is better; a blind guess scores 1.099. <span id="m-published"></span> <span id="m-called-note"></span></p>
       <p class="more-link"><a href="#model/scorecard">Calibration and the rolling record →</a></p>
     </fieldset>
   </div>
@@ -305,14 +305,29 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       </dl>
     </fieldset>
 
+    <fieldset class="frame method" id="extras">
+      <legend>Scores and labels</legend>
+      <dl>
+        <dt>Best to watch</dt>
+        <dd>Ranks the next seven days of games from 0 to 100: the clubs' ratings (35%), how even the chances are (25%), what is at stake (25%) and expected goals (15%). Ratings and goals run from the week's lowest to its highest, so scores only compare games in the same week.</dd>
+        <dt>Luck ledger</dt>
+        <dd>League points minus the points each game's expected goals were worth: 3 × win chance + draw chance, given the chances both sides had.</dd>
+        <dt>Points after 85'</dt>
+        <dd>Points at full time minus points at 85 minutes, in games whose recorded goals add up to the score.</dd>
+        <dt>Stakes</dt>
+        <dd>A game is marked when its result can move a club's chance by at least 8 points for a title or trophy, 15 for the top places or relegation, or 30 for the Champions League top 8 or top 24.</dd>
+        <dt>How they play</dt>
+        <dd>From Understat shots and ESPN match statistics. Rates are pulled toward the league average, so short runs rarely earn a label. Strong is 0.8 standard deviations from that average, Very strong 1.5. They aren't adjusted for opponents and don't feed the forecasts.</dd>
+      </dl>
+    </fieldset>
+
     <fieldset class="frame method" id="benchmarks">
       <legend>What we compare against</legend>
-      <p class="note top-note">A forecast's score means little on its own, so every score on this site sits beside simpler forecasts made for the same games.</p>
       <dl>
         <dt>Blind guess</dt>
         <dd>One in three for home, draw and away in every game. It knows nothing, and scores a log loss of 1.099. Any useful forecast must beat it.</dd>
         <dt>Prior frequency</dt>
-        <dd>How often home wins, draws and away wins happened in the competition over the five seasons before this one, given unchanged to every game (each competition's shares are listed under Track record). It knows home advantage but nothing about either team, so beating it is the first real test. "vs baseline" on <a href="#matches">Matches</a> is this comparison.</dd>
+        <dd>How often home wins, draws and away wins happened in the competition over the five seasons before this one, given unchanged to every game (each competition's shares are listed under Track record). It knows home advantage but nothing about either team, so beating it is the first real test. "vs historical rates" on <a href="#matches">Matches</a> is this comparison.</dd>
         <dt>Elo</dt>
         <dd>The results-only rating inside our own blend (the 16% in the blend above), scored alone. Beating it shows what goals, expected goals and the goal model add. It is compared only on games where its own chances were saved with the forecast.</dd>
         <dt>Bookmakers</dt>

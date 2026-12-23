@@ -3,7 +3,7 @@ import { SERIES, watchChart, yGrid, linePath } from "./charts.js";
 
 const OUTCOMES = ["Home win", "Draw", "Away win"];
 const SPLIT = [["won", "won"], ["level", "level"], ["lost", "lost"], ["unknown"]];
-const KINDS = [["draw", "Draws", "the favourite drew"], ["upset", "Upsets", "the favourite lost"], ["missed_draw_call", "Missed draw calls", "we called a draw"]];
+const KINDS = [["draw", "Draws"], ["upset", "Upsets"], ["missed_draw_call", "Missed draw calls"]];
 const LINE = { model: SERIES[0], frequency: SERIES[1], elo: SERIES[2] };
 const NAME = { model: "Floodlight", frequency: "Prior frequency", elo: "Elo" };
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
@@ -39,11 +39,12 @@ export async function renderScorecardTable(lens = "score") {
     if (!card.all.n) { frame.hidden = true; return; }
     frame.hidden = false;
     const xg = lens === "xg" && card.all.misses;
-    $("m-called-note").textContent = xg ? "Called on xG: the favourite out-xG'd its opponent by more than 0.5; level games and games without xG are left out." : "Called = hit rate.";
+    $("m-called-note").textContent = xg ? "Called on xG: the favourite out-xG'd its opponent by more than 0.5; level games and games without xG are left out." : "";
     const line = (name, row, total = false) => `<tr${total ? ' class="total"' : ""}><td class="club l">${esc(name)}</td><td>${row.n}</td>
-      <td class="lit">${dec(row.model.log_loss, 3)}</td><td>${delta(row)}</td><td>${dec(row.model.brier, 3)}</td>
-      <td>${xg ? xgCalled(row) : share(row.called, row.n)}</td><td>${share(row.n_published, row.n)}</td></tr>`;
-    $("m-record-table").innerHTML = `<thead><tr><th class="club l">Competition</th><th>Played</th><th>Log loss</th><th>vs baseline</th><th>Brier</th><th>${xg ? "Called on xG" : "Called"}</th><th>Published share</th></tr></thead>
+      <td class="lit">${dec(row.model.log_loss, 3)}</td><td>${delta(row)}</td>
+      <td>${xg ? xgCalled(row) : share(row.called, row.n)}</td></tr>`;
+    $("m-published").textContent = `${card.all.n_published} published before kickoff, ${card.all.n - card.all.n_published} reconstructed.`;
+    $("m-record-table").innerHTML = `<thead><tr><th class="club l">Competition</th><th>Played</th><th>Log loss</th><th>vs <a href="#model/benchmarks">historical rates</a></th><th>${xg ? "Called on xG" : "Called"}</th></tr></thead>
       <tbody>${rows.map(([n, r]) => line(n, r)).join("")}${line("All", card.all, true)}</tbody>`;
     $("m-misses").hidden = !card.all.misses;
     if (card.all.misses) $("m-misses").innerHTML = `${esc(missLine(card.all))} <a href="#model/misses">How we miss →</a>`;
@@ -77,7 +78,6 @@ function rolling(row) {
       .map((p) => `<text x="${x(series.indexOf(p))}" y="265" text-anchor="middle">${esc(p.week.slice(5))}</text>`).join("");
   const key = `<div class="key">${keys.map((k) => `<span class="k-item" data-s="${k}"><i class="sw" style="background:${LINE[k]}"></i>${NAME[k]}</span>`).join("")}</div>`;
   return `<div data-series><h3>Cumulative log loss</h3>${key}${scSvg(`Cumulative mean log loss by Monday week: ${keys.map((k) => NAME[k]).join(", ")}`, body)}</div>
-    <p class="note">Lower is better.</p>
     <details><summary>Weekly scores and counts</summary>${boardTable(["Monday week", ...keys.map((k) => `${k === "frequency" ? "Prior frequency" : k} · n`)], series.map((p) => [p.week, ...keys.map((k) => `${dec(p[k].log_loss, 3)} · ${p[k].n}`)]))}</details>`;
 }
 
@@ -89,17 +89,16 @@ function misses(row) {
   const coverage = unknown === n ? "None of these games has xG, so misses can't be split by chances." : `xG covers ${n - unknown} of ${n} games.`;
   const calls = x.confusion.map(sum);
   const board = `${boardTable(["Called ↓", ...OUTCOMES, "Calls"], x.confusion.map((r, i) =>
-    `<tr><td class="l">${OUTCOMES[i]}</td>${r.map((v, j) => `<td class="${i === j && v ? "lit" : ""}">${calls[i] ? `${v} <small>${share(v, calls[i])}</small>` : "–"}</td>`).join("")}<td class="b">${calls[i]}</td></tr>`), { cls: "sc-confusion", leftFirst: true, raw: true })}
-    <p class="note">Rows: the call. Columns: what happened. Lit: calls that came true.</p>`;
+    `<tr><td class="l">${OUTCOMES[i]}</td>${r.map((v, j) => `<td class="${i === j && v ? "lit" : ""}">${calls[i] ? `${v} <small>${share(v, calls[i])}</small>` : "–"}</td>`).join("")}<td class="b">${calls[i]}</td></tr>`), { cls: "sc-confusion", leftFirst: true, raw: true })}`;
   const shownKinds = KINDS.filter(([k]) => k !== "missed_draw_call" || kindN(x, k));
   const split = `<div class="key"><span><i class="sc-k won"></i>Favourite won on chances</span><span><i class="sc-k level"></i>Level, within 0.5 xG</span><span><i class="sc-k lost"></i>Favourite lost on chances</span><span><i class="sc-k unknown"></i>No xG</span></div>
-    ${shownKinds.map(([key, label, gloss]) => {
+    ${shownKinds.map(([key, label]) => {
       const k = x.kinds[key].xg, total = kindN(x, key), shown = SPLIT.filter(([s]) => k[s]);
       return `<div class="sc-split-row"><span class="sc-split-lbl"><b>${total}</b> ${label}</span>
         <span class="sc-split-bar" aria-hidden="true">${shown.map(([s]) => `<i class="${s}" style="width:${((100 * k[s]) / Math.max(1, missed)).toFixed(1)}%"></i>`).join("")}</span>
-        <span class="note">${[gloss, total - k.unknown ? `on chances the favourite ${shown.filter(([s]) => s !== "unknown").map(([s, word]) => `${word} ${k[s]}`).join(" · ")}` : "", k.unknown ? `${k.unknown} without xG` : ""].filter(Boolean).join("; ")}</span></div>`;
+        <span class="note">${[total - k.unknown ? `On chances: ${shown.filter(([s]) => s !== "unknown").map(([s, word]) => `${word} ${k[s]}`).join(" · ")}` : "", k.unknown ? `${k.unknown} without xG` : ""].filter(Boolean).join(" · ")}</span></div>`;
     }).join("")}
-    <p class="note">One scale for all ${missed} misses; chances compare whole-game xG. ${esc(coverage)}</p>`;
+    <p class="note">${esc(coverage)}</p>`;
   const counts = boardTable(["Outcome", "Called", "Expected", "Actual", "Actual − expected"], OUTCOMES.map((o, i) => [o, calls[i], dec(x.outcomes.expected[i], 1), x.outcomes.actual[i], signed(x.outcomes.actual[i] - x.outcomes.expected[i], 1, true)]), { leftFirst: true });
   const g = x.goals;
   const goals = g.team_games
@@ -140,7 +139,7 @@ function renderTrackRecord() {
       const vals = [sel.n, dec(sel.model.log_loss, 3), ...versus(sel, "frequency"), ...versus(sel, "elo")];
       return `<tr${slug === "all" ? ' class="total"' : ""}><td class="l">${slug === "all" ? "All" : esc(COMPS.find((c) => c.slug === slug).label)}</td>${vals.map((v) => `<td>${v}</td>`).join("")}<td class="l">${slug === "all" ? "" : prior(r.frequency_baseline)}</td></tr>`;
     }), { cls: "sc-vs", leftFirst: true, raw: true });
-  $("sc-counts").textContent = "Lower is better for log loss, Brier and RPS. Small samples are noisy.";
+  $("sc-counts").textContent = "Lower is better for log loss, Brier and RPS.";
 }
 
 export async function showTrackRecord() {
@@ -207,8 +206,7 @@ export function pointsComparison(club, matches, leaguePhaseOnly = false, frameWi
       <div class="key"><span class="k-item" data-s="0"><i class="sw" style="background:var(--amber)"></i>Actual points</span><span class="k-item" data-s="1"><i class="sw" style="background:var(--series-2)"></i>Model-expected points</span></div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${club.name}: cumulative actual and model-expected points across ${stats.n} finished games with forecasts`)}">
         ${grid}<path class="expected" data-s="1" d="${pts("expectedTotal")}"/><path class="actual" data-s="0" d="${pts("actualTotal")}"/>
-        <text class="tick" x="${pad.l}" y="${H - 6}">Start</text><text class="tick" x="${W - pad.r}" y="${H - 6}" text-anchor="end">Game ${stats.n}</text></svg>
-      <figcaption class="note">Expected points = 3 × win chance + draw chance.</figcaption></figure>
+        <text class="tick" x="${pad.l}" y="${H - 6}">Start</text><text class="tick" x="${W - pad.r}" y="${H - 6}" text-anchor="end">Game ${stats.n}</text></svg></figure>
     <details class="pm-list"><summary>Game-by-game points and forecast origin</summary>${boardTable(["Game", "Date", '<span class="l">Opponent</span>', "Result", "Actual pts", "Model pts", "Forecast"], rows, { raw: true })}</details>`;
 }
 
@@ -223,7 +221,7 @@ export function rollingXg(club, matches, frameWidth = 600) {
   const played = matches.filter((m) => m.status === "FINISHED" && Array.isArray(m.score)).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const cells = [5, 10].map((size) => {
     const w = xgWindow(played.slice(-size));
-    return `<tr><td class="l" aria-label="Last ${size}, xG coverage ${w.n} of ${w.total} games">Last ${size} <small>${w.n}/${w.total}</small></td><td>${dec(w.for, 2)}</td><td>${dec(w.against, 2)}</td><td>${w.difference == null ? "–" : signed(w.difference, 1, true)}</td></tr>`;
+    return `<tr><td class="l" aria-label="Last ${size}, xG coverage ${w.n} of ${w.total} games">Last ${size}${w.n < w.total ? ` <small>xG for ${w.n} of ${w.total}</small>` : ""}</td><td>${dec(w.for, 2)}</td><td>${dec(w.against, 2)}</td><td>${w.difference == null ? "–" : signed(w.difference, 1, true)}</td></tr>`;
   });
   const rolling = played.map((_, i) => {
     const s = xgWindow(played.slice(Math.max(0, i - 4), i + 1));
@@ -240,10 +238,8 @@ export function rollingXg(club, matches, frameWidth = 600) {
     const dots = avail.map((v) => `<circle cx="${x(v.game)}" cy="${y(v.difference)}" r="2.5"/>`).join("");
     chart = `<figure class="pm-spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${club.name}: five-game rolling xG difference, ${avail.length} windows with xG`)}">
       <line class="zero" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/><g class="line">${d ? `<path d="${d}"/>` : ""}${dots}</g>
-      <text class="tick" x="${pad.l}" y="${H - 5}">Game 1</text>${rolling.length > 1 ? `<text class="tick" x="${W - pad.r}" y="${H - 5}" text-anchor="end">Game ${rolling.length}</text>` : ""}</svg>
-      <figcaption class="note">Five-game rolling xG difference.</figcaption></figure>`;
+      <text class="tick" x="${pad.l}" y="${H - 5}">Game 1</text>${rolling.length > 1 ? `<text class="tick" x="${W - pad.r}" y="${H - 5}" text-anchor="end">Game ${rolling.length}</text>` : ""}</svg><figcaption class="note">Five-game xG difference. Dashed line: zero.</figcaption></figure>`;
   }
   const detail = avail.length ? `<details class="pm-list"><summary>Five-game rolling xG values</summary>${boardTable(["After game", "Difference / game", "Coverage"], avail.map((v) => [v.game, signed(v.difference, 1, true), `${v.n} of ${v.total} games`]))}</details>` : "";
-  return `<h3 class="sub">Rolling xG · last 5 and last 10</h3>${boardTable(["Window / xG", "xG for", "xG against", "Difference"], cells, { cls: "stats pm-xg-table", leftFirst: true, raw: true })}
-    <p class="note">${avail.length ? "Small count: games with xG." : "No xG for these games yet."}</p>${chart}${detail}`;
+  return `<h3 class="sub">Rolling xG</h3>${boardTable(["Window", "xG for", "xG against", "Difference"], cells, { cls: "stats pm-xg-table", leftFirst: true, raw: true })}${avail.length ? "" : '<p class="note">No xG for these games yet.</p>'}${chart}${detail}`;
 }

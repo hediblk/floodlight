@@ -401,6 +401,7 @@ h3.dgroup { margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 1px solid va
 .m-exp::before { content: "exp "; color: var(--dim); font-size: 10px; }
 .m-exp:empty::before { content: none; }
 .matter.by-team { margin-top: 0; }
+.matter .m-stake { display: none; }
 .matter .m-swing { contain: inline-size; grid-column: 2 / -1; margin-top: 6px; font: 500 12px/1.4 var(--mono); color: var(--dim); }
 .m-ko, .c-ko { contain: inline-size; margin-top: 4px; font: 500 11.5px/1.45 var(--mono); color: var(--dim); }
 .m-ko { grid-column: 2 / -1; }
@@ -557,7 +558,7 @@ table.stats td.l { font: 700 15px/1 var(--sign); letter-spacing: .08em; text-tra
 table.stats td.lit { color: var(--amber); font-weight: 700; }
 h3.sub { margin: 4px 0 0; font: 800 13px/1 var(--sign); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
 h3.sub + .scroll { margin-top: 8px; margin-bottom: 14px; }
-.note + h3.sub { margin-top: 28px; }
+:is(.note, .scroll) + h3.sub { margin-top: 28px; }
 .formline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 16px 0 0; }
 .formline .lbl { font-size: 10.5px; color: var(--dim); letter-spacing: .06em; text-transform: uppercase; margin: 0 6px; }
 .form, .res { display: inline-grid; place-items: center; font: 800 14px/1 var(--sign); border: 1px solid var(--rule); color: var(--ink-2); }
@@ -579,6 +580,8 @@ h3.sub + .scroll { margin-top: 8px; margin-bottom: 14px; }
 
 .clist, .slist { display: grid; }
 .crow { display: grid; align-items: center; gap: 0 12px; min-height: 48px; padding: 6px 8px; margin: 0 -8px; cursor: pointer; grid-template-columns: 100px 46px minmax(0, 1fr) 90px 158px 120px 28px; border-top: 1px solid var(--rule-2); }
+#p-results .c-comp { display: none; }
+@media (min-width: 760px) { #p-results .crow { grid-template-columns: 100px minmax(0, 1fr) 90px 158px 120px 28px; } }
 .c-when { font: 500 12px/1 var(--mono); color: var(--dim); }
 .c-comp { font: 700 11px/1 var(--sign); letter-spacing: .12em; color: var(--dim); border: 1px solid var(--rule); padding: 3px 4px 2px; text-align: center; }
 .c-opp { display: flex; align-items: center; gap: 5px; font: 700 17px/1.1 var(--sign); letter-spacing: .05em; text-transform: uppercase; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -730,7 +733,6 @@ table.mp-sides { min-width: 520px; max-width: 880px; margin: 0 auto; table-layou
 .mp-said { margin: 12px 0 0; max-width: 36ch; text-align: right; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
 .mp-rows { display: grid; grid-template-columns: auto auto; align-items: center; justify-items: end; gap: 6px 12px; }
 .mp-rlbl { font: 700 11px/1 var(--sign); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
-.mp-xgp { margin-top: 6px; color: var(--dim); font-size: 11px; }
 .mp-verdict { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; margin: 14px 0 0; color: var(--ink-2); font-size: 12px; }
 .mp-verdict .m-verdict { min-width: 0; }
 .mp-line, .sc-line { margin: 0 0 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
@@ -738,6 +740,7 @@ table.mp-sides { min-width: 520px; max-width: 880px; margin: 0 auto; table-layou
 .mp-line + .scroll { margin-top: 14px; }
 .mp-after h4 { margin: 26px 0 10px; font: 800 12px/1 var(--sign); letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .mp-after h4:first-of-type { margin-top: 4px; }
+.mp-stats :not(h4) + h4:first-of-type { margin-top: 26px; }
 .mp-chances td .mv, .mp-after .mp-sides .mv { margin-left: 2px; }
 
 .mp-pitch { max-width: 640px; }
@@ -890,7 +893,7 @@ table.mp-stand { min-width: 460px; }
 .sc-frame details { margin: 12px 0; }
 .sc-frame summary { cursor: pointer; color: var(--ink-2); }
 .sc-frame .board { white-space: nowrap; }
-#m-scorecard .board { min-width: 710px; }
+#m-scorecard .board { min-width: 480px; }
 .sc-vs :is(th, td) small { color: var(--dim); font-size: 11px; letter-spacing: 0; text-transform: none; margin-left: 6px; }
 .sc-vs td:nth-child(3) { color: var(--ink); }
 #sc-summary :is(th, td):first-child { text-align: left; padding-left: 0; }
@@ -1281,6 +1284,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 .h-sub { margin: 16px 0 4px; font: 800 12px/1 var(--sign); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .h-sub:first-child { margin-top: 4px; }
 .h-lede { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+.h-lede:has(+ .h-mini) { margin-bottom: 14px; }
 .h-lede b, .h-caption b { color: var(--ink); }
 .h-lede b.h-amber, .h-amber { color: var(--amber); }
 .h-dim { color: var(--dim); }
@@ -1333,7 +1337,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 .h-list li { display: grid; align-items: center; gap: 4px 10px; min-height: 38px; padding: 7px 0; border-top: 1px solid var(--rule-2); }
 .h-list small { color: var(--dim); font-size: 11px; }
 .h-upsets li { grid-template-columns: minmax(0, 1fr) auto; }
-.h-upsets small { grid-column: 1 / -1; }
 .h-ch { font: 900 26px/1 var(--sign); color: var(--red); }
 .h-late li { grid-template-columns: 56px minmax(0, 1fr); }
 .h-late small, .h-next small { grid-column: 2; }
@@ -1345,7 +1348,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 .h-xgbar span { display: flex; align-items: center; padding: 0 8px; white-space: nowrap; }
 .h-xgbar span:first-child { min-width: 3.6em; background: var(--amber); color: var(--on-accent); font-weight: 700; }
 .h-xgbar span:last-child { flex: 1; justify-content: flex-end; color: var(--ink-2); }
-.h-three { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: 11.5px; color: var(--dim); }
 .h-big { display: flex; align-items: center; gap: 14px; margin: 6px 0 12px; }
 .h-big > b { font: 900 66px/.8 var(--sign); color: var(--amber); }
 .h-big > span { font-size: 11.5px; color: var(--ink-2); line-height: 1.5; text-transform: uppercase; letter-spacing: .05em; }
@@ -1378,6 +1380,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 .h-stack .cl, .h-key .cl { background: var(--ink-2); }
 .h-bg-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: end; margin: 4px 0 14px; }
 .h-swing { display: flex; align-items: flex-end; gap: 8px; }
+.h-swing em { display: block; margin-top: 4px; font-style: normal; color: var(--ink-2); }
 .h-swing b { font: 900 84px/.78 var(--sign); color: var(--amber); }
 .h-swing span { font: 800 12px/1.2 var(--sign); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 #view-home .board th small { display: block; margin-top: 5px; font: 400 11px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--ink-2); }
@@ -1387,9 +1390,6 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 .h-watch .h-fix { flex-wrap: nowrap; }
 .h-watch .h-fix .h-club { max-width: 44%; }
 .h-watch .h-score a { font: 900 26px/1 var(--sign); color: var(--amber); text-decoration: none; }
-.h-qcsg { display: inline-flex; gap: 3px; height: 24px; align-items: stretch; vertical-align: middle; }
-.h-qcsg i { display: flex; align-items: flex-end; width: 7px; background: var(--bulb-off); }
-.h-qcsg b { display: block; width: 100%; background: var(--amber); }
 .h-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 18px; }
 .h-tiles li { min-width: 0; padding: 4px 16px; border-left: 1px solid var(--rule-2); }
 .h-tiles li:first-child { border-left: 0; padding-left: 0; }
@@ -1619,7 +1619,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .wi-board b { font-size: 44px; }
   .h-band { flex-wrap: wrap; margin-top: 36px; }
   .h-band h2 { font-size: 22px; white-space: normal; }
-  .h-band::after, .h-races .h-spark, .h-races .note span, .h-map, .h-watch tr > :nth-child(2) { display: none; }
+  .h-band::after, .h-races .h-spark, .h-map, .h-watch .h-when { display: none; }
   .h-hero .h-numeral { font-size: min(44vw, 150px); margin-bottom: 8px; }
   .h-scoreline .club-label { font-size: 22px; }
   .h-scoreline .h-sc { font-size: 34px; }

@@ -28,7 +28,7 @@ function detail(team, games, slug, columns) {
     <ol>${games.map((m) => `<li>${m.badge}<time datetime="${esc(m.kickoff)}">${utcDate(m.kickoff)}</time>
       <span>${m.home ? "H" : "A"}</span><b>${clubName(m.opponent.club_id, m.opponent.name, "inline")}</b>
       <strong>${m.score ? m.score.join("–") : new Date(m.kickoff).toISOString().slice(11, 16)}</strong></li>`).join("")}</ol>
-    <p class="note">Scores show ${esc(team.name)} first. H = home, A = away. Times in UTC.</p>
+    <p class="note">Scores show ${esc(team.name)} first. Times in UTC.</p>
     ${slug ? `<a class="more" href="#clubs/${esc(slug)}">${esc(team.name)} club profile →</a>` : ""}
   </div></td>`;
   return row;
@@ -86,16 +86,14 @@ export async function showEurope(comp) {
       <p class="note top-note">${source} · Updated ${when(data.generated_at)}</p>
       ${forecast ? `<p class="note">Floodlight forecast · ${forecast.n_sim.toLocaleString("en-GB")} simulations as of ${when(forecast.as_of)}.</p>` : ""}
       ${teams.some((t) => t.domestic_games === 0) ? '<p class="note">† No domestic results available this season. These forecasts rely more on European matches.</p>' : ""}
-      <div class="key"><span>1–8 Round of 16</span><span>9–24 Play-offs</span><span>25–36 Out</span><span>Tap a club for fixtures</span></div>
       <div class="scroll"><table class="board" aria-label="${comp.label} league phase">
         <thead><tr>${headers.map((h, i) => `<th scope="col" class="${i === 0 ? "rk l" : i === 1 ? "club l" : ""}">${h}</th>`).join("")}</tr></thead>
         <tbody>${rows}</tbody></table></div>
-      <p class="note">Matchdays run left to right. Dots mark unplayed games.</p>
+      <p class="note">Dots mark unplayed games.</p>
     </fieldset>
     ${forecast ? `<fieldset class="frame"><legend></legend>
       <p class="note top-note"></p><div class="scroll"><div class="bracket" id="eu-bracket"></div></div></fieldset>
-      <fieldset class="frame"><legend>Road to the final</legend><p class="note top-note">Chance of reaching each round, ranked by trophy chance.</p>
-      <div class="scroll"><table class="board ko" id="eu-ko"></table></div></fieldset>` : ""}`;
+      <fieldset class="frame"><legend>Road to the final</legend>      <div class="scroll"><table class="board ko" id="eu-ko"></table></div></fieldset>` : ""}`;
   if (forecast) {
     const projection = { teams, bracket: forecast.bracket };
     renderBracket(projection, $("eu-bracket"));
