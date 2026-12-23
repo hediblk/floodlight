@@ -332,7 +332,10 @@ function clubRow(m) {
 
 function renderStakes(club, groups) {
   const rng = (vs) => Math.max(...vs.filter((v) => v != null)) - Math.min(...vs.filter((v) => v != null));
-  const rowsFor = (file, k) => file.matches.map((m) => ({ m: { ...m, comp: file.slug }, values: ((m.stakes?.teams || []).find((t) => t.id === club.id) || {})[k] }))
+  const now = Date.now();
+  const rowsFor = (file, k) => file.matches
+    .filter((m) => !m.score && !PENDING[m.reported || m.status] && new Date(m.kickoff) > now)
+    .map((m) => ({ m: { ...m, comp: file.slug }, values: ((m.stakes?.teams || []).find((t) => t.id === club.id) || {})[k] }))
     .filter((x) => x.values && x.values.filter((v) => v != null).length > 1 && rng(x.values) >= BIG_STAKE[k]).sort((a, b) => rng(b.values) - rng(a.values)).slice(0, 5);
   const blocks = groups.flatMap((g) => { const k = g.keys.find((x) => rowsFor(g.file, x).length); return k ? [{ ...g, key: k, rows: rowsFor(g.file, k) }] : []; });
   $("p-stakes-frame").hidden = !blocks.length;
