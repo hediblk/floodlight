@@ -25,11 +25,48 @@ Shrinking sparse league offsets toward the Premier League overstated small leagu
 
 ## Plan E: market-informed league levels (2026-10-13)
 
-Results-only offsets gave the Premier League a wide lead over La Liga/Bundesliga/Serie A. Adding archived pre-origin UCL 1X2 quotes to the joint fit (weight `10` per quote, same `xi` decay) with a per-league current shift (ridge `5`) cut leave-one-out market KL on 18 MD2 fixtures `0.0301 → 0.0167` and narrowed the Premier League lead by ~40%. Domestic quotes, weaker club ridge (4–8) and a third season of history were tested and rejected. Needs MD6 recheck with results.
+Results-only offsets gave the Premier League a wide lead over La Liga/Bundesliga/Serie A. Adding archived pre-origin UCL 1X2 quotes to the joint fit (weight `10` per quote, same `xi` decay) with a per-league current shift (ridge `5`) cut leave-one-out market KL on 18 MD2 fixtures `0.0301 → 0.0167` and narrowed the Premier League lead by ~40%. Domestic quotes, weaker club ridge (4–8) and a third season of history were tested and rejected.
+
+### Plan E recheck (2026-12-20)
+
+**Keep weight 10, shift ridge 5 and UCL prices only.** The current model beat the no-market fit on all four matchdays. None of the 19 alternatives improved 90-minute log loss by two paired standard errors without worsening the held-out price comparison. Weight 40 and ridge 2 gave the lowest log loss, but MD5 accounted for 63% of the gain. Reserve MD7 and MD8 for a separate check.
+
+For each of MD3 through MD6 in 2026/27, we refit one second before the first kickoff and scored all 18 fixtures with the production Dixon–Coles/Elo blend. Only results available by then and quotes observed before both the forecast and kickoff entered the fit. The table shows selected variants from weights 5, 10, 20 and 40 crossed with shift ridges 2, 5 and 10, plus league spread and Europa/Conference League experiments. Changes and standard errors pair the same 72 matches against the current model. Lower scores are better.
+
+| Fit | Log loss | Change | Paired SE | Brier | Price KL |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No market | 0.98598 | +0.05546 | 0.01901 | 0.57021 | 0.02194 |
+| Current, 10/5 | 0.93053 | 0 | | 0.53941 | 0.01621 |
+| 20/10 | 0.92805 | −0.00248 | 0.00201 | 0.53864 | 0.01600 |
+| 40/2 | 0.92389 | −0.00664 | 0.00442 | 0.53723 | 0.01767 |
+| Current + league spread, ridge 4 | 0.92808 | −0.00245 | 0.00194 | 0.53822 | 0.01676 |
+| Current + league spread, ridge 16 | 0.92973 | −0.00080 | 0.00057 | 0.53902 | 0.01630 |
+| Current + EL/ECL prices, weight 5 | 0.93032 | −0.00021 | 0.00250 | 0.53935 | 0.01451 |
+| Current + EL/ECL prices, weight 10 | 0.92995 | −0.00057 | 0.00301 | 0.53916 | 0.01455 |
+| Current + ESPN EL/ECL results | 0.92727 | −0.00326 | 0.00310 | 0.53742 | 0.01630 |
+| Current + EL/ECL results and prices, weight 10 | 0.92812 | −0.00240 | 0.00388 | 0.53763 | 0.01589 |
+
+Price KL measures divergence from the last pre-kickoff market probabilities. We withheld each priced round's UCL quotes in turn and refit at that round's origin, using MD2, MD4, MD5 and MD6. A separate retrospective check used data available at 00:00 UTC on 10 December and withheld each round's results and quotes together. It also favoured 10/5 over 40/2 on prices, 0.01061 versus 0.01102.
+
+The archive lacks MD3 prices. On the 54 matches in MD4 through MD6, log loss was 1.00118 without prices, 0.96719 using earlier rounds' prices, and 0.94522 with all eligible UCL prices. The market scored 0.91849 at our forecast times and 0.91635 at the last quote before kickoff. The market and model share inputs.
+
+**League levels on 20 December.** Offsets use the Premier League as zero. Ratings average the current top-flight clubs in each league from the 2,000-simulation run with seed 7. The current snapshot includes 18 early MD7 prices. The replay ends at MD6.
+
+| League | Offset without prices | Current offset | Rating without prices | Current rating |
+| --- | ---: | ---: | ---: | ---: |
+| Premier League | 0 | 0 | 76.7 | 78.2 |
+| La Liga | −0.250 | −0.217 | 62.1 | 65.8 |
+| Serie A | −0.255 | −0.277 | 62.2 | 62.9 |
+| Bundesliga | −0.307 | −0.283 | 59.5 | 62.8 |
+| Ligue 1 | −0.284 | −0.335 | 61.2 | 60.4 |
+
+Serie A clubs took 31 points against 25.8 expected in 16 matches. On the 12 with prices, the model expected 17.7 points and the market 18.1. That small gap gives little reason for a league-specific correction.
+
+The pinned Czech source lacked 2025/26 and stopped in September for 2026/27. Excluding Slavia Prague's four fixtures left the decision unchanged. The EL/ECL experiment counted the rescheduled Rennes vs Olympiacos fixture once and kept the European club effect at zero for teams with only domestic results.
 
 ## Subsequent experiments
 
-- **ESPN EL/ECL history (Task A, 2026-10-17):** `--european-history both` improved 2025/26 EL/ECL log loss (`-0.00606`) but nudged UCL log loss up `+0.00056` (SE `0.00352`); openfootball remains default pending MD6 recheck.
+- **ESPN EL/ECL history (Task A, 2026-10-17):** `--european-history both` improved 2025/26 EL/ECL log loss (`-0.00606`) but nudged UCL log loss up `+0.00056` (SE `0.00352`). The MD6 recheck above retained openfootball as the default.
 - **Late-season stakes (R3, 2026-10-24):** Dead-rubber shift gained only `0.00010` (SE `0.00031`) held out; not adopted.
 - **Goal-market calibration & raking (R4, 2026-12-08):** Pooled logistic recalibration of O2.5 and BTTS (`goal_market_calibration.json`) plus minimum-KL IPF raking of the displayed score grid keeping 1X2 exact improved expanding-window exact-score log loss by `0.0019` (SE `0.0006`); see [docs/goal-market-calibration.md](docs/goal-market-calibration.md).
 - **Goal-model shape (R4, 2026-12-10):** Domestic openness shrink (`0.649`) + binomial goals (`35` trials) in `goal_shape.json` improved domestic exact-score log loss by `0.0025` (SE `0.0005`, 9/9 seasons) and refit the domestic goal map (`goals-b260399db266`). UCL scored worse (`+0.0247`) and stays on Poisson with frozen `goals-d0975ac064e9`; see [docs/goal-shape.md](docs/goal-shape.md).
