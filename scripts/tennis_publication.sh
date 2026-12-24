@@ -72,8 +72,10 @@ case "${1:-}" in
     if [[ -d "$tmp/previous/tennis" ]] && diff -qr "$tmp/previous/tennis" site/data/tennis >/dev/null; then
       echo "This exact tennis export was already acknowledged"; exit 0
     fi
-    tar -czf "$tmp/publication.tar.gz" -C "$tmp" deployed-at.txt -C "$PWD/site/data" tennis
-    npx --yes wrangler@4 r2 object put "floodlight-state/$key" --file "$tmp/publication.tar.gz" --remote \
+    COPYFILE_DISABLE=1 tar -czf "$tmp/publication.tar.gz" -C "$tmp" deployed-at.txt -C "$PWD/site/data" tennis
+    wrangler=(npx --yes wrangler@4)
+    if [[ ${GITHUB_ACTIONS:-} == true && -x node_modules/.bin/wrangler ]]; then wrangler=(node_modules/.bin/wrangler); fi
+    "${wrangler[@]}" r2 object put "floodlight-state/$key" --file "$tmp/publication.tar.gz" --remote \
       --content-type application/gzip --cache-control no-store
     ;;
   *) echo "usage: $0 pull|stage|acknowledge" >&2; exit 2 ;;

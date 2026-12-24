@@ -82,7 +82,7 @@ def effective_configuration(name):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(domestic, "run_prediction", lambda **kw: (dom_calls.append(kw), stub)[1])
         patch.setattr(ucl_cli, "run_forecast", lambda **kw: (ucl_calls.append(kw), stub)[1])
-        site_build.run_refresh_forecasts(10000, pause=False)
+        site_build.run_refresh_forecasts(10000)
     assert [c["competition"] for c in dom_calls] == [lg[1] for lg in site_build.LEAGUES]
     dom_base = {k: v for k, v in dom_calls[0].items() if k != "competition"}
     assert all({k: v for k, v in c.items() if k != "competition"} == dom_base for c in dom_calls)

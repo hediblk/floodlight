@@ -76,11 +76,12 @@ def fetch_json(url, params=None, stop=None):
             stop.wait(0.5) if stop else time.sleep(0.5)
 
 
-def map_espn_clubs(clubs):
-    pools = {}
-    for slug, code in LEAGUES.items():
+def map_espn_clubs(clubs, executor):
+    def teams(code):
         payload = fetch_json(f"{ESPN_SITE}/{code}/teams", {"limit": 100})
-        pools[slug] = [row["team"] for row in payload["sports"][0]["leagues"][0]["teams"]]
+        return [row["team"] for row in payload["sports"][0]["leagues"][0]["teams"]]
+
+    pools = dict(zip(LEAGUES, executor.map(teams, LEAGUES.values())))
     espn_to_club, domestic = {}, []
     for club in clubs:
         pool = pools[club["league"]] if club["league"] else pools["champions-league"]
@@ -300,19 +301,20 @@ def build_schedule(data_dir, workers=6):
     clubs_file = json.loads((data_dir / "clubs.json").read_text())
     season = clubs_file["season"]
     year = int(season[:4])
-    espn_to_club, domestic = map_espn_clubs(clubs_file["clubs"])
-    for code, slug, _, _ in EXTRA_COMPS:
-        if slug in DOMESTIC_CUPS:
-            try:
-                build_cup(data_dir, season, code, espn_to_club)
-            except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
-                print(f"WARNING: {slug} draw refresh failed, keeping the previous file: {exc}")
-
-    domestic_ids = {club["id"] for _, club in domestic}
-    core_keys = load_core_keys(data_dir)
     by_id, stop = {}, threading.Event()
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
+        espn_to_club, domestic = map_espn_clubs(clubs_file["clubs"], pool)
+        cups = {slug: pool.submit(build_cup, data_dir, season, code, espn_to_club)
+                for code, slug, _, _ in EXTRA_COMPS if slug in DOMESTIC_CUPS}
+        for slug, draw in cups.items():
+            try:
+                draw.result()
+            except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
+                print(f"WARNING: {slug} draw refresh failed, keeping the previous file: {exc}")
+
+        domestic_ids = {club["id"] for _, club in domestic}
+        core_keys = load_core_keys(data_dir)
         futures = [pool.submit(fetch_club_schedule, espn_id, year, stop) for espn_id, _ in domestic]
         for fut in as_completed(futures):
             upcoming, results = fut.result()

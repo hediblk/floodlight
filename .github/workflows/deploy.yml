@@ -21,7 +21,7 @@ jobs:
     # One deploy at a time. A newer deploy may replace one still waiting: it ships the same
     # or newer state, because each deploy pulls both archives after taking the lock.
     concurrency:
-      group: site-deploy
+      group: ${{ github.ref == 'refs/heads/main' && 'site-deploy' || format('site-preview-{0}', github.ref) }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
@@ -30,12 +30,11 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
       - name: Pull stored data
         run: scripts/state.sh pull
-      - uses: actions/setup-python@v6
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-lock.txt
-      - run: python -m pip install -c requirements-lock.txt playwright
+          profile: browser
+      - uses: ./.github/actions/setup-wrangler
+        if: github.ref == 'refs/heads/main'
       - name: Validate the exact site revision being deployed
         run: python scripts/validate_site_data.py --data site/data
       # Tennis never blocks football: without stored tennis files the views show no tournaments.
@@ -66,9 +65,7 @@ jobs:
       # Versioned script and style URLs, so browsers never run cached code against the new files.
       - run: python scripts/stamp_assets.py site
       - name: Load every view of the build in headless Chromium
-        run: |
-          python -m playwright install --with-deps chromium
-          python scripts/check_site.py --site site
+        run: python scripts/check_site.py --site site
       # Deploys the checked, stamped site/ above; wrangler.jsonc names the Worker and domain.
       - name: Deploy to Cloudflare
         id: ship
@@ -76,7 +73,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy
+        run: node_modules/.bin/wrangler deploy
       - name: Acknowledge the exact tennis tree after a successful live deploy
         if: >-
           steps.ship.outcome == 'success' && steps.tennis_files.outcome == 'success' &&

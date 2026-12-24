@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import re
 import sys
-import time
 import unicodedata
 from zoneinfo import ZoneInfo
 
@@ -770,7 +769,7 @@ def _warn(msg):
     print(f"::warning::{msg}" if os.environ.get("GITHUB_ACTIONS") else f"WARNING: {msg}", file=sys.stderr if not os.environ.get("GITHUB_ACTIONS") else sys.stdout)
 
 
-def run_refresh_forecasts(n_sim, pause=True):
+def run_refresh_forecasts(n_sim):
     from dotenv import load_dotenv
     from champions_league.cli import run_forecast
     from standing_prediction.predict_positions import run_prediction
@@ -783,11 +782,7 @@ def run_refresh_forecasts(n_sim, pause=True):
         except Exception as exc:
             print(f"{code} failed: {exc}", file=sys.stderr)
             failed.append(code)
-        if pause:
-            time.sleep(15)
     print("== UCL", flush=True)
-    if pause:
-        time.sleep(45)
     try:
         bundle["cl"] = run_forecast(n_sim=n_sim, write_files=False)
     except Exception as exc:

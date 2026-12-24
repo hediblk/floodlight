@@ -1,0 +1,13 @@
+name: Set up Wrangler
+description: Share the installed Cloudflare CLI between state uploads and site deploys
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v5
+      id: wrangler
+      with:
+        path: node_modules
+        key: wrangler-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup-wrangler/action.yml') }}
+    - if: steps.wrangler.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm install --no-save --no-package-lock --no-audit --no-fund wrangler@4.177.0

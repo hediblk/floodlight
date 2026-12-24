@@ -71,6 +71,7 @@ Requires Python 3.11+ (pinned CI uses 3.12) and a [football-data.org](https://ww
 python3.12 -m venv .venv && source .venv/bin/activate
 PYTHONDONTWRITEBYTECODE=1 pip install -r requirements-lock.txt
 PYTHONDONTWRITEBYTECODE=1 pip install -c requirements-lock.txt -e '.[test]'
+PYTHONDONTWRITEBYTECODE=1 python -m playwright install --only-shell chromium  # browser checks
 scripts/state.sh pull        # fetch site/data and data/ from R2
 ```
 
@@ -85,21 +86,25 @@ Offline verification:
 ```bash
 PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q -p no:cacheprovider
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/validate_site_data.py --data site/data
-PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site   # after: python -m playwright install chromium
+PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site
 ```
 
-The offline browser check runs in Chromium on desktop and in a 375 × 844 phone viewport with web fonts blocked. On the phone it taps rows, filters, tennis navigation and download buttons. It checks for horizontal page overflow before and after opening rows or switching match views.
+The offline browser check runs desktop and 375 × 844 phone viewports in parallel in Chromium with web fonts blocked. It waits for the expected content and outstanding requests. On the phone it taps rows, filters, tennis navigation and download buttons. It checks for horizontal page overflow before and after opening rows or switching match views.
+
+[CI](.github/workflows/checks.yml) runs the model tests and tennis rehearsal offline. The data and browser jobs each pull the published R2 snapshot. A new commit to a pull request cancels its previous checks. The [setup actions](.github/actions/) cache the model environment, Playwright with Chromium headless shell, and Wrangler separately.
 
 ## Site and daily refresh
 
-`site/` is plain HTML, CSS and ES modules with no build step. The daily [site workflow](.github/workflows/site.yml) (dispatched at 01:00 UTC by `workers/cron/`, [ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)) runs:
+`site/` is plain HTML, CSS and ES modules with no build step. To redeploy the latest stored forecasts after a feature flag change, run `gh workflow run site.yml --ref main -f deploy_only=true`. A site push to `main` takes the same path. Both skip provider calls and simulations, then validate, stamp and browser-check the site before deploying.
 
-1. `scripts/state.sh pull` to fetch R2 state (`site/data/` and `data/`).
-2. `scripts/archive_odds.py` and `scripts/archive_results.py` (daily odds + ESPN EL/ECL results).
-3. `scripts/refresh_site.sh`, which runs `scripts/build_site_data.py --refresh` (in-process forecasts, history, receipts, ratings, notes and UEFA tables via `scripts/build_europe.py`), `scripts/fetch_events.py` (ESPN + UEFA match detail and UCL xG), `scripts/build_insights.py` (`profiles.json` + `highlights.json`), `scripts/build_schedule.py` (club calendars and domestic cup draws), optional `scripts/build_squads.py` and optional `scripts/build_backtest_data.py` when `ENABLE_BACKTEST=1`. Failed competitions retain prior published JSON and timestamps.
-4. `scripts/validate_site_data.py`, `scripts/state.sh push` (R2), `scripts/state.sh d1` (D1 query tables), `scripts/stamp_assets.py`, `scripts/check_site.py` and Cloudflare deployment ([ADR 0006](docs/adr/0006-cloudflare-hosting.md)).
+At 01:00 UTC the [cron Worker](workers/cron/) starts the [site workflow](.github/workflows/site.yml) with a full refresh ([ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)).
 
-The last step's checks and deployment live in the shared [deploy workflow](.github/workflows/deploy.yml), which the [tennis refresh](docs/tennis-refresh.md) also uses. Tennis is off unless the repository variable `ENABLE_TENNIS` is `preview` or `live`, and its data has its own R2 archive (`scripts/state.sh pull tennis`).
+1. Pull R2 state with `scripts/state.sh pull` and archive daily odds with `scripts/archive_odds.py`.
+2. Run `scripts/refresh_site.sh` alongside `scripts/archive_results.py` for the Europa and Conference League results. Failed competitions retain their published JSON and timestamps. The [refresh pipeline](docs/site-data-contract.md#refresh-pipeline-and-compatibility) validates the combined dataset before publishing it.
+3. Store the data with `scripts/state.sh push`, then update the D1 query tables with `scripts/state.sh d1`. If forecasts fail, validate the retained files and store the archived observations. A failed D1 load leaves the deploy free to proceed.
+4. Run the shared [deploy workflow](.github/workflows/deploy.yml) to pull the latest state, validate it, stamp assets, check every view in Chromium and deploy to [Cloudflare](docs/adr/0006-cloudflare-hosting.md).
+
+Football refreshes queue separately from deploys. Both sports share the `site-deploy` lock and read their latest stored data after acquiring it. [Tennis](docs/tennis-refresh.md) uses its own R2 archive (`scripts/state.sh pull tennis`) when `ENABLE_TENNIS` is `preview` or `live`.
 
 Local preview: `scripts/state.sh pull && python3 -m http.server -d site 8000`. To refresh just the Europa and Conference League tables locally after pulling state, run `PYTHONDONTWRITEBYTECODE=1 python scripts/build_europe.py`. Add `--forecast` to build the Europa forecast for the first time. Subsequent runs refresh it automatically and require the football-data.org key.
 

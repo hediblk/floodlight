@@ -34,7 +34,7 @@ def push(archive):
         raise ValueError("No tennis export to store")
     files = set(Path("out/tennis").rglob("*"))
     files.update(Path(exact) for exact in EXACT)
-    with tarfile.open(archive, "w:gz") as target:
+    with tarfile.open(archive, "w:gz", compresslevel=6) as target:
         for path in sorted(files):
             if not allowed(path.as_posix()):
                 continue

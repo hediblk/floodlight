@@ -305,6 +305,6 @@ def test_in_memory_refresh_notes_scorecard_and_xg_warning(exported, tmp_path, mo
     import champions_league.cli as cl
     monkeypatch.setattr(dom, "run_prediction", lambda **kw: stub)
     monkeypatch.setattr(cl, "run_forecast", lambda **kw: SimpleNamespace(metadata={"season": 2026}, match_forecasts=None))
-    BUILD.run_refresh_forecasts(100, pause=False)
+    BUILD.run_refresh_forecasts(100)
     captured = capsys.readouterr()
     assert "4 finished matches have no xG" in (captured.out + captured.err)

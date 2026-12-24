@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections import deque
 import json
 import os
+from pathlib import Path
+import time
 import warnings
 
 import numpy as np
@@ -18,12 +21,32 @@ OVERRIDE_COLUMNS = ["competition", "season", "home_team", "away_team", "status",
 CANCELLED_STATUSES = {"CANCELLED", "CANCELED"}
 
 
+class _FootballDataSession(requests.Session):
+    # Ten requests per minute, shared by all competitions. Only real HTTP
+    # attempts count, including retries. Cache hits never reach send().
+    starts = deque(maxlen=10)
+
+    def send(self, request, **kwargs):
+        # Forecasts and squads run in sequence in separate Python processes.
+        log = os.getenv("FOOTBALL_DATA_REQUEST_LOG")
+        if log and not self.starts and Path(log).exists():
+            self.starts.extend(json.loads(Path(log).read_text()))
+        if len(self.starts) == self.starts.maxlen:
+            delay = self.starts[0] + 61 - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+        self.starts.append(time.monotonic())
+        if log:
+            Path(log).write_text(json.dumps(list(self.starts)))
+        return super().send(request, **kwargs)
+
+
 class FootballDataClient:
     def __init__(self, cache_dir=".cache/football-data", use_cache=True, max_age=None):
         self.api_key = os.getenv("FOOTBALL_DATA_API_KEY")
         if not self.api_key:
             raise ValueError("FOOTBALL_DATA_API_KEY is not set.")
-        self.session = requests.Session()
+        self.session = _FootballDataSession()
         self.session.headers.update({"X-Auth-Token": self.api_key})
         self.cache_dir = cache_dir if use_cache else None
         self.max_age = max_age

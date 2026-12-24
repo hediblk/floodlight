@@ -1,6 +1,6 @@
 # Tennis refresh
 
-How tennis data gets from ESPN to the site: [tennis.yml](../.github/workflows/tennis.yml), started by the cron Worker, then the shared [deploy workflow](../.github/workflows/deploy.yml). Football's refresh is unchanged, except that its deploy now runs through the same deploy workflow.
+The cron Worker starts the [tennis workflow](../.github/workflows/tennis.yml) when a tournament is due. It fetches ESPN data, stores the updated forecasts and calls the [deploy workflow](../.github/workflows/deploy.yml) shared with football.
 
 ## The switch
 
@@ -32,9 +32,11 @@ A calendar listing alone is not enough. Wait for at least one valid singles pair
 2. Start the first refresh: `gh workflow run tennis.yml -f bootstrap=true`. It fetches every ESPN season (ATP since 2010, WTA since 2012) and the pinned mirror, builds `out/tennis-history.json`, then runs a normal refresh and stores the first tennis state. Bootstrap requires an explicit HTTP 404 for the current state archive. A redirect, timeout, access problem or existing archive aborts rather than risking the observation ledger.
 3. Deploy the cron Worker: `npx wrangler@4 deploy -c workers/cron/wrangler.jsonc`. Every half hour it reads `tennis/index.json` from the state bucket and dispatches `tennis.yml` when a tournament is due. It dispatches nothing until the first run has stored that index.
 
-To rebuild the rating history later, run `gh workflow run tennis.yml -f rebuild_history=true`. To run only the offline rehearsal and the cadence check, use `-f rehearse=true` (add `-f replay_ao=true` for the 2026 Australian Open replay).
+To rebuild the rating history later, run `gh workflow run tennis.yml -f rebuild_history=true`. To run only the offline rehearsal and the cadence check, use `-f rehearse=true` (add `-f replay_ao=true` for the 2026 Australian Open replay). Rehearsals have a separate queue so they can run during a refresh.
 
 ## Each run
+
+The refresh uses Python 3.12 with `PYTHONPATH=src` and the standard library. History rebuilds download the pinned mirror while ESPN season requests run at their usual pace. The workflow records capture and forecast times in UTC with microsecond precision. The exporter requires the capture to precede the forecast.
 
 | Step | What it does | On failure |
 | --- | --- | --- |
@@ -44,10 +46,12 @@ To rebuild the rating history later, run `gh workflow run tennis.yml -f rebuild_
 | Record | The [observation ledger](tennis-observations.md) stamps starts and results at the capture time | The run stops |
 | Build | `build_tennis_data.py` with the rating history and the frozen calibration, then the validator | A tournament that fails keeps its previous file and timestamp; if all fail, the previous tree stays |
 | Market | Manual, private use only for now; the refresh neither downloads market workbooks nor adds them to public storage. See the [scorecard CLI](tennis-market.md) | No impact on the run |
-| Store | Validates and pushes `tennis/latest.tar.gz`, dated copies `daily/tennis-<day>.tar.gz` (90 days) and `weekly/tennis-<day>.tar.gz` (Mondays, kept), and `tennis/index.json` for the Worker. Only from `main`. Runs after any recorded capture, even when the build failed: observation times can't be fetched again | The deploy doesn't run |
+| Store | After a recorded capture on `main`, push the validated state to `tennis/latest.tar.gz`, `daily/tennis-<day>.tar.gz` (90 days), `weekly/tennis-<day>.tar.gz` (Mondays, kept) and `tennis/index.json` for the Worker. If the build failed, validate the retained export first so the ledger keeps the capture | The deploy doesn't run |
 | Deploy | The shared deploy workflow; only after a successful main/live deploy, acknowledge the served tennis tree in `tennis/published.tar.gz` with UTC deployment completion time | Keep the last acknowledged tree; do not infer publication from staged state |
 
 ## Deploys
+
+After a flag change, `gh workflow run site.yml --ref main -f deploy_only=true` redeploys both sports from stored data without fetching scores or rebuilding forecasts. A live tennis deploy still requires a published snapshot with valid publication proof.
 
 Football and tennis share one site, so both call `deploy.yml`, which runs one deploy at a time (concurrency group `site-deploy`). Each deploy takes the lock, then pulls football state and, when tennis is on, tennis state. It validates `out/tennis`, copies it to `site/data/tennis`, and runs the browser checks before deploying. In live mode, a missing or invalid tennis archive falls back to the last acknowledged deployment (`tennis/published.tar.gz`) if it still validates. The workflow logs a warning, keeps its original timestamps and skips acknowledgment; the old export never replaces the observation ledger. Without a valid fallback, or in preview with no valid archive, the deploy omits tennis files rather than blocking football. A newer waiting deploy may replace an older waiting one; it ships the same or newer state.
 

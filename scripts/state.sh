@@ -11,7 +11,7 @@ BUCKET=floodlight-state
 case ${2:-football} in
   football)
     PATHS=(site/data data/odds data/results data/players/rosters data/players/baselines)
-    prefix= dated= ;;
+    prefix='' dated='' ;;
   tennis)
     prefix=tennis/ dated=tennis- ;;
   *) echo "unknown state set: $2" >&2; exit 2 ;;
@@ -21,8 +21,12 @@ export CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-05b56d3fe81e582ec27b5531d0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# Use the pinned CLI from setup-wrangler without starting npm for each upload.
+wrangler=(npx --yes wrangler@4)
+if [[ ${GITHUB_ACTIONS:-} == true && -x node_modules/.bin/wrangler ]]; then wrangler=(node_modules/.bin/wrangler); fi
+
 put() {
-  npx --yes wrangler@4 r2 object put "$BUCKET/$1" --file "${2:-$tmp/state.tar.gz}" --remote \
+  "${wrangler[@]}" r2 object put "$BUCKET/$1" --file "${2:-$tmp/state.tar.gz}" --remote \
     --content-type "${3:-application/gzip}" --cache-control no-cache
 }
 
@@ -64,7 +68,7 @@ case ${1:-} in
   d1)
     [[ -z $prefix ]] || { echo "d1 loads football state only" >&2; exit 2; }
     python scripts/d1_sql.py > "$tmp/load.sql"
-    npx --yes wrangler@4 d1 execute floodlight --remote --yes --file "$tmp/load.sql"
+    "${wrangler[@]}" d1 execute floodlight --remote --yes --file "$tmp/load.sql"
     ;;
   *)
     echo "usage: $0 pull|push [tennis] | check-bootstrap tennis | d1" >&2
