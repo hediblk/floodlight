@@ -1764,6 +1764,12 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
 .tn-hero .hero-in { min-height: 185px; gap: 16px; }
 .tn-hero h1 { font-size: clamp(48px, 7vw, 95px); }
 .tn-hero .numeral { font-size: clamp(144px, 22vw, 300px); line-height: .8; margin: 0 0 .04em; }
+.tn-name a, .tn-rating h1 a { color: inherit; text-decoration: none; }
+.tn-name a:hover, .tn-rating h1 a:hover { color: var(--amber); }
+.tn-rating .numeral { font-size: clamp(120px, 17vw, 230px); }
+#tn-rank { min-width: 0; }
+#tn-rank .tn-name { font: 700 17px/1.1 var(--sign); letter-spacing: .04em; text-transform: uppercase; white-space: normal; }
+.tn-tiles { margin-top: 24px; border-top: 1px solid var(--rule); }
 .tn-outlook:has(#tn-chart) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
 .tn-odds .board .tn-name { min-width: 90px; font: 700 17px/1.1 var(--sign); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .tn-name small { font: 500 10px/1 var(--mono); color: var(--dim); }
@@ -1805,6 +1811,12 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .tn-hero .numeral { font-size: clamp(90px, 34vw, 170px); margin: 4px 0 0; mask-size: 6px 6px; }
   .tn-hero h1 { font-size: clamp(40px, 10vw, 64px); }
   .tn-hero .caption { font-size: 11px; margin-top: 12px; }
+  .tn-rating .hero-in { grid-template-columns: minmax(0, 1fr); }
+  .tn-rating .numeral { font-size: 130px; }
+  #tn-rank :is(th, td) { padding-inline: 4px; }
+  #tn-rank th { letter-spacing: .08em; }
+  #tn-rank .tn-name { padding-block: 6px; font-size: 14px; }
+  #tn-rank .tn-name small { display: block; }
   .tn-odds .tn-round { display: none; }
   .tn-odds .lit { width: 28%; }
   .tn-match { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }

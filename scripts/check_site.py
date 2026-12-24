@@ -533,6 +533,27 @@ def check_tennis_ui(context, base, phone):
         page.locator(".tn-hero", has_text="Title odds pending").wait_for()
         if page.locator("#tn-board").count() or not page.locator(".tn-stamp", has_text="14 Jan").count():
             problems.append("incomplete draw reused odds or lost the event timestamp")
+        activate(page.locator("#tn-players"), phone)
+        page.locator("#tn-rank tbody tr", has_text="Nico Valenti").wait_for()
+        if page.locator("#view-tennis", has_text="Retired Ace").count():
+            problems.append("ranked a retired player")
+        if page.evaluate(HORIZONTAL_OVERFLOW):
+            problems.append("player list scrolls horizontally")
+        activate(page.locator('#tn-rank [data-sort="grass"]'), phone)
+        page.locator('#tn-rank th[aria-sort="descending"]', has_text="Grass").wait_for()
+        if page.locator("#tn-rank tbody tr", has_text="Rafael Costa").count() or page.locator("#tn-rank tbody tr").count() != 2:
+            problems.append("grass sort kept a player without grass matches")
+        activate(page.locator("#tn-rank a", has_text="Nico Valenti"), phone)
+        page.locator("#view-tennis h1", has_text="Nico Valenti").wait_for()
+        page.locator(".tn-hit", has_text="Called").wait_for()
+        if not page.locator("#view-tennis .numeral", has_text="2000").count() or page.locator("#tn-chart .ln").count() != 1:
+            problems.append("player page lacks rating or chart")
+        if page.evaluate(HORIZONTAL_OVERFLOW):
+            problems.append("player page scrolls horizontally")
+        activate(page.locator("#tn-model"), phone)
+        page.locator("#view-tennis .steps li").nth(2).wait_for()
+        if page.evaluate(HORIZONTAL_OVERFLOW):
+            problems.append("tennis model scrolls horizontally")
         activate(page.locator("#sport-football"), phone)
         page.locator('html[data-sport="football"][data-theme="light"] #view-tables').wait_for()
         if not page.url.endswith("#la-liga") or page.locator("#tennis-tabs").is_visible():
@@ -599,6 +620,8 @@ def check_tennis_modes(context, origin):
                         problems.append("demo did not use its isolated historical data namespace")
                 elif expected == "live":
                     page.locator(".tn-stamp", has_text="Published").wait_for()
+                if page.locator("#tn-players").is_visible() == (expected == "demo"):
+                    problems.append("wrong Players tab visibility")
                 if page.locator("#tn-preview").is_visible() != (expected == "demo" or mode == "preview"):
                     problems.append("wrong preview badge")
                 if page.locator("#tabs").is_visible() or not page.locator("#sports").is_visible():
