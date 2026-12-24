@@ -2,6 +2,9 @@ import math
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
+import pandas as pd
+
+from standing_prediction.odds import match_odds
 
 MISS_KINDS = ("draw", "upset", "called", "missed_draw_call")
 XG_VERDICTS = ("won", "level", "lost", "unknown")
@@ -181,11 +184,32 @@ def calibration(rows):
     return bins
 
 
+def market_quotes(matches, raw, path):
+    try:
+        odds = pd.read_csv(path)
+    except (OSError, pd.errors.EmptyDataError):
+        return {}
+    names = {m["id"]: (m["homeTeam"], m["awayTeam"]) for m in raw["matches"]}
+    groups = {}
+    for m in matches:
+        if m.get("published") and m["status"] == "FINISHED" and m["id"] in names:
+            groups.setdefault((m["at"], min(_to_utc(m["at"]), _to_utc(m["kickoff"]))), []).append(m)
+    observed = pd.to_datetime(odds["observed_at"], errors="coerce", utc=True, format="ISO8601")
+    quotes = {}
+    for (at, before), group in groups.items():
+        window = odds[observed.lt(before) & observed.ge(_to_utc(at) - timedelta(hours=24))]
+        fixtures = pd.DataFrame([(*names[m["id"]], m["kickoff"]) for m in group], columns=["homeTeam", "awayTeam", "utcDate"])
+        found = match_odds(fixtures, window, at)
+        quotes.update({m["id"]: found[names[m["id"]]] for m in group if names[m["id"]] in found})
+    return quotes
+
+
 def record(rows):
     weeks = sorted({r["week"] for r in rows})
     series = [{"week": w, "model": score_summary(c := [r for r in rows if r["week"] <= w]),
                **{k: score_summary(c, k) for k in ("frequency", "elo")}} for w in weeks]
     n = len(rows)
+    priced = [r for r in rows if r.get("market") is not None]
     return {
         "n": n, "n_published": sum(r["published"] for r in rows), "model": score_summary(rows),
         "baselines": {k: {**score_summary(rows, k), "model": score_summary([r for r in rows if r.get(k) is not None])}
@@ -193,7 +217,8 @@ def record(rows):
         "called": sum(max(range(3), key=lambda i: r["p"][i]) == r["result"] for r in rows),
         "exact": sum(r.get("call") == r["score"] for r in rows),
         "avg_chance_given": sum(r["p"][r["result"]] for r in rows) / n if n else None,
-        "calibration": calibration(rows), "weekly": series, "market": None, "misses": miss_summary(rows),
+        "calibration": calibration(rows), "weekly": series, "misses": miss_summary(rows),
+        "market": {**score_summary(priced, "market"), "model": score_summary(priced)} if priced else None,
     }
 
 
@@ -207,12 +232,14 @@ def combine_scores(scores):
     return {"n": n, **{k: _weighted(scores, k) for k in ("log_loss", "brier", "rps")}}
 
 
+def combine_baselines(items):
+    return {**combine_scores(items), "model": combine_scores([b["model"] for b in items])}
+
+
 def combine_records(records):
     total = {k: sum(r[k] for r in records) for k in ("n", "n_published", "called", "exact")}
     total["model"] = combine_scores([r["model"] for r in records])
-    total["baselines"] = {k: {**combine_scores([r["baselines"][k] for r in records]),
-                              "model": combine_scores([r["baselines"][k]["model"] for r in records])}
-                          for k in ("frequency", "elo")}
+    total["baselines"] = {k: combine_baselines([r["baselines"][k] for r in records]) for k in ("frequency", "elo")}
     total["avg_chance_given"] = _weighted(records, "avg_chance_given")
     total["calibration"] = [
         {"lo": i / 10, "hi": (i + 1) / 10, "n": sum(c["n"] for c in cells),
@@ -223,7 +250,8 @@ def combine_records(records):
     for week in sorted({pt["week"] for r in records for pt in r["weekly"]}):
         latest = [next((pt for pt in reversed(r["weekly"]) if pt["week"] <= week), None) for r in records]
         total["weekly"].append({"week": week, **{k: combine_scores([pt[k] for pt in latest if pt]) for k in ("model", "frequency", "elo")}})
-    total["market"] = None
+    priced = [r["market"] for r in records if r.get("market")]
+    total["market"] = combine_baselines(priced) if priced else None
     total["misses"] = combine_misses(records)
     return total
 
@@ -232,7 +260,7 @@ def combine_entries(entries):
     return {**combine_records(entries), **{k: combine_records([e[k] for e in entries]) for k in ("published", "reconstructed")}}
 
 
-def scoring_rows(matches, raw, frequency):
+def scoring_rows(matches, raw, frequency, market=None):
     forecasts = {m["id"]: m for m in raw["matches"]}
     rows = []
     for match in matches:
@@ -243,7 +271,7 @@ def scoring_rows(matches, raw, frequency):
             continue
         home, away = match["score"]
         day = datetime.fromisoformat(match["kickoff"].replace("Z", "+00:00")).date()
-        rows.append({**fc, "frequency": (frequency or {}).get("p"), "xg": match.get("xg"),
+        rows.append({**fc, "frequency": (frequency or {}).get("p"), "market": (market or {}).get(match["id"]), "xg": match.get("xg"),
                      "score": match["score"], "result": 0 if home > away else 1 if home == away else 2,
                      "published": match.get("published", False), "week": (day - timedelta(days=day.weekday())).isoformat()})
     return rows

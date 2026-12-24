@@ -331,7 +331,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
         <dt>Elo</dt>
         <dd>The results-only rating inside our own blend (the 16% in the blend above), scored alone. Beating it shows what goals, expected goals and the goal model add. It is compared only on games where its own chances were saved with the forecast.</dd>
         <dt>Bookmakers</dt>
-        <dd>Odds are archived every day but not yet compared: too few games have prices saved before kickoff. (Champions League strengths already use them, so that record is not market-free.)</dd>
+        <dd>The average of bookmakers' odds with their margin removed, from the last prices saved in the 24 hours before our forecast. Shown from 300 games. Over a few hundred, gaps under 0.01 are mostly noise. League games only, because Champions League strengths already use odds.</dd>
       </dl>
     </fieldset>
 
