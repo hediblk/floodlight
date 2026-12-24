@@ -1,8 +1,10 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
+from threading import Lock
 import time
 
 import requests
@@ -33,6 +35,7 @@ ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 ESPN_CORE = f"https://sports.core.api.espn.com/v2/sports/soccer/leagues/{LEAGUES['champions-league']}"
 UEFA_MATCHES = "https://match.uefa.com/v5/matches"
 UEFA_STATS = "https://matchstats.uefa.com/v1"
+MATCH_WRITE = Lock()
 
 
 def write_json(path, data):
@@ -43,6 +46,16 @@ def write_json(path, data):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def merge_detail(path, derived, fixture):
+    # Both providers can finish the same fixture while the other request is in flight.
+    with MATCH_WRITE:
+        existing = json.loads(path.read_text()) if path.exists() else {}
+        merged = {**existing, **derived, "sources": {**existing.get("sources", {}), **derived["sources"]}}
+        validate_payload(merged, "match_events")
+        validate_match_events(merged, fixture)
+        write_json(path, merged)
 
 
 def team_name(name):
@@ -200,9 +213,7 @@ def fetch_espn(data_dir, cache_dir, *, src=None, slugs=None):
                     check_score(event, fixture)
                     summary = fetcher.raw(cache_dir / "summaries" / f"{event['id']}.json", f"{base}/summary?event={event['id']}", retry=failed)
                     derived = derive_espn(summary["payload"], fixture, event["id"], summary["fetched_at"])
-                    merged = {**existing, **derived, "sources": {**existing.get("sources", {}), **derived["sources"]}}
-                    validate_payload(merged, "match_events")
-                    write_json(path, merged)
+                    merge_detail(path, derived, fixture)
                     attempt.unlink()
                     mapped += recent
                     published += 1
@@ -322,10 +333,7 @@ def fetch_uefa(data_dir, cache_dir, *, src=None, slugs=None):
                 lineups = fetcher.raw(cache_dir / "lineups" / f"{mid}.json", f"{UEFA_MATCHES}/{mid}/lineups", failed)
                 derived = derive_uefa(match, teams["payload"], players["payload"], lineups["payload"], fixture,
                                       max(item["fetched_at"] for item in (listing, teams, players, lineups)))
-                merged = {**existing, **derived, "sources": {**existing.get("sources", {}), **derived["sources"]}}
-                validate_payload(merged, "match_events")
-                validate_match_events(merged, fixture)
-                write_json(path, merged)
+                merge_detail(path, derived, fixture)
                 attempt.unlink()
                 published += 1
             except (requests.RequestException, OSError, ValueError, KeyError, TypeError, IndexError) as exc:
@@ -407,12 +415,13 @@ def main(argv=None):
             return
         write_json(src / "cl_espn_xg.json", fetch_ucl_xg(json.loads(path.read_text()), args.xg_cache))
         return
-    if args.provider in ("all", "espn"):
-        fetch_espn(args.data, args.espn_cache, src=args.src, slugs=args.competitions)
-    if args.provider in ("all", "uefa"):
-        if args.provider == "all":
-            time.sleep(1)
-        fetch_uefa(args.data, args.uefa_cache, src=args.src, slugs=args.competitions)
+    # Keep each provider's own one-request-per-second limit.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(fetch, args.data, cache, src=args.src, slugs=args.competitions)
+                for name, fetch, cache in (("espn", fetch_espn, args.espn_cache), ("uefa", fetch_uefa, args.uefa_cache))
+                if args.provider in ("all", name)]
+        for job in jobs:
+            job.result()
 
 
 if __name__ == "__main__":

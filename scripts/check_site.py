@@ -1,10 +1,13 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import threading
+import time
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
@@ -28,6 +31,9 @@ BROKEN = ["No signal", "could not be loaded", "unavailable right now"]
 
 
 class Quiet(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
     def log_message(self, *args):
         pass
 
@@ -48,6 +54,26 @@ def attach_listeners(page, problems, *, prefix="", optional=None):
             and problems.append(f"{prefix}request failed: {req.url}"))
     page.on("response", lambda res: res.status >= 400 and not (res.status == 404 and is_opt(res.url))
             and problems.append(f"{prefix}HTTP {res.status}: {res.url}"))
+
+
+def track_render(page):
+    # A view can request more data as it renders (race charts, stakes, crests).
+    # Wait for those requests and the next paint without a fixed network-idle delay.
+    pending = set()
+    page.on("request", lambda req: pending.add(req))
+    page.on("requestfinished", lambda req: pending.discard(req))
+    page.on("requestfailed", lambda req: pending.discard(req))
+
+    def ready():
+        deadline = time.monotonic() + 10
+        while True:
+            page.evaluate("() => new Promise(requestAnimationFrame)")
+            if not pending:
+                return
+            if time.monotonic() >= deadline:
+                raise PlaywrightTimeout(f"{page.url}: still loading {next(iter(pending)).url}")
+
+    return ready
 
 
 def mock_features(page, *, backtest=False, tennis="off"):
@@ -285,8 +311,18 @@ def visit(context, url, origin, selectors, rows, opened, interactions=(), *, pho
                           or "/data/cups/" in u or u.split("?")[0].endswith(("/data/highlights.json", "/data/schedule.json")))
     attach_listeners(page, problems, optional=optional)
     page.clock.set_fixed_time(datetime.fromisoformat(origin))
-    page.goto(url, wait_until="networkidle")
-    problems += [f"empty: nothing matches {s}" for s in selectors if not page.locator(s).count()]
+    ready = track_render(page)
+    page.goto(url)
+    ready()
+    for selector in selectors:
+        target = page.locator(selector)
+        if not target.count():
+            try:
+                target.first.wait_for(state="attached", timeout=8000)
+            except PlaywrightTimeout:
+                problems += [f"empty: nothing matches {s}" for s in selectors if not page.locator(s).count()]
+                break
+            ready()
     if page.locator("#cup-rounds").count():
         # Return to the active round before testing its links to Matches.
         current = page.locator("#cup-rounds [aria-pressed=true]").get_attribute("data-round")
@@ -328,12 +364,12 @@ def visit(context, url, origin, selectors, rows, opened, interactions=(), *, pho
             if page.locator("#others-list").is_visible():
                 problems.append("Escape did not close Others")
         activate(row, phone)
-        page.wait_for_load_state("networkidle")
         for s in (opened if isinstance(opened, list) else [opened]):
             try:
                 page.locator(s).first.wait_for(state="attached", timeout=3000)
             except PlaywrightTimeout:
                 problems.append(f"clicking a row did not open {s}")
+        ready()
         # The bracket hides forecasts when a newer result invalidates the schedule.
         if board and board != page.locator("#m-cups .cup-board tbody tr").all_text_contents():
             problems.append("Cup trophy chances differ from Matches")
@@ -396,12 +432,16 @@ def check_backtest_ui(context, base, fixture_path):
     mock_backtest(page, False)
     reqs = []
     page.on("request", lambda r: reqs.append(r.url))
+    ready = track_render(page)
     for h in ("#backtest", "#backtest/not-json"):
-        page.goto(base + h, wait_until="networkidle")
-        page.locator("#view-tables").wait_for(state="visible")
+        page.goto(base + h)
+        page.locator("#view-tables #table tr.row").first.wait_for(state="visible")
+        ready()
         if page.locator('[data-view="backtest"]').is_visible() or page.locator("#bt-form").count():
             failures.append("disabled Backtest still exposes its tab or form")
-        if page.evaluate("location.hash.startsWith('#backtest')"):
+        try:
+            page.wait_for_function("!location.hash.startsWith('#backtest')", timeout=3000)
+        except PlaywrightTimeout:
             failures.append("disabled Backtest does not redirect saved links to Tables")
     if any("/assets/backtest" in u or "/data/backtest/" in u for u in reqs):
         failures.append("disabled Backtest loads its code or data")
@@ -410,7 +450,7 @@ def check_backtest_ui(context, base, fixture_path):
     page = context.new_page()
     mock_backtest(page, True, {})
     attach_listeners(page, failures, prefix="backtest ")
-    page.goto(base + "#backtest", wait_until="networkidle")
+    page.goto(base + "#backtest")
     page.locator("#bt-status[data-state=unavailable]").wait_for(timeout=10000)
     page.close()
 
@@ -418,7 +458,7 @@ def check_backtest_ui(context, base, fixture_path):
     mock_backtest(page, True, {fixture["season"]: fixture, 2026: current})
     attach_listeners(page, failures, prefix="backtest ")
     page.clock.set_fixed_time(datetime(2026, 10, 25))
-    page.goto(base + "#backtest", wait_until="networkidle")
+    page.goto(base + "#backtest")
     page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
     period_txt = page.locator("#bt-period-table").inner_text()
     for needle, msg in (("2015/16–2025/26 · replayed", "calibration-season results"), ("2026/27 · replayed", "2026/27 replayed results"),
@@ -452,7 +492,10 @@ def check_tennis_ui(context, base, phone):
     problems, requested = [], []
     page.set_default_timeout(8000)
     page.on("request", lambda req: requested.append(req.url) if "/tennis/" in req.url or "/tennis.js" in req.url else None)
-    page.goto(base + "#tennis", wait_until="networkidle")
+    ready = track_render(page)
+    page.goto(base + "#tennis")
+    page.locator("#view-home .h-races-list li").first.wait_for()
+    ready()
     if requested or page.locator("#sports").is_visible() or not page.locator("#view-home").is_visible():
         problems.append("off by default: unexpected tennis route, switch or request")
 
@@ -460,7 +503,9 @@ def check_tennis_ui(context, base, phone):
     for path in fixture.rglob("*.json"):
         page.route(f"**/data/tennis/{path.relative_to(fixture)}", (lambda file: lambda route: route.fulfill(path=file))(path))
     attach_listeners(page, problems)
-    page.goto(base + "?tennis=1#la-liga", wait_until="networkidle")
+    page.goto(base + "?tennis=1#la-liga")
+    page.locator("#table tr.row").first.wait_for()
+    ready()
     if requested:
         problems.append("loaded tennis before the switch was used")
     try:
@@ -500,10 +545,7 @@ def check_tennis_ui(context, base, phone):
     return problems
 
 
-def check_tennis_modes(context, base):
-    # Intercept a non-loopback hostname, but serve the exact stamped files from the
-    # local test server. A loopback URL would incorrectly bypass the deployed gate.
-    origin = "http://floodlight.test/"
+def check_tennis_modes(context, origin):
     direct = "#tennis/matches/wta/2027/998/2027-01-14"
     fixture = ROOT / "tests/fixtures/tennis-ui"
     cases = [
@@ -518,7 +560,6 @@ def check_tennis_modes(context, base):
         page = context.new_page()
         problems, requested = [], []
         page.set_default_timeout(8000)
-        page.route(origin + "**", lambda r: r.fulfill(response=r.fetch(url=base + r.request.url.removeprefix(origin))))
         mock_features(page, tennis=mode)
         page.on("request", lambda req: requested.append(req.url)
                 if any(part in req.url for part in ("/tennis/", "/tennis-demo/", "/tennis.js")) else None)
@@ -536,8 +577,10 @@ def check_tennis_modes(context, base):
                 page.route(f"**/data/{data}/{path.relative_to(fixture)}",
                            (lambda body: lambda r: r.fulfill(json=body))(payload))
         attach_listeners(page, problems, optional=lambda url: expected == "missing" and url.endswith("/data/tennis/index.json"))
+        ready = track_render(page)
         try:
-            page.goto(origin + query + direct, wait_until="networkidle")
+            page.goto(origin + query + direct)
+            ready()
             if expected == "hidden":
                 page.locator("#view-home .h-races-list").wait_for()
                 if requested or page.locator("#sports").is_visible() or page.locator("#view-tennis").is_visible():
@@ -576,7 +619,7 @@ def check_matchups(context, base, site):
     if not (site / "data/matchups.json").exists():
         return []
     page = context.new_page()
-    page.goto(base, wait_until="networkidle")
+    page.goto(base)
     failures = page.evaluate("""async () => {
         const E = await import('./assets/matchup-engine.js');
         const data = await (await fetch('data/matchups.json')).json();
@@ -604,44 +647,59 @@ def check_matchups(context, base, site):
     return [f"matchup engine: {f}" for f in failures]
 
 
+def check_viewport(width, base, site, origin, pages, backtest_data):
+    failures = []
+    viewport = VIEWPORTS[width]
+    # Serve the same files at a non-loopback hostname to exercise the deployed Tennis gate.
+    test_origin = base.replace("127.0.0.1", "floodlight.test")
+    external = re.compile(f"^(?!{re.escape(base)}|{re.escape(test_origin)})")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=["--host-resolver-rules=MAP floodlight.test 127.0.0.1", "--no-proxy-server"])
+        if width == "desktop":
+            ctx = browser.new_context(timezone_id="UTC")
+            ctx.route(external, lambda r: r.fulfill(status=200, body=""))
+            failures += check_backtest(ctx, base, site, backtest_data) + check_matchups(ctx, base, site)
+            ctx.close()
+        bt_fixture = ROOT / "tests/fixtures/backtest.json"
+        phone = width == "phone"
+        ctx = browser.new_context(viewport=viewport, is_mobile=phone, has_touch=phone, timezone_id="UTC", locale="en-GB")
+        ctx.route(external, lambda r: r.fulfill(status=200, body=""))
+        failures += [f"{width} #tennis: {p}" for p in check_tennis_ui(ctx, base, phone)]
+        if width == "desktop":
+            failures += [f"{width} #tennis modes: {p}" for p in check_tennis_modes(ctx, test_origin)]
+            failures += [f"{width} #backtest: {p}" for p in check_backtest_ui(ctx, base, bt_fixture)]
+        else:
+            fx = json.loads(bt_fixture.read_text())
+            page = ctx.new_page()
+            mock_backtest(page, True, {fx["season"]: fx})
+            page.goto(base + "#backtest")
+            page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
+            page.locator("#bt-advanced > summary").tap()
+            if page.evaluate(HORIZONTAL_OVERFLOW):
+                failures.append(f"{width} #backtest: page scrolls horizontally")
+            if page.locator("#bt-bets tbody tr").count() == 0:
+                failures.append(f"{width} #backtest: synthetic results have no bet rows")
+            page.close()
+        for route, *checks in pages:
+            failures += [f"{width} {route}: {p}" for p in visit(ctx, base + route, origin, *checks, phone=phone)]
+        ctx.close()
+        browser.close()
+    return failures
+
+
 def check(site, backtest_data=None):
     site = Path(site).resolve()
     origin, pages = routes(site / "data")
-    server = Server(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base, failures = f"http://127.0.0.1:{server.server_port}/", []
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        ctx = browser.new_context(timezone_id="UTC")
-        ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
-        failures += check_backtest(ctx, base, site, backtest_data) + check_matchups(ctx, base, site)
-        ctx.close()
-        bt_fixture = ROOT / "tests/fixtures/backtest.json"
-        for width, viewport in VIEWPORTS.items():
-            phone = width == "phone"
-            ctx = browser.new_context(viewport=viewport, is_mobile=phone, has_touch=phone, timezone_id="UTC", locale="en-GB")
-            ctx.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, body=""))
-            failures += [f"{width} #tennis: {p}" for p in check_tennis_ui(ctx, base, phone)]
-            if width == "desktop":
-                failures += [f"{width} #tennis modes: {p}" for p in check_tennis_modes(ctx, base)]
-                failures += [f"{width} #backtest: {p}" for p in check_backtest_ui(ctx, base, bt_fixture)]
-            else:
-                fx = json.loads(bt_fixture.read_text())
-                page = ctx.new_page()
-                mock_backtest(page, True, {fx["season"]: fx})
-                page.goto(base + "#backtest", wait_until="networkidle")
-                page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
-                page.locator("#bt-advanced > summary").tap()
-                if page.evaluate(HORIZONTAL_OVERFLOW):
-                    failures.append(f"{width} #backtest: page scrolls horizontally")
-                if page.locator("#bt-bets tbody tr").count() == 0:
-                    failures.append(f"{width} #backtest: synthetic results have no bet rows")
-                page.close()
-            for route, *checks in pages:
-                failures += [f"{width} {route}: {p}" for p in visit(ctx, base + route, origin, *checks, phone=phone)]
-            ctx.close()
-        browser.close()
-    server.shutdown()
+    with Server(("127.0.0.1", 0), partial(Quiet, directory=str(site))) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}/"
+        try:
+            # Playwright's sync API needs a separate instance on each thread.
+            run = partial(check_viewport, base=base, site=site, origin=origin, pages=pages, backtest_data=backtest_data)
+            with ThreadPoolExecutor(max_workers=len(VIEWPORTS)) as pool:
+                failures = [problem for result in pool.map(run, VIEWPORTS) for problem in result]
+        finally:
+            server.shutdown()
     return len(pages) * len(VIEWPORTS), failures
 
 

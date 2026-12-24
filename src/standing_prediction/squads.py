@@ -1,5 +1,6 @@
 from collections import Counter, defaultdict
 from datetime import date
+from functools import lru_cache
 import html
 import re
 import unicodedata
@@ -21,6 +22,7 @@ FORMATIONS = {
 WIDE_POSITIONS = {"LW": {"LW", "LM"}, "RW": {"RW", "RM"}, "LM": {"LM", "LW"}, "RM": {"RM", "RW"}}
 
 
+@lru_cache(maxsize=65536)
 def name_tokens(name):
     name = str(name or "").casefold().translate(str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ı": "i"}))
     name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()

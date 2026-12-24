@@ -9,7 +9,6 @@ import json
 import math
 from pathlib import Path
 import re
-import time
 from urllib.request import urlopen
 
 from dotenv import load_dotenv
@@ -97,7 +96,6 @@ def rosters(code, cache_dir, roster_date, offline, archive):
         if path.exists():
             raise ValueError(f"Refusing to replace roster observation: {path}")
         write_json(path, data)
-        time.sleep(7)
     archived = archive / observed.date().isoformat() / f"{code}.json"
     if archived.exists():
         if archived.read_bytes() != path.read_bytes():
@@ -238,14 +236,17 @@ def competition_usage(club, sheets, source):
     extra = {pid: p["id"] for p in players if p["status"] == "observed"
              for pid in p["providers"].get(source, {}).get("ids", [])}
     ideal = {s["player"] for s in club["ideal_xi"]["slots"] if s["player"] is not None}
-    games, bindings = [], defaultdict(set)
+    games, bindings, by_name = [], defaultdict(set), {}
     for fixture, detail, digest, side in sheets:
         rows = _match_sheet(detail, side, source)
         reason = "missing_match_sheet" if rows is None else "invalid_match_sheet" if not _valid_sheet(rows) else None
         mapped = []
         if reason is None:
             for r in rows:
-                pid = extra.get(r["source_id"], identify_appearance(r["name"], listed))
+                name = r["name"]
+                if name not in by_name:
+                    by_name[name] = identify_appearance(name, listed)
+                pid = extra.get(r["source_id"], by_name[name])
                 mapped.append({**r, "player": pid})
                 if pid is not None:
                     bindings[r["source_id"]].add(pid)
@@ -295,8 +296,10 @@ def competition_usage(club, sheets, source):
             "games_list": games}
 
 
-def _observed_ea(names, club_name, ea_records):
-    scored = [(min(s), ea) for ea in ea_records.values()
+def _observed_ea(names, club_name, by_token):
+    # Even a given-name variant in name_score shares at least one other token.
+    candidates = {ea["id"]: ea for name in names for token in name_tokens(name) for ea in by_token.get(token, ())}
+    scored = [(min(s), ea) for ea in candidates.values()
               if (s := [sc for n in names if (sc := name_score(n, [ea["name"], ea["common_name"]], appearance=True)) is not None])]
     local = [(s, ea) for s, ea in scored if normalize_team(ea["dataset_club"]) == normalize_team(club_name)]
     pool = local or [(s, ea) for s, ea in scored if s == 0]
@@ -316,7 +319,7 @@ def _possible_alias(name, player):
                for a in filter(None, aliases(player)))
 
 
-def observed_players(club, usage, listed, ea_records):
+def observed_players(club, usage, listed, by_token):
     identities = defaultdict(list)
     for slug, cohort in usage.items():
         for g in cohort["games_list"]:
@@ -330,7 +333,7 @@ def observed_players(club, usage, listed, ea_records):
         games = defaultdict(set)
         for slug, g, _ in apps:
             games[slug].add(g["fixture_id"])
-        ea, method, reason = _observed_ea(names, club["name"], ea_records)
+        ea, method, reason = _observed_ea(names, club["name"], by_token)
         if ea and any(p["dob"] == ea["dob"] for p in listed):
             continue
         key = ("ea", ea["id"]) if ea else ("name", tuple(sorted(name_tokens(names[0]))))
@@ -352,7 +355,7 @@ def observed_players(club, usage, listed, ea_records):
             and not (p["ea"] and p["ea"]["id"] in assigned)]
 
 
-def build_usage(club, data_dir, ea_records):
+def build_usage(club, data_dir, ea_records, by_token):
     players = [{**r, "ea": {**ea_records[r["ea"]["id"]], "rating": r["ea"]["overall"],
                             "positions": r["ea"]["positions"]} if r["ea"] else None}
                for r in club["players"] if r["status"] != "observed"]
@@ -374,7 +377,7 @@ def build_usage(club, data_dir, ea_records):
         source = "uefa" if slug == "champions-league" else "understat"
         inputs[slug] = (sheets, source)
         usage[slug] = competition_usage({**club, "players": players}, sheets, source)
-    observed = observed_players(club, usage, players, ea_records)
+    observed = observed_players(club, usage, players, by_token)
     club["players"] = [p for p in club["players"] if p["status"] != "observed"] + observed
     if observed:
         players += [{**p, "ea": {**p["ea"], "rating": p["ea"]["overall"]} if p["ea"] else None} for p in observed]
@@ -384,6 +387,10 @@ def build_usage(club, data_dir, ea_records):
 
 def run_usage(site_data, players_path, records):
     ea_records, file_digest = {r["id"]: r for r in records}, sha256(players_path)
+    by_token = defaultdict(list)
+    for ea in ea_records.values():
+        for token in name_tokens(ea["name"]) | name_tokens(ea["common_name"]):
+            by_token[token].append(ea)
     catalog = json.loads((site_data / "clubs.json").read_text())
     paths = sorted((site_data / "squads" / catalog["season"][:4]).glob("*.json"))
     if {p.stem for p in paths} != {c["slug"] for c in catalog["clubs"]}:
@@ -394,7 +401,7 @@ def run_usage(site_data, players_path, records):
         if club["ratings"]["sha256"] != file_digest:
             raise ValueError(f"EA aliases differ from frozen squad input: {path}")
         old_players = club["players"]
-        usage = build_usage(club, site_data, ea_records)
+        usage = build_usage(club, site_data, ea_records, by_token)
         if club.get("usage") != usage or old_players != club["players"]:
             club.update(usage=usage, usage_generated_at=datetime.now(timezone.utc).isoformat())
             pending.append((path, club))
@@ -425,14 +432,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.roster_date != datetime.now(timezone.utc).date().isoformat() and not args.offline:
         parser.error("An older --roster-date requires --offline; current squads cannot reconstruct past squads.")
-    if args.download_players:
+    expected = (ROOT / "data/players/ea.sha256").read_text().strip()
+    if args.download_players and (not args.players.is_file() or sha256(args.players) != expected):
         with urlopen(EA_SOURCE, timeout=90) as response:
             content = response.read()
-        if hashlib.sha256(content).hexdigest() != (ROOT / "data/players/ea.sha256").read_text().strip():
+        if hashlib.sha256(content).hexdigest() != expected:
             raise ValueError("Downloaded EA CSV sha256 mismatch; keeping previous squad files.")
         args.players.parent.mkdir(parents=True, exist_ok=True)
         args.players.write_bytes(content)
-    if (args.publish or args.usage_only) and sha256(args.players) != (ROOT / "data/players/ea.sha256").read_text().strip():
+    if (args.publish or args.usage_only) and sha256(args.players) != expected:
         raise ValueError("EA CSV sha256 mismatch; keeping previous squad files.")
     records, metadata = load_players(args.players)
     if args.usage_only:
