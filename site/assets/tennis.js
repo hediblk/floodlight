@@ -196,11 +196,13 @@ const ranking = (players, key) => players.filter((p) => p.rank !== null && rated
   .sort((a, b) => b[key] - a[key] || a.rank - b.rank);
 const stamp = (index, file) => index.sample ? "Sample data" : file.mode === "published" ? "Published" : "Rehearsal";
 
+const tourNav = (tour) => `<nav class="seg" aria-label="Tour">${tours.map((t) =>
+  `<a class="chip" href="#tennis/players/${t}" aria-current="${t === tour}">${t.toUpperCase()}</a>`).join("")}</nav>`;
+
 function playerList(index, board) {
   const [best] = ranking(board.players, "overall");
   const count = ranking(board.players, "overall").length;
-  const links = tours.map((t) => `<a class="chip" href="#tennis/players/${t}" aria-current="${t === board.tour}">${t.toUpperCase()}</a>`);
-  root.innerHTML = `<div class="tn-controls"><nav class="seg" aria-label="Tour">${links.join("")}</nav>
+  root.innerHTML = `<div class="tn-controls">${tourNav(board.tour)}
       <span class="tn-stamp">${stamp(index, board)} · ${when(board.generated_at)}</span></div>
     ${best ? frame(`${board.tour.toUpperCase()} · Players`, `<div class="hero-in">
       <div class="who"><h1>${linked(best.id, esc(best.name))}</h1><p class="caption">Highest rated of ${count} players${best.country ? ` · ${esc(best.country)}` : ""}</p></div>
@@ -295,6 +297,11 @@ async function showPlayers(tour, number, hash) {
   if (location.hash !== hash) return;
   if (index.schema_version !== 1 || board.schema_version !== 1 || board.tour !== tour) throw Error("Mismatched tennis players");
   if (unpublished(index) || unpublished(board) || (TENNIS === "live" && index.source !== "snapshot")) throw Error("Unpublished tennis data");
+  // Files saved before players had events also rank retired players.
+  if (board.players.some((p) => !p.events)) {
+    root.innerHTML = `<div class="tn-controls">${tourNav(tour)}</div>${note("Player ratings appear after the next tennis refresh.")}`;
+    return;
+  }
   if (!number) {
     document.title = `Players · ${tour.toUpperCase()} · Floodlight`;
     return playerList(index, board);
@@ -305,7 +312,7 @@ async function showPlayers(tour, number, hash) {
     root.innerHTML = `${back(tour)}<p class="note" role="status">No rating for this player yet.</p>`;
     return;
   }
-  const infos = (player.events || []).map((id) => index.tours[tour].find((e) => e.id === id)).filter(Boolean);
+  const infos = player.events.map((id) => index.tours[tour].find((e) => e.id === id)).filter(Boolean);
   const events = await Promise.all(infos.map(async (info) => {
     if (!EVENT_FILE.test(info.file)) throw Error("Invalid tennis path");
     const event = await getJSON(`tennis/${info.file}`);
@@ -323,7 +330,7 @@ function showModel() {
   const steps = [
     ["Rate the players", "Every player has an Elo rating overall and one for each surface. Beating a stronger player moves it more, and a newcomer's rating moves fastest."],
     ["Price every match", "The overall and surface ratings count equally. Men's best-of-five has its own setting, because a longer match favours the better player."],
-    ["Work through the draw", "Each player's chance of reaching every round is calculated exactly from the draw, not simulated."],
+    ["Work through the draw", "Each player's chance of reaching every round is calculated from the draw, not simulated."],
   ];
   root.innerHTML = `${frame("The model", `<div class="hero-in">
       <div class="who"><h1>How the tennis forecasts are made</h1><p class="caption">Rate every player from results, adjust for the surface, then work through the draw. In a replay of 2020–25, the favourite won 64% of 38,142 matches.</p></div>
