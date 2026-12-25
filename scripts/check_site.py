@@ -550,6 +550,8 @@ def check_tennis_ui(context, base, phone):
             problems.append("player page lacks rating or chart")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("player page scrolls horizontally")
+        page.goto(base + "?tennis=1#tennis/players/atp/8")
+        page.locator(".tn-match", has_text="23:30 UTC").wait_for()  # On since before midnight UTC.
         activate(page.locator("#tn-model"), phone)
         page.locator("#view-tennis .steps li").nth(2).wait_for()
         if page.evaluate(HORIZONTAL_OVERFLOW):

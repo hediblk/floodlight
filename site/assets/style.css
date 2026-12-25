@@ -1664,7 +1664,7 @@ a.h-club:hover .club-label, a.h-sc:hover, a.h-comp:hover { color: var(--amber); 
   .theme-toggle { grid-area: theme; }
   .status { grid-area: status; padding: 0 0 4px; text-align: left; }
   #status-text { max-width: none; }
-  #tabs { justify-content: space-between; gap: 8px; }
+  .tabs { justify-content: space-between; gap: 8px; }
   .tabs a { font-size: clamp(14px, 4vw, 18px); letter-spacing: .05em; }
   #days .day { align-content: start; }
   #days .ct { width: min-content; text-align: center; white-space: normal; }

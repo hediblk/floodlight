@@ -10,7 +10,7 @@ const name = (event, id) => esc(event.players[id]?.name || "To be decided");
 const path = (tab, event) => `#tennis/${tab}/${[event.tour, event.season, event.slug].map(encodeURIComponent).join("/")}`;
 const frame = (label, content, cls = "") => `<fieldset class="frame ${cls}"><legend>${label}</legend>${content}</fieldset>`;
 const note = (text) => `<p class="note">${text}</p>`;
-const CREDIT = 'Results and draws: ESPN. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>\'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.';
+const CREDIT = 'Results and draws: ESPN. Surfaces and formats: <a href="http://www.tennis-data.co.uk/">tennis-data.co.uk</a>. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>\'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.';
 const EVENT_FILE = /^events\/\d{4}\/(atp|wta)-[\w-]+\.json$/;
 const RESULTS = ["completed", "retired", "walkover", "defaulted"];
 const SURFACES = [["hard", "Hard"], ["clay", "Clay"], ["grass", "Grass"]];
@@ -161,7 +161,7 @@ function matchRow(event, m, lead) {
   }
   return `<article class="tn-match">
     <header>${lead}${round ? `<br>${esc(round)}` : ""}</header>
-    ${pair(event, m)}<div>${esc(m.retired ? "Retirement" : m.status)} ${verdict}</div>
+    ${pair(event, m)}<div>${esc(m.retired ? "Retirement" : m.status.replace("_", " "))} ${verdict}</div>
   </article>`;
 }
 
@@ -267,12 +267,13 @@ function playerPage(board, player, events) {
       <span>${played ? `${position}${played} match${played === 1 ? "" : "es"}` : "No rated matches"}</span></div>`;
   });
   const own = events.flatMap((event) => event.matches.filter((m) => m.players.includes(player.id)).map((m) => ({ event, m })));
-  const today = board.generated_at.slice(0, 10);
+  // A match that began late yesterday (UTC) can still be on.
+  const yesterday = new Date(dayMs(board.generated_at) - 864e5).toISOString().slice(0, 10);
   const row = ({ event, m }, time) => matchRow(event, m,
     `<b>${m.scheduled ? fullDay(m.scheduled) : "Date TBD"}${time && m.scheduled ? `, ${esc(m.scheduled.slice(11, 16))} UTC` : ""}</b> · ${esc(event.name)}`);
   const startsAt = ({ m }) => m.scheduled || "";
   const next = own.filter(({ event, m }) => !RESULTS.includes(m.status) && m.status !== "cancelled"
-    && (m.scheduled || event.end || "").slice(0, 10) >= today).sort((a, b) => startsAt(a).localeCompare(startsAt(b)))[0];
+    && (m.scheduled || event.end || "").slice(0, 10) >= yesterday).sort((a, b) => startsAt(a).localeCompare(startsAt(b)))[0];
   const results = own.filter(({ m }) => RESULTS.includes(m.status)).sort((a, b) => startsAt(b).localeCompare(startsAt(a))).slice(0, 8);
   const chart = player.history.length >= 2;
   root.innerHTML = `${back(board.tour)}
@@ -351,7 +352,7 @@ function showModel() {
       ["Lower tours", "Challenger events aren't rated, so players who mostly play them are harder to place."],
       ["Missing details", "Matches at tournaments without a confirmed surface or format get no forecast."],
     ]), "method")}
-    <p class="note tn-credit">${CREDIT} Closing prices: <a href="http://www.tennis-data.co.uk/">tennis-data.co.uk</a>.</p>`;
+    <p class="note tn-credit">${CREDIT} Closing prices: tennis-data.co.uk.</p>`;
 }
 
 export async function showTennis([section, tour, season, slug, day], { demo = false } = {}) {

@@ -458,7 +458,10 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None, publ
     for tour in TOURS:
         tours[tour] = sorted((e for e in previous.values() if e["tour"] == tour),
                              key=lambda e: (e["start"] or "", e["id"]))
-        if any(e["id"] in fresh for e in tours[tour]) or not (stage / f"players-{tour}.json").exists():
+        path = stage / f"players-{tour}.json"
+        # Files from before 24 December 2026 rank retired players, so replace them at the first refresh.
+        if (any(e["id"] in fresh for e in tours[tour]) or not path.exists()
+                or any("events" not in p for p in load(path)["players"])):
             rankings(stage, tour, ratings, players, at, tours[tour])
     save(stage / "index.json", {**header(at), "tours": tours, "source": source,
                                "history_cutoff": cutoff.isoformat() if cutoff else None})
