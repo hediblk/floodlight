@@ -18,7 +18,7 @@ be published. Keep raw season files out of Git.
 `--fetch YEAR` downloads both tours' season workbooks for that year from
 tennis-data.co.uk (the links sit under a token path, read from `data.php` on each
 run) and records the download completion time as the observation time. The
-daily tennis refresh runs it for the current season. `--prices` still accepts a
+scheduled refresh does not run it. `--prices` still accepts a
 local file with its download time.
 
 Use a UTF-8 CSV with headers, or an XLSX workbook with the data on the active

@@ -13,3 +13,7 @@
 | **Ideal XI** | Frozen EA-rated reference lineup maximizing overall within a formation assuming full availability. | Expected or confirmed XI |
 | **Ideal XI usage** | Observed starts, subs and minutes for squad players; absence never proves injury, suspension or rest. | — |
 | **Retained forecast** | Prior published forecast kept after a failed refresh, preserving its original timestamps. | Fresh or updated forecast |
+| **Receipt** | The last forecast the site showed for a match before it started, frozen from then on. | Replay, reconstructed forecast |
+| **Player rating** (tennis) | Elo from match results, one overall and one per surface, starting at 1500. | ATP or WTA ranking |
+| **Draw** (tennis) | The bracket of a singles tournament, fixed before round one apart from open qualifying places. | A drawn match |
+| **Reach chance** (tennis) | Chance that a player gets to a given round, or wins the title, from the draw and the ratings at the forecast origin. | Match win chance |

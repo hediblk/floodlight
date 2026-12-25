@@ -54,6 +54,7 @@ function switchSport(tennis) {
   document.documentElement.dataset.sport = tennis ? "tennis" : "football";
   $("tabs").hidden = tennis;
   $("tennis-tabs").hidden = !tennis;
+  $("tn-players").hidden = tennisDemo;
   $("tn-preview").hidden = !tennis || (!tennisDemo && TENNIS === "live");
   $("tn-preview").textContent = tennisDemo ? "Design demo · not live" : "Preview";
   $("sport-football").setAttribute("aria-current", String(!tennis));
@@ -138,7 +139,7 @@ function route() {
     revealTab($("nav"));
   }
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
-  if (changedComp || view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) scrollTo(0, 0);
+  if (changedComp || view !== lastView || ((["clubs", "model", "match", "backtest"].includes(view) || view === "tennis" && arg === "players") && key !== lastArg)) scrollTo(0, 0);
   lastView = view; lastArg = key;
   if (view === "tennis") {
     const hash = location.hash;

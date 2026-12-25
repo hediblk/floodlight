@@ -38,10 +38,10 @@ EVENT = obj({
 })
 RANKINGS = obj({
     **HEADER, "tour": enum(*TOURS), "licence": obj({"name": STR, "url": STR, "credit": STR}), "players": arr(obj({
-        **PLAYER, "id": STR, "rank": POS_INT, "overall": NUM, "hard": NUM, "clay": NUM,
+        **PLAYER, "id": STR, "rank": opt(POS_INT), "overall": NUM, "hard": NUM, "clay": NUM,
         "grass": NUM, "n": NONNEG_INT, "last_match": OPT_STR,
         "history": arr(obj({"week": day, "overall": NUM})),
-    })),
+    }, {"events": arr(STR)})),
 })
 RECEIPTS = mapping(STR, obj({**HEADER, "scheduled": ts, "players": PAIR, "p": P, "model": STR, "event_id": STR},
                             {"published_at": ts}))
@@ -133,8 +133,13 @@ def validate(root, *, require_publication_proof=False):
         require(board["tour"] == tour and utc(board["generated_at"]) <= utc(index["generated_at"]),
                 "bad rankings metadata")
         unique(board["players"], "id")
-        for i, player in enumerate(board["players"], 1):
-            require(player["rank"] == i and player["id"].startswith(tour + ":"), "invalid player rank/id")
+        ranks = [player["rank"] for player in board["players"]]
+        count = sum(rank is not None for rank in ranks)
+        require(ranks == [*range(1, count + 1), *[None] * (len(ranks) - count)], "invalid player ranks")
+        events = {info["id"] for info in index["tours"][tour]}
+        for player in board["players"]:
+            require(player["id"].startswith(tour + ":"), "invalid player id")
+            require(events.issuperset(player.get("events", [])), "unknown player event")
             weeks = [row["week"] for row in player["history"]]
             require(weeks == sorted(set(weeks)), "invalid weekly history")
         for info in index["tours"][tour]:

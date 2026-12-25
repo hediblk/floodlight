@@ -297,19 +297,29 @@ def make_event(meta, rows, players, bracket, ratings, old, receipts, at, source,
     return event
 
 
-def rankings(stage, tour, ratings, players, at):
+def rankings(stage, tour, ratings, players, at, events):
     path = stage / f"players-{tour}.json"
     prior = {p["id"]: p["history"] for p in load(path)["players"]} if path.exists() else {}
     rows = [r for r in ratings.rows() if r["tour"] == tour]
     today = utc(at).date()
     week = (today - timedelta(days=today.weekday())).isoformat()
-    board = []
-    for i, row in enumerate(sorted(rows, key=lambda r: (-r["overall"], r["id"])), 1):
+    since = (today - timedelta(weeks=52)).isoformat()
+    ranked = lambda r: r["n"] >= 20 and r["last_match"] >= since
+    played = defaultdict(list)
+    for info in reversed(events):  # newest start first
+        event = load(stage / info["file"])
+        for pid in {p for row in event["matches"] + event["draw"] for p in row["players"] if p}:
+            played[pid].append(info["id"])
+    board, rank = [], 0
+    for row in sorted(rows, key=lambda r: (not ranked(r), -r["overall"], r["id"])):
         pid = row["id"]
         history = prior.get(pid, [])
-        if i <= 300 and (not history or history[-1]["week"] != week):
-            history.append({"week": week, "overall": row["overall"]})
-        board.append({**row, **person(players[pid]), "rank": i, "history": history})
+        place = None
+        if ranked(row):
+            place = rank = rank + 1
+            if rank <= 300 and (not history or history[-1]["week"] != week):
+                history.append({"week": week, "overall": row["overall"]})
+        board.append({**row, **person(players[pid]), "rank": place, "history": history, "events": played[pid][:3]})
     save(path, {**header(at), "tour": tour, "players": board, "model": ratings.model_id, "licence": LICENCE})
 
 
@@ -448,8 +458,11 @@ def build(stage, data, at, *, replay=False, history=None, calibration=None, publ
     for tour in TOURS:
         tours[tour] = sorted((e for e in previous.values() if e["tour"] == tour),
                              key=lambda e: (e["start"] or "", e["id"]))
-        if any(e["id"] in fresh for e in tours[tour]) or not (stage / f"players-{tour}.json").exists():
-            rankings(stage, tour, ratings, players, at)
+        path = stage / f"players-{tour}.json"
+        # Files from before 24 December 2026 rank retired players, so replace them at the first refresh.
+        if (any(e["id"] in fresh for e in tours[tour]) or not path.exists()
+                or any("events" not in p for p in load(path)["players"])):
+            rankings(stage, tour, ratings, players, at, tours[tour])
     save(stage / "index.json", {**header(at), "tours": tours, "source": source,
                                "history_cutoff": cutoff.isoformat() if cutoff else None})
     validate(stage, require_publication_proof=MODE == "published")

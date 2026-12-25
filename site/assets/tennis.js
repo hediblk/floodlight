@@ -1,4 +1,4 @@
-import { $, esc, getJSON, bulb, utcDate, when, pct1 } from "./core.js";
+import { $, esc, getJSON, bulb, dayMs, utcDate, when, pct1 } from "./core.js";
 import { SERIES, timeSeriesChart, watchChart } from "./charts.js";
 import { TENNIS } from "./features.js";
 
@@ -9,6 +9,15 @@ const chance = (p) => p === 1 ? "100%" : esc(pct1(p));
 const name = (event, id) => esc(event.players[id]?.name || "To be decided");
 const path = (tab, event) => `#tennis/${tab}/${[event.tour, event.season, event.slug].map(encodeURIComponent).join("/")}`;
 const frame = (label, content, cls = "") => `<fieldset class="frame ${cls}"><legend>${label}</legend>${content}</fieldset>`;
+const note = (text) => `<p class="note">${text}</p>`;
+const CREDIT = 'Results and draws: ESPN. Surfaces and formats: <a href="http://www.tennis-data.co.uk/">tennis-data.co.uk</a>. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>\'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.';
+const EVENT_FILE = /^events\/\d{4}\/(atp|wta)-[\w-]+\.json$/;
+const RESULTS = ["completed", "retired", "walkover", "defaulted"];
+const SURFACES = [["hard", "Hard"], ["clay", "Clay"], ["grass", "Grass"]];
+const playerPath = (id) => `#tennis/players/${id.split(":").map(encodeURIComponent).join("/")}`;
+const linked = (id, label) => `<a href="${playerPath(id)}">${label}</a>`;
+const fullDay = (iso) => utcDate(iso, { day: "numeric", month: "short", year: "numeric" });
+const unpublished = (file) => TENNIS === "live" && (file.mode !== "published" || file.sample);
 
 function defaultEvent(events) {
   const current = events.find((e) => e.status === "current");
@@ -52,7 +61,7 @@ function hero(event, rows) {
     </div>`, "hero tn-hero");
 }
 
-function odds(event, rows) {
+function odds(event, rows, demo) {
   const n = rows[0][1].length;
   const seeds = new Map();
   const drawn = new Set();
@@ -69,7 +78,7 @@ function odds(event, rows) {
       `<td class="${j === n - 1 ? "lit" : "tn-round"}">${chance(p)}<i style="--w:${100 * p}%"></i></td>`);
     return `<tr ${i >= 8 ? "hidden" : ""}>
       <td class="rk">${esc(seeds.get(id) || "–")}</td>
-      <td class="l tn-name">${name(event, id)} <small>${esc(event.players[id]?.country || "")}</small></td>
+      <td class="l tn-name">${demo ? name(event, id) : linked(id, name(event, id))} <small>${esc(event.players[id]?.country || "")}</small></td>
       ${cells.join("")}</tr>`;
   });
   const expand = rows.length > 8 ? `<button type="button" class="more-btn" aria-controls="tn-board" aria-expanded="false" id="tn-more">All ${rows.length} players</button>` : "";
@@ -143,6 +152,19 @@ function bracket(event) {
   return { html: frame("Main draw", `${buttons}<div id="tn-draw" tabindex="0" role="region" aria-label="Draw by round">${view(0)}</div>`), view };
 }
 
+function matchRow(event, m, lead) {
+  const round = [m.qualifying && "Qualifying", m.round].filter(Boolean).join(" · ");
+  let verdict = "";
+  if (m.status === "completed" && m.winner && m.p && m.p[0] !== m.p[1] && !m.retired) {
+    const hit = m.players[m.p[0] > m.p[1] ? 0 : 1] === m.winner;
+    verdict = `<b class="${hit ? "tn-hit" : "tn-miss"}">${hit ? "Called" : "Missed"}</b>`;
+  }
+  return `<article class="tn-match">
+    <header>${lead}${round ? `<br>${esc(round)}` : ""}</header>
+    ${pair(event, m)}<div>${esc(m.retired ? "Retirement" : m.status.replace("_", " "))} ${verdict}</div>
+  </article>`;
+}
+
 function matches(event, wanted) {
   const days = new Map();
   for (const match of event.matches) {
@@ -160,30 +182,194 @@ function matches(event, wanted) {
   });
   const fixtures = days.get(selected).sort((a, b) => (a.scheduled || "").localeCompare(b.scheduled || "")).map((m) => {
     const date = m.scheduled ? `${m.scheduled.slice(11, 16)} UTC` : "Time TBD";
-    const round = [m.qualifying && "Qualifying", m.round].filter(Boolean).join(" · ");
-    let verdict = "";
-    if (m.status === "completed" && m.winner && m.p && m.p[0] !== m.p[1] && !m.retired) {
-      const hit = m.players[m.p[0] > m.p[1] ? 0 : 1] === m.winner;
-      verdict = `<b class="${hit ? "tn-hit" : "tn-miss"}">${hit ? "Called" : "Missed"}</b>`;
-    }
-    return `<article class="tn-match">
-      <header><b>${esc(date)}</b> · ${esc(m.court || "Court TBD")}${round ? `<br>${esc(round)}` : ""}</header>
-      ${pair(event, m)}<div>${esc(m.retired ? "Retirement" : m.status)} ${verdict}</div>
-    </article>`;
+    return matchRow(event, m, `<b>${esc(date)}</b> · ${esc(m.court || "Court TBD")}`);
   });
   return `<div class="day-head"><h1>${esc(event.name)}</h1></div>
     <nav class="tn-days" aria-label="Match day in UTC">${strip.join("")}</nav>
     ${frame("Matches · UTC", fixtures.join(""))}`;
 }
 
+let sortKey = "overall", showAll = false;
+
+const rated = (p, key) => key === "overall" || p[`n_${key}`] > 0;
+const ranking = (players, key) => players.filter((p) => p.rank !== null && rated(p, key))
+  .sort((a, b) => b[key] - a[key] || a.rank - b.rank);
+const stamp = (index, file) => index.sample ? "Sample data" : file.mode === "published" ? "Published" : "Rehearsal";
+
+const tourNav = (tour) => `<nav class="seg" aria-label="Tour">${tours.map((t) =>
+  `<a class="chip" href="#tennis/players/${t}" aria-current="${t === tour}">${t.toUpperCase()}</a>`).join("")}</nav>`;
+
+function playerList(index, board) {
+  const [best] = ranking(board.players, "overall");
+  const count = ranking(board.players, "overall").length;
+  root.innerHTML = `<div class="tn-controls">${tourNav(board.tour)}
+      <span class="tn-stamp">${stamp(index, board)} · ${when(board.generated_at)}</span></div>
+    ${best ? frame(`${board.tour.toUpperCase()} · Players`, `<div class="hero-in">
+      <div class="who"><h1>${linked(best.id, esc(best.name))}</h1><p class="caption">Highest rated of ${count} players${best.country ? ` · ${esc(best.country)}` : ""}</p></div>
+      <div class="numeral on" role="img" aria-label="Rating ${Math.round(best.overall)}">${Math.round(best.overall)}</div>
+    </div>`, "hero tn-hero tn-rating") : ""}
+    ${frame("Ratings", `<div class="scroll"><table class="board rank" id="tn-rank"></table></div>
+      <button type="button" class="more-btn" id="tn-all"></button>
+      ${note("Floodlight ratings, not the official rankings. Players need 20 rated matches, one of them in the past year.")}`)}
+    <p class="note tn-credit">${CREDIT}</p>`;
+  const paint = () => {
+    const shown = ranking(board.players, sortKey);
+    const sortable = ([key, label]) => `<th aria-sort="${sortKey === key ? "descending" : "none"}"><button type="button" data-sort="${key}">${label}${sortKey === key ? " ▾" : ""}</button></th>`;
+    $("tn-rank").innerHTML = `<thead><tr><th class="rk l">#</th><th class="l">Player</th>${[["overall", "Overall"], ...SURFACES].map(sortable).join("")}</tr></thead>
+      <tbody>${shown.slice(0, showAll ? shown.length : 50).map((p, i) => `<tr><td class="rk l">${i + 1}</td>
+        <td class="l tn-name">${linked(p.id, esc(p.name))} <small>${esc(p.country || "")}</small></td>
+        ${["overall", "hard", "clay", "grass"].map((key) => `<td>${rated(p, key) ? Math.round(p[key]) : "–"}</td>`).join("")}</tr>`).join("")}</tbody>`;
+    $("tn-all").hidden = showAll || shown.length <= 50;
+    $("tn-all").textContent = `Show all ${shown.length} players`;
+  };
+  $("tn-rank").onclick = (e) => {
+    const button = e.target.closest("button[data-sort]");
+    if (!button) return;
+    sortKey = button.dataset.sort;
+    paint();
+    $("tn-rank").querySelector(`[data-sort="${sortKey}"]`).focus();
+  };
+  $("tn-all").onclick = () => { showAll = true; paint(); };
+  paint();
+}
+
+function ratingChart(player) {
+  const dates = player.history.map((point) => point.week);
+  const values = player.history.map((point) => point.overall);
+  const low = Math.min(...values), high = Math.max(...values);
+  const step = Math.ceil((high - low + 140) / 200) * 50;
+  const bottom = Math.floor(((low + high) / 2 - 2 * step) / 50) * 50;
+  const ticks = [0, 1, 2, 3, 4].map((i) => bottom + i * step);
+  race = () => {
+    const box = $("tn-chart"), W = box.clientWidth;
+    const chart = timeSeriesChart({
+      dates, series: [{ id: player.id, label: player.name, values }], W, H: W > 400 ? 260 : 200,
+      pad: { t: 12, r: 24, b: 28, l: 40 }, colors: SERIES, crosshair: true, daily: true,
+      bottom, top: ticks.at(-1), ticks, unit: "", tipRow: (s, v) => `Rating ${Math.round(v)}`,
+      aria: `Weekly overall rating, ${fullDay(dates[0])} to ${fullDay(dates.at(-1))}: ${Math.round(values[0])} to ${Math.round(values.at(-1))}`,
+    });
+    box.innerHTML = chart.html;
+    chart.bind(box);
+  };
+}
+
+function playerPage(board, player, events) {
+  const tour = board.tour.toUpperCase();
+  const count = ranking(board.players, "overall").length;
+  const stale = player.last_match && dayMs(player.last_match) < dayMs(board.generated_at) - 364 * 864e5;
+  const place = player.rank !== null ? `<b>#${player.rank} of ${count}</b>`
+    : `<b>Not ranked: ${stale ? `last match ${fullDay(player.last_match)}` : `${player.n} rated match${player.n === 1 ? "" : "es"}`}</b>`;
+  const tiles = SURFACES.map(([key, label]) => {
+    const played = player[`n_${key}`] || 0;
+    const position = player.rank !== null && played
+      ? `#${ranking(board.players, key).findIndex((p) => p.id === player.id) + 1} · ` : "";
+    return `<div class="tile"><h2>${label}</h2><b>${played ? Math.round(player[key]) : "–"}</b>
+      <span>${played ? `${position}${played} match${played === 1 ? "" : "es"}` : "No rated matches"}</span></div>`;
+  });
+  const own = events.flatMap((event) => event.matches.filter((m) => m.players.includes(player.id)).map((m) => ({ event, m })));
+  // A match that began late yesterday (UTC) can still be on.
+  const yesterday = new Date(dayMs(board.generated_at) - 864e5).toISOString().slice(0, 10);
+  const row = ({ event, m }, time) => matchRow(event, m,
+    `<b>${m.scheduled ? fullDay(m.scheduled) : "Date TBD"}${time && m.scheduled ? `, ${esc(m.scheduled.slice(11, 16))} UTC` : ""}</b> · ${esc(event.name)}`);
+  const startsAt = ({ m }) => m.scheduled || "";
+  const next = own.filter(({ event, m }) => !RESULTS.includes(m.status) && m.status !== "cancelled"
+    && (m.scheduled || event.end || "").slice(0, 10) >= yesterday).sort((a, b) => startsAt(a).localeCompare(startsAt(b)))[0];
+  const results = own.filter(({ m }) => RESULTS.includes(m.status)).sort((a, b) => startsAt(b).localeCompare(startsAt(a))).slice(0, 8);
+  const chart = player.history.length >= 2;
+  root.innerHTML = `${back(board.tour)}
+    ${frame(`${tour} · Player`, `<div class="hero-in">
+      <div class="who"><h1>${esc(player.name)}</h1><p class="caption">${place}${[tour, player.country].filter(Boolean).map(esc).join(" · ")}</p></div>
+      <div class="numeral on" role="img" aria-label="Rating ${Math.round(player.overall)}">${Math.round(player.overall)}</div>
+    </div>`, "hero tn-hero tn-rating")}
+    <section class="tiles tn-tiles" aria-label="Surface ratings">${tiles.join("")}</section>
+    ${chart ? frame("Overall rating by week", '<div id="tn-chart" class="race-chart"></div>') : ""}
+    ${next ? frame("Next match", row(next, true)) : ""}
+    ${results.length ? frame("Recent results", results.map((r) => row(r)).join("")) : ""}
+    ${next || results.length ? note("Win chances are pre-match. A dash means no forecast.") : frame("Matches", note("No matches on Floodlight yet."))}
+    <p class="note tn-credit">${CREDIT}</p>`;
+  if (chart) { ratingChart(player); race(); }
+}
+
+const back = (tour) => `<p class="crumbs"><a href="#tennis/players/${tour}">← All players</a></p>`;
+
+async function showPlayers(tour, number, hash) {
+  tour = tours.includes(tour) ? tour : tours[0];
+  const [index, board] = await Promise.all([getJSON("tennis/index.json"), getJSON(`tennis/players-${tour}.json`)]);
+  if (location.hash !== hash) return;
+  if (index.schema_version !== 1 || board.schema_version !== 1 || board.tour !== tour) throw Error("Mismatched tennis players");
+  if (unpublished(index) || unpublished(board) || (TENNIS === "live" && index.source !== "snapshot")) throw Error("Unpublished tennis data");
+  // Files saved before players had events also rank retired players.
+  if (board.players.some((p) => !p.events)) {
+    root.innerHTML = `<div class="tn-controls">${tourNav(tour)}</div>${note("Player ratings appear after the next tennis refresh.")}`;
+    return;
+  }
+  if (!number) {
+    document.title = `Players · ${tour.toUpperCase()} · Floodlight`;
+    return playerList(index, board);
+  }
+  const player = board.players.find((p) => p.id === `${tour}:${number}`);
+  document.title = `${player?.name || "Player"} · ${tour.toUpperCase()} · Floodlight`;
+  if (!player) {
+    root.innerHTML = `${back(tour)}<p class="note" role="status">No rating for this player yet.</p>`;
+    return;
+  }
+  const infos = player.events.map((id) => index.tours[tour].find((e) => e.id === id)).filter(Boolean);
+  const events = await Promise.all(infos.map(async (info) => {
+    if (!EVENT_FILE.test(info.file)) throw Error("Invalid tennis path");
+    const event = await getJSON(`tennis/${info.file}`);
+    if (event.schema_version !== 1 || event.id !== info.id || event.tour !== tour) throw Error("Mismatched tennis event");
+    return event;
+  }));
+  if (location.hash !== hash) return;
+  // A retained rehearsal event must not show as a live forecast.
+  playerPage(board, player, events.filter((event) => !unpublished(event) && (TENNIS !== "live" || event.source === "snapshot")));
+}
+
+function showModel() {
+  document.title = "The model · Tennis · Floodlight";
+  const terms = (rows) => `<dl>${rows.map(([term, text]) => `<dt>${term}</dt><dd>${text}</dd>`).join("")}</dl>`;
+  const steps = [
+    ["Rate the players", "Every player has an Elo rating overall and one for each surface. Beating a stronger player moves it more, and a newcomer's rating moves fastest."],
+    ["Price every match", "The overall and surface ratings count equally. Men's best-of-five has its own setting, because a longer match favours the better player."],
+    ["Work through the draw", "Each player's chance of reaching every round is calculated from the draw, not simulated."],
+  ];
+  root.innerHTML = `${frame("The model", `<div class="hero-in">
+      <div class="who"><h1>How the tennis forecasts are made</h1><p class="caption">Rate every player from results, adjust for the surface, then work through the draw. In a replay of 2020–25, the favourite won 64% of 38,142 matches.</p></div>
+      <div class="numeral" role="img" aria-label="64%">64<sup>%</sup></div>
+    </div>`, "hero tn-hero")}
+    ${frame("Three steps", `<ol class="steps">${steps.map(([title, text], i) => `<li><h2><span>0${i + 1}</span>${title}</h2><p>${text}</p></li>`).join("")}</ol>`)}
+    ${frame("Reading the numbers", terms([
+      ["Rating", "Everyone starts at 1500. A player rated 100 points higher, both overall and on the surface, wins about 61% of best-of-three matches and 66% of best-of-five."],
+      ["Qualifiers", "Until qualifying ends, the open places in the draw are shared among the players still in it."],
+      ["Published", "A forecast counts as published only if the site showed it before the match started."],
+    ]), "method")}
+    ${frame("How good it is", terms([
+      ["Replay", "Settings were fitted on 2012–19 and tested on completed matches from 2020–25. Log loss was 0.627, against 0.632 for overall Elo alone and 0.693 for a coin toss. Lower is better."],
+      ["Bookmakers", "They are clearly better. On main-tour matches from 2015 to 2025, the same kind of rating trailed closing prices by about 0.037 log loss for men and 0.031 for women. Floodlight's tennis forecasts never use odds."],
+    ]), "method")}
+    ${frame("Limits", terms([
+      ["Form and fitness", "Injuries, form and fatigue count only once they show in results."],
+      ["Lower tours", "Challenger events aren't rated, so players who mostly play them are harder to place."],
+      ["Missing details", "Matches at tournaments without a confirmed surface or format get no forecast."],
+    ]), "method")}
+    <p class="note tn-credit">${CREDIT} Closing prices: tennis-data.co.uk.</p>`;
+}
+
 export async function showTennis([section, tour, season, slug, day], { demo = false } = {}) {
   const hash = location.hash;
-  const tab = section === "matches" ? "matches" : "tournaments";
-  for (const id of ["tournaments", "matches"]) $(`tn-${id}`).setAttribute("aria-current", String(id === tab));
+  if (demo && section === "players") [section, tour] = [];
+  const tab = ["matches", "players", "model"].includes(section) ? section : "tournaments";
+  for (const id of ["tournaments", "matches", "players", "model"]) $(`tn-${id}`).setAttribute("aria-current", String(id === tab));
   document.title = "Floodlight · Tennis";
   const active = document.activeElement;
   const tourLink = active.matches(".tn-controls a");
   root.innerHTML = '<p class="note" role="status">Loading tennis…</p>';
+  if (tab === "model") return showModel();
+  if (tab === "players") {
+    await showPlayers(tour, season, hash);
+    if (tourLink) root.querySelector(".tn-controls a[aria-current=true]")?.focus({ preventScroll: true });
+    return;
+  }
   const data = demo ? "tennis-demo" : "tennis";
   const index = await getJSON(`${data}/index.json`);
   if (location.hash !== hash) return;
@@ -195,7 +381,7 @@ export async function showTennis([section, tour, season, slug, day], { demo = fa
     root.innerHTML = '<p class="note" role="status">No tournaments in this rehearsal.</p>';
     return;
   }
-  if (!/^events\/\d{4}\/(atp|wta)-[\w-]+\.json$/.test(item.file)) throw Error("Invalid tennis path");
+  if (!EVENT_FILE.test(item.file)) throw Error("Invalid tennis path");
   const event = await getJSON(`${data}/${item.file}`);
   if (location.hash !== hash) return;
   if (event.schema_version !== 1 || event.id !== item.id || event.tour !== item.tour || !tours.includes(event.tour)) throw Error("Mismatched tennis event");
@@ -210,9 +396,9 @@ export async function showTennis([section, tour, season, slug, day], { demo = fa
   const draw = tab === "tournaments" && bracket(event);
   root.innerHTML = (demo ? `<p class="note tn-credit">These forecasts were reconstructed for the ${esc(event.season)} replay, not published before the matches.</p>` : '')
     + selector(index, event, tab, demo) + (tab === "matches" ? matches(event, day)
-    : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows)}${raceChart(event, rows)}</div>` : "") + (draw?.html || ""))
+    : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows, demo)}${raceChart(event, rows)}</div>` : "") + (draw?.html || ""))
     + `<p class="note">Win chances are pre-match. A dash means no forecast. All times UTC. · <a class="more" href="${path(tab === "matches" ? "tournaments" : "matches", event)}">${tab === "matches" ? "See tournament" : "See matches"} ▸</a></p>`
-    + `<p class="note tn-credit">Results and draws: ESPN. Ratings use <a href="https://github.com/JeffSackmann">Jeff Sackmann</a>'s tennis data and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. Closing-price comparison is not part of this view.</p>`;
+    + `<p class="note tn-credit">${CREDIT} Closing-price comparison is not part of this view.</p>`;
   $("tn-event").onchange = (e) => { location.hash = e.target.value; };
   const more = $("tn-more");
   if (more) more.onclick = () => {

@@ -1,0 +1,10 @@
+{"schema_version":1, "mode":"rehearsal", "generated_at":"2027-01-15T10:00:00Z", "tour":"atp", "model":"sample",
+  "licence":{"name":"CC BY-NC-SA 4.0","url":"https://creativecommons.org/licenses/by-nc-sa/4.0/","credit":"Sample data."},
+  "players":[
+    {"id":"atp:1","name":"Nico Valenti","country":"ITA","rank":1,"overall":2000,"hard":1990,"clay":1970,"grass":1980,"n":100,"last_match":"2027-01-14","history":[{"week":"2027-01-04","overall":1985},{"week":"2027-01-11","overall":2000}],"events":["atp:999-2027"],"n_hard":60,"n_clay":30,"n_grass":10},
+    {"id":"atp:8","name":"Rafael Costa","country":"BRA","rank":2,"overall":1950,"hard":1940,"clay":1920,"grass":1500,"n":70,"last_match":"2027-01-09","history":[],"events":["atp:999-2027"],"n_hard":50,"n_clay":20},
+    {"id":"atp:3","name":"Tomás Ferrer","country":"ESP","rank":3,"overall":1900,"hard":1890,"clay":1870,"grass":1880,"n":68,"last_match":"2027-01-09","history":[],"events":["atp:999-2027"],"n_hard":40,"n_clay":20,"n_grass":8},
+    {"id":"atp:99","name":"Retired Ace","country":"SUI","rank":null,"overall":2200,"hard":2190,"clay":2170,"grass":2180,"n":350,"last_match":"2025-01-26","history":[],"events":[],"n_hard":200,"n_clay":90,"n_grass":60},
+    {"id":"atp:2","name":"Luca Morel","country":"FRA","rank":null,"overall":1600,"hard":1590,"clay":1500,"grass":1500,"n":9,"last_match":"2027-01-14","history":[],"events":["atp:999-2027"],"n_hard":9}
+  ]
+}

@@ -111,3 +111,20 @@ def test_does_not_carry_legacy_unacknowledged_published_receipt(tmp_path, export
     mark_running(data)
     exporter.refresh(working, data, ORIGIN, published_baseline=baseline, published_at=PLAYING)
     assert exporter.load(working / RECEIPTS) == {}
+
+
+def test_only_recent_established_players_are_ranked_and_snapshotted(tmp_path, export):
+    exporter, _ = export
+    rows = [{"id": f"atp:{i}", "tour": "atp", "overall": overall, "n": n, "last_match": last}
+            for i, (overall, n, last) in enumerate(
+                [(2200, 300, "2025-01-26"), (2100, 19, "2027-01-01"), (1900, 20, "2027-01-01")], 1)]
+
+    class Stub:
+        model_id = "stub"
+        def rows(self):
+            return rows
+
+    exporter.rankings(tmp_path, "atp", Stub(), {r["id"]: {"name": r["id"]} for r in rows}, BEFORE, [])
+    board = exporter.load(tmp_path / "players-atp.json")["players"]
+    assert [(p["id"], p["rank"], len(p["history"])) for p in board] == [
+        ("atp:3", 1, 1), ("atp:1", None, 0), ("atp:2", None, 0)]
