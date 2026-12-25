@@ -1,8 +1,8 @@
 import {
   COMPS, compBySlug, $, esc, num, pct, pct1, getJSON, setStatus, outcome, pick, clubName, clubCrest, clock,
-  bulb, baseWeek, utcDate, moveBadge, signed,
+  bulb, baseWeek, utcDate, moveBadge, ordinal, signed, share, dateText, shortDate, tipText,
 } from "./core.js";
-import { placeLabel } from "./charts.js";
+import { calibrationChart, strengthMap, watchChart } from "./charts.js";
 import { BIG_STAKE, PENDING, stakeKinds, stakeNow } from "./matches.js";
 
 const DAY = 864e5, UCL = "champions-league", LN3 = Math.log(3);
@@ -16,6 +16,7 @@ export async function showHome() {
     try { D = await loading; }
     catch (err) { loading = null; console.error(err); el.innerHTML = '<fieldset class="frame"><legend>This week</legend><p class="note">The summary could not be loaded. Try again shortly.</p></fieldset>'; return; }
     el.innerHTML = `<h1 class="vh">Floodlight: this week in European football</h1>${page()}`;
+    drawCharts();
   }
   setStatus(D.run);
 }
@@ -48,26 +49,28 @@ async function load() {
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const entropy = (p) => -p.reduce((s, x) => s + (x > 0 ? x * Math.log(x) : 0), 0) / LN3;
-const kick = (iso) => `${new Date(iso).toLocaleDateString("en-GB", { weekday: "short" })} ${clock(iso)}`;
+const kick = (iso) => `${dateText(iso, { weekday: "short" })} ${clock(iso)}`;
 const score = (s) => `${s[0]}–${s[1]}`, nameOf = (id, fb = "") => D.clubs.get(id)?.name ?? fb;
 const hName = (m) => nameOf(m.home_id, m.home), aName = (m) => nameOf(m.away_id, m.away), mHref = (m) => `#match/${m.comp}/${m.id}`;
 const raceLbl = (s, k) => stakeKinds(s).find(([x]) => x === k)?.[1] ?? k;
-const player = (n) => { const p = n.split(" "); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(" ")}` : n; };
+const chanceLbl = (s, k) => `${k === "releg" ? "relegation" : k === "title" ? (s === UCL ? "winning" : "title") : raceLbl(s, k)} chance`;
+const tips = (head, rows) => `data-tip="${esc(`${head ? `<b>${esc(head)}</b>` : ""}${rows.map(([l, v]) => `<span class="tip-row"><span>${esc(l)}</span><b>${v}</b></span>`).join("")}`)}"`;
+const outcomes = (m, p) => tips("", [[hName(m), pct1(p[0])], ["Draw", pct1(p[1])], [aName(m), pct1(p[2])]]);
 const more = (t, href) => `<a class="h-more" href="${href}">${t} →</a>`;
 const club = (id, fb, sz = "inline") => { const c = D.clubs.get(id), l = clubName(id, c?.name ?? fb, sz); return c ? `<a class="h-club" href="#clubs/${c.slug}">${l}</a>` : `<span class="h-club">${l}</span>`; };
 const fixture = (m, mid, sz = "inline") => `<span class="h-fix">${club(m.home_id, m.home, sz)}${mid}${club(m.away_id, m.away, sz)}</span>`;
-const result = (m) => `<a class="h-sc" href="${mHref(m)}" title="Match page">${score(m.score)}</a>`;
+const result = (m) => `<a class="h-sc" href="${mHref(m)}"><span>${m.score[0]}</span><i>–</i><span>${m.score[1]}</span></a>`;
 const versus = '<span class="h-v">v</span>';
+const whenOf = (m) => `<span class="h-when"><span>${compBySlug[m.comp].short}</span><span>${kick(m.kickoff)}</span></span>`;
 const wide = (l, t) => `<div class="scroll" role="region" tabindex="0" aria-label="${l}">${t}</div><p class="h-swipe">Swipe for more columns →</p>`;
 const frame = (l, body, sp, cls = "") => (body ? `<fieldset class="frame h-${sp}${cls ? ` ${cls}` : ""}"><legend>${l}</legend>${body}</fieldset>` : "");
 const sinceBase = () => (D.base ? ` · change since ${utcDate(D.base)}` : "");
-const mv = (d, digits = 0) => moveBadge(d, { digits, label: d === 0 ? "unchanged" : "" });
-const diverging = (id, nm, d, scale, digs) => `<li>${club(id, nm)}<span class="h-dv ${d > 0 ? "pos" : "neg"}"><i style="width:${((Math.abs(d) / scale) * 50).toFixed(1)}%"></i></span><b class="${d > 0 ? "pos" : "neg"}">${signed(d, digs, true)}</b></li>`;
+const mv = (d, digits = 0, was = "") => moveBadge(d, { digits, label: d === 0 ? "unchanged" : was && `was ${was}` });
+const gained = (id, nm, d, scale, digs, rows) => `<li class="${d > 0 ? "pos" : "neg"}" ${tips(nameOf(id, nm), rows)}>${club(id, nm)}<span class="h-track"><i style="width:${((Math.abs(d) / scale) * 100).toFixed(1)}%"></i></span><b>${signed(d, digs)}</b></li>`;
 
-function spark(series, w = 84, h = 26, fixed = true) {
-  const lo = fixed ? 0 : Math.min(...series), hi = fixed ? 100 : Math.max(lo + 1, ...series);
-  const y = (v) => (h - 2 - ((v - lo) / (hi - lo)) * (h - 4)).toFixed(1), x = (i) => ((i * w) / Math.max(1, series.length - 1)).toFixed(1);
-  return `<svg class="h-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${fixed ? `<line x1="0" x2="${w}" y1="${y(50)}" y2="${y(50)}"/>` : ""}<polyline points="${series.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/><circle cx="${x(series.length - 1)}" cy="${y(series.at(-1))}" r="2.3"/></svg>`;
+function spark(series, tip, fixed = true) {
+  const lo = fixed ? 0 : Math.min(...series), hi = fixed ? 100 : Math.max(lo + 1, ...series), y = (v) => (92 - ((v - lo) / (hi - lo)) * 84).toFixed(1);
+  return `<span class="h-spark" ${tip}><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${series.map((v, i) => `${((i * 100) / Math.max(1, series.length - 1)).toFixed(1)},${y(v)}`).join(" ")}"/></svg><i style="top:${y(series.at(-1))}%"></i></span>`;
 }
 
 function stakeOf(m) {
@@ -84,7 +87,6 @@ function hero() {
   const m = D.shock;
   if (!m) return "";
   const r = outcome(m.score), p = m.p[r], winner = r === 0 ? hName(m) : r === 2 ? aName(m) : null;
-  const an = /^(8|1[18]%)/.test(pct1(p)) ? "an" : "a";
   let bestSwing = null;
   const h = D.hist[m.comp];
   if (h) {
@@ -98,22 +100,16 @@ function hero() {
     }
     if (bestSwing && Math.abs(bestSwing.b - bestSwing.a) < 3) bestSwing = null;
   }
-  const moved = bestSwing ? `${esc(nameOf(bestSwing.id))}&rsquo;s ${bestSwing.k === "title" && m.comp === UCL ? "winning" : raceLbl(m.comp, bestSwing.k).toLowerCase()} chance went <b>${pct(bestSwing.a)} → ${pct(bestSwing.b)}</b>.` : "";
+  const moved = bestSwing ? `<p class="h-moved">${club(bestSwing.id, "")}<span>${chanceLbl(m.comp, bestSwing.k)}</span><b>${pct(bestSwing.a)} → ${pct(bestSwing.b)}</b></p>` : "";
   const goals = (D.detail?.events || []).filter((e) => ["goal", "penalty_goal", "own_goal"].includes(e.type)).map((e) => ({ ...e, for: e.type === "own_goal" ? (e.side === "h" ? "a" : "h") : e.side }));
-  let ruler = "";
+  let feed = "";
   if (goals.length && goals.filter((g) => g.for === "h").length === m.score[0] && goals.filter((g) => g.for === "a").length === m.score[1]) {
-    const won = ["h", null, "a"][r], end = Math.max(95, ...goals.map((g) => g.minute)), at = (min) => `${((Math.min(min, end) / end) * 100).toFixed(1)}%`;
-    let hg = 0, ag = 0;
-    const lbl = (g) => `${esc(g.players?.[0] ?? "")}${g.type === "own_goal" ? " (og)" : g.type === "penalty_goal" ? " (pen)" : ""}`;
-    ruler = `<div class="h-ruler" aria-hidden="true"><span class="half" style="left:${at(45)}"></span>${goals.map((g) => `<i class="${g.for}${g.for === won ? " win" : ""}" style="left:${at(g.minute)}" data-tip="${esc(g.clock)}&rsquo; ${lbl(g)}"></i>`).join("")}<span class="l0">0&rsquo;</span><span class="lx" style="left:${at(45)}">45&rsquo;</span><span class="lx" style="left:${at(90)}">90&rsquo;</span></div>
-      <ol class="h-feed" aria-label="Goals in order">${goals.map((g) => { if (g.for === "h") hg++; else ag++; return `<li${g.for === won ? ' class="win"' : ""}><span class="h-min">${esc(g.clock)}&rsquo;</span> ${lbl(g)} <b>${hg}–${ag}</b></li>`; }).join("")}</ol>`;
+    const now = { h: 0, a: 0 };
+    feed = `<ol class="h-goals" aria-label="Goals">${goals.map((g) => { now[g.for]++; return `<li><span class="h-dim">${esc(g.clock)}&rsquo;</span><b>${now.h}–${now.a}</b>${clubCrest(g.for === "h" ? m.home_id : m.away_id, "inline")}<span>${esc(g.players?.[0] ?? "")}${g.type === "own_goal" ? " (og)" : g.type === "penalty_goal" ? " (pen)" : ""}</span></li>`; }).join("")}</ol>`;
   }
-  return frame("Upset of the week", `<div class="h-hero-in"><div class="h-hero-text">
-    <p class="h-scoreline">${club(m.home_id, m.home, "card")}${result(m)}${club(m.away_id, m.away, "card")}</p>
-    <p class="h-caption">${winner ? `We gave <b>${esc(winner)}</b> ${an} <b>${pct1(p)}</b> chance` : `We gave the draw ${an} <b>${pct1(p)}</b> chance`}.</p>
-    ${moved ? `<p class="h-caption">${moved}</p>` : ""}${ruler}
-    <p class="h-links">${more("Match page", mHref(m))}</p></div>
-    <div class="numeral h-numeral" role="img" aria-label="${pct1(p)} chance given">${num(p * 100)}<sup>%</sup></div></div>`, "s7", "h-hero");
+  return frame("Upset of the week", `<p class="h-scoreline">${club(m.home_id, m.home, "card")}${result(m)}${club(m.away_id, m.away, "card")}</p>
+    <div class="h-hero-in"><div class="h-hero-text"><p class="h-when">${compBySlug[m.comp].label} · ${shortDate(m.kickoff)}</p>${feed}<div class="h-end">${moved}${more("Match page", mHref(m))}</div></div>
+    <div class="h-gave"><span class="h-lab">We gave ${winner ? esc(winner) : "the draw"}</span><div class="numeral h-numeral" ${outcomes(m, m.p)} role="img" aria-label="${pct1(p)}">${num(p * 100)}<sup>%</sup></div></div></div>`, "s7", "h-hero");
 }
 
 function races() {
@@ -121,7 +117,7 @@ function races() {
     const t = D.tables[c.slug]; if (!t?.teams?.length) return "";
     const [lead, second] = [...t.teams].sort((a, b) => b.title - a.title), h = D.hist[c.slug], past = h?.teams.find((x) => x.id === lead.id)?.title;
     const i = D.base && h ? h.dates.findLastIndex((d) => d < D.base) : -1, d = i >= 0 && past?.[i] != null ? Math.round(lead.title) - Math.round(past[i]) : null;
-    return `<li><a class="h-comp" href="#${c.slug}" title="${c.label}">${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second ? `<small>${esc(nameOf(second.id, second.name))} next, ${pct(second.title)}</small>` : ""}</span>${past?.length ? spark([...past, lead.title]) : '<span class="h-spark"></span>'}<span class="h-pc">${pct(lead.title)}</span>${mv(d) || "<span></span>"}</li>`;
+    return `<li><a class="h-comp" href="#${c.slug}" ${tipText(c.label)}>${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second?.title > 0 ? `<small>${esc(nameOf(second.id, second.name))} ${pct(second.title)}</small>` : ""}</span>${past?.length ? spark([...past, lead.title], tips("", [[utcDate(h.dates[0]), pct(past[0])], ["Lowest", pct(Math.min(...past, lead.title))], ["Highest", pct(Math.max(...past, lead.title))]])) : "<span></span>"}<span class="h-pc">${pct(lead.title)}</span>${mv(d, 0, d == null ? "" : pct(past[i])) || "<span></span>"}</li>`;
   }).join("");
   return frame(`Who wins it${sinceBase()}`, `<ol class="h-races-list">${rows}</ol>`, "s5", "h-races");
 }
@@ -135,19 +131,19 @@ function robbery() {
   const list = D.week.filter((m) => m.xg_p && m.xg && pick(m.xg_p) !== outcome(m.score)).map((m) => ({ m, gap: m.xg_p[pick(m.xg_p)] - m.xg_p[outcome(m.score)] })).sort((a, b) => b.gap - a.gap);
   if (!list.length) return "";
   const { m } = list[0], xp = m.xg_p, best = pick(xp), tot = m.xg[0] + m.xg[1];
-  const others = list.slice(1, 3).map(({ m: o }) => `<li>${fixture(o, result(o))}<span class="h-dim">xG ${o.xg[0].toFixed(2)}–${o.xg[1].toFixed(2)}</span></li>`).join("");
+  const others = list.slice(1, 4).map(({ m: o }) => `<li>${fixture(o, result(o))}<span class="h-dim" ${outcomes(o, o.xg_p)}>xG ${o.xg[0].toFixed(2)}–${o.xg[1].toFixed(2)}</span></li>`).join("");
   return frame("Robbery of the week", `<p class="h-scoreline h-sm">${club(m.home_id, m.home, "row")}${result(m)}${club(m.away_id, m.away, "row")}</p>
-    <div class="h-xgbar" role="img" aria-label="xG ${m.xg[0].toFixed(2)} to ${m.xg[1].toFixed(2)}"><span style="width:${(tot > 0 ? (m.xg[0] / tot) * 100 : 50).toFixed(1)}%">xG ${m.xg[0].toFixed(2)}</span><span>${m.xg[1].toFixed(2)}</span></div>
+    <div class="h-xgbar" ${outcomes(m, xp)} role="img" aria-label="xG ${m.xg[0].toFixed(2)} to ${m.xg[1].toFixed(2)}"><span style="width:${(tot > 0 ? (m.xg[0] / tot) * 100 : 50).toFixed(1)}%">xG ${m.xg[0].toFixed(2)}</span><span>${m.xg[1].toFixed(2)}</span></div>
     <p class="h-lede">On those chances ${best === 1 ? "a draw comes up" : `${esc(best === 0 ? hName(m) : aName(m))} win`} <b class="h-amber">${Math.round(xp[best] * 100)} times in 100</b>.</p>
-    ${others ? `<ol class="h-list h-mini">${others}</ol>` : ""}`, "s6");
+    ${others ? `<ol class="h-list h-mini h-grow">${others}</ol>` : ""}`, "s6");
 }
 
 function chaos() {
   const games = [...D.week].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   if (!games.length) return "";
   const counts = { called: 0, draw: 0, upset: 0 };
-  const dots = games.map((m) => { const k = pick(m.p) === outcome(m.score) ? "called" : outcome(m.score) === 1 ? "draw" : "upset"; counts[k]++; return `<i class="${k}" data-tip="${esc(`${hName(m)} ${score(m.score)} ${aName(m)}`)}"></i>`; }).join("");
-  return frame("Chaos meter", `<div class="h-big"><b>${counts.draw + counts.upset}</b><span>favourites slipped<br><span class="h-dim">we expected ${Math.round(games.reduce((s, m) => s + 1 - Math.max(...m.p), 0))} of ${games.length}</span></span></div>
+  const dots = games.map((m) => { const k = pick(m.p) === outcome(m.score) ? "called" : outcome(m.score) === 1 ? "draw" : "upset"; counts[k]++; return `<i class="${k}" ${tips(`${hName(m)} ${score(m.score)} ${aName(m)}`, [["Chance we gave it", pct1(m.p[outcome(m.score)])]])}></i>`; }).join("");
+  return frame("Chaos meter", `<div class="h-swing"><b>${counts.draw + counts.upset}</b><span><em>of ${games.length} favourites slipped</em>we expected ${Math.round(games.reduce((s, m) => s + 1 - Math.max(...m.p), 0))}</span></div>
     <div class="h-dots" role="img" aria-label="${counts.called} called, ${counts.draw} draws, ${counts.upset} upsets">${dots}</div>
     <p class="h-key"><span><i class="called"></i>Called ${counts.called}</span><span><i class="draw"></i>Draw ${counts.draw}</span><span><i class="upset"></i>Upset ${counts.upset}</span></p>`, "s6");
 }
@@ -165,16 +161,16 @@ function lateShow() {
 function bigGame() {
   const ranked = D.next.map((m) => ({ m, s: stakeOf(m) })).filter((x) => x.s?.mult >= 1).sort((a, b) => b.s.mult - a.s.mult);
   if (!ranked.length) return "";
-  const { m, s } = ranked[0], race = `${nameOf(s.id, s.name)} · ${s.k === "title" && m.comp === UCL ? "Winner" : raceLbl(m.comp, s.k)}`, fav = pick(m.p);
+  const { m, s } = ranked[0], race = `${nameOf(s.id, s.name)} ${chanceLbl(m.comp, s.k)}`, fav = pick(m.p), word = (slug, k) => (k === "releg" ? "Relegation" : raceLbl(slug, k));
   const body = m.stakes.teams.flatMap((t) => Object.entries(t).filter(([k, v]) => BIG_STAKE[k] && Array.isArray(v) && Math.max(...v) - Math.min(...v) >= 2)
-    .map(([k, v]) => `<tr><td class="l">${club(t.id, t.name)} <span class="h-dim">${raceLbl(m.comp, k)}</span></td>${v.map((x, i) => `<td class="${i === fav ? "lit" : ""}">${pct(x)}</td>`).join("")}</tr>`)).join("");
-  const rest = ranked.slice(1, 4).map(({ m: x, s: t }) => `<li><span class="h-when">${compBySlug[x.comp].short} · ${kick(x.kickoff)}</span>${fixture(x, versus)}<small>${raceLbl(x.comp, t.k)}: ${esc(nameOf(t.id, t.name))} ${pct(Math.min(...t.v))}–${pct(Math.max(...t.v))}</small></li>`).join("");
+    .map(([k, v]) => `<tr><td class="l">${club(t.id, t.name)}</td><td class="l h-dim">${word(m.comp, k)}</td>${v.map((x, i) => `<td${i === fav ? ' class="b"' : ""}>${pct(x)}</td>`).join("")}</tr>`)).join("");
+  const rest = ranked.slice(1, 4).map(({ m: x, s: t }) => `<li>${whenOf(x)}${fixture(x, versus)}<a class="h-range" href="${mHref(x)}" aria-label="${esc(`${num(Math.min(...t.v))} to ${pct(Math.max(...t.v))}, match page`)}">${num(Math.min(...t.v))}–${pct(Math.max(...t.v))}</a><small>${esc(nameOf(t.id, t.name))} ${chanceLbl(x.comp, t.k)}</small></li>`).join("");
   const sw = Math.round(Math.max(...s.v) - Math.min(...s.v));
-  return frame("The game that matters most", `<div class="h-bg-head"><div><p class="h-when">${compBySlug[m.comp].label} · ${new Date(m.kickoff).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}, ${clock(m.kickoff)}</p>
+  return frame("The game that matters most", `<div class="h-bg-head"><div><p class="h-when">${compBySlug[m.comp].label} · ${dateText(m.kickoff, { weekday: "short", day: "numeric", month: "short" })}, ${clock(m.kickoff)}</p>
     <p class="h-scoreline h-sm">${club(m.home_id, m.home, "row")}${versus}${club(m.away_id, m.away, "row")}</p></div>
-    <div class="h-swing" role="img" aria-label="${esc(`${race}: ${sw} percentage point swing`)}"><b>${sw}</b><span>percentage<br>point swing<em>${esc(race)}</em></span></div></div>
-    <div class="scroll"><table class="board h-tight h-stakes"><thead><tr><th class="l">If it ends…</th>${["Home", "Draw", "Away"].map((h, i) => `<th>${h}<small>${pct1(m.p[i])}</small></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
-    ${rest ? `<ol class="h-list h-next">${rest}</ol>` : ""}${more("Match page", mHref(m))}`, "s6");
+    <div class="h-swing" role="img" aria-label="${esc(`${race}: ${sw} percentage point swing`)}"><b>${sw}</b><span>point swing<em>${esc(race)}</em></span></div></div>
+    <div class="scroll"><table class="board h-tight h-stakes"><thead><tr><th class="l">Club</th><th class="l">Chance of</th>${[`${clubName(m.home_id, hName(m), "inline")}<em>win</em>`, "Draw", `${clubName(m.away_id, aName(m), "inline")}<em>win</em>`].map((h, i) => `<th><span>${h}</span><small${i === fav ? ' class="h-amber"' : ""}>${pct1(m.p[i])}</small></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+    ${more("Match page", mHref(m))}${rest ? `<p class="h-sub">Others that matter</p><ol class="h-list h-next">${rest}</ol>` : ""}`, "s6");
 }
 
 function watchability() {
@@ -186,29 +182,27 @@ function watchability() {
   const sc = (k) => { const lo = Math.min(...rows.map((r) => r[k])), hi = Math.max(...rows.map((r) => r[k])); return (v) => (hi > lo ? (v - lo) / (hi - lo) : 0.5); };
   const q = sc("q"), g = sc("g"), labels = ["Quality", "Closeness", "Stakes", "Goals"];
   rows.forEach((r) => { r.bars = [q(r.q), clamp((r.c - 0.6) / 0.4), Math.min(1, r.s / 2.5), g(r.g)]; r.score = Math.round(100 * (0.35 * r.bars[0] + 0.25 * r.bars[1] + 0.25 * r.bars[2] + 0.15 * r.bars[3])); });
-  const body = rows.sort((a, b) => b.score - a.score).slice(0, 6).map((r) => {
-    const said = r.bars.map((b, j) => `${labels[j]} ${Math.round(b * 100)}`).join(", ");
-    return `<tr><td class="l h-when">${compBySlug[r.m.comp].short} · ${kick(r.m.kickoff)}</td><td class="l h-game">${fixture(r.m, versus)}</td><td class="h-score"><a href="${mHref(r.m)}" data-tip="${said}" aria-label="${r.score} out of 100, match page">${r.score}</a></td></tr>`;
-  }).join("");
-  return frame("Best to watch", `<div class="scroll"><table class="board h-watch"><thead><tr><th class="l h-when">When</th><th class="l">Game</th><th>Score /100</th></tr></thead><tbody>${body}</tbody></table></div>`, "s6");
+  const body = rows.sort((a, b) => b.score - a.score).slice(0, 10).map((r) =>
+    `<tr><td class="l">${whenOf(r.m)}</td><td class="l h-game">${fixture(r.m, versus)}</td><td class="h-score"><a href="${mHref(r.m)}" ${tips("", r.bars.map((b, j) => [labels[j], Math.round(b * 100)]))} aria-label="${r.score} out of 100, match page">${r.score}</a></td></tr>`).join("");
+  return frame("Best to watch", `<div class="scroll"><table class="board h-watch"><thead><tr><th class="l">When</th><th class="l">Game</th><th>Out of 100</th></tr></thead><tbody>${body}</tbody></table></div><p class="note">Scored on quality, closeness, stakes and goals.</p>`, "s6");
 }
 
 function specials() {
   const n = D.next; if (n.length < 3) return "";
   const most = (ls, f) => ls.reduce((a, b) => (f(b) > f(a) ? b : a));
-  const side = (m, i) => (i === 0 ? [m.home_id, hName(m), aName(m), "v"] : [m.away_id, aName(m), hName(m), "at"]);
+  const side = (m, i) => (i === 0 ? [m.home_id, hName(m), aName(m)] : [m.away_id, aName(m), hName(m)]);
   const crests = (m) => `${clubCrest(m.home_id, "row")}${clubCrest(m.away_id, "row")}`, names = (m) => `${esc(hName(m))} v ${esc(aName(m))}`;
-  const tile = (l, m, v, t) => `<li><a class="h-tile" href="${mHref(m)}"><span class="h-lab">${l}</span><span class="h-val">${v}</span><small>${t}</small></a></li>`;
-  const tiles = [], banker = most(n, (m) => Math.max(...m.p)), [bid, bn, bo, bs] = side(banker, pick(banker.p));
-  if (pick(banker.p) !== 1) tiles.push(tile("Banker", banker, `${clubCrest(bid, "card")}<b class="h-num">${pct1(Math.max(...banker.p))}</b>`, `${esc(bn)} ${bs} ${esc(bo)}`));
+  const tile = (l, m, v, t) => `<li><a class="h-tile" href="${mHref(m)}" ${outcomes(m, m.p)}><span class="h-lab">${l}</span><span class="h-val">${v}</span><small>${t}</small></a></li>`;
+  const tiles = [], banker = most(n, (m) => Math.max(...m.p)), [bid, bn, bo] = side(banker, pick(banker.p));
+  if (pick(banker.p) !== 1) tiles.push(tile("Banker", banker, `${clubCrest(bid, "card")}<b class="h-num">${pct1(Math.max(...banker.p))}</b>`, `${esc(bn)} to beat ${esc(bo)}`));
   const giants = n.filter((m) => pick(m.p) !== 1 && (D.clubs.get(pick(m.p) === 0 ? m.home_id : m.away_id)?.rating_rank ?? 99) <= 8);
   if (giants.length) { const g = most(giants, (m) => -Math.max(...m.p)), [gid, gn, go] = side(g, pick(g.p)); tiles.push(tile("Giant at risk", g, `${clubCrest(gid, "card")}<b class="h-num">${pct1(Math.max(...g.p))}</b>`, `${esc(gn)} to beat ${esc(go)}`)); }
   const goals = n.filter((m) => m !== banker && m.o25 != null);
-  if (goals.length) { const f = most(goals, (m) => m.o25); tiles.push(tile("Goal fest", f, `${crests(f)}<b class="h-num">${pct1(f.o25)}</b>`, `over 2.5 goals · ${names(f)}`)); }
+  if (goals.length) { const f = most(goals, (m) => m.o25); tiles.push(tile("Over 2.5 goals", f, `${crests(f)}<b class="h-num">${pct1(f.o25)}</b>`, names(f))); }
   const nil = (m) => (m.top || []).find(([h, a]) => h === 0 && a === 0)?.[2] ?? 0, dull = most(n, nil);
   if (nil(dull) > 0) tiles.push(tile("Likeliest 0–0", dull, `${crests(dull)}<b class="h-num">${pct1(nil(dull))}</b>`, names(dull)));
   const coin = most(n, (m) => entropy(m.p));
-  tiles.push(tile("Coin flip", coin, `${crests(coin)}<b class="h-num h-sm3">${coin.p.map((x) => Math.round(x * 100)).join("·")}</b>`, names(coin)));
+  tiles.push(tile("Coin flip", coin, [[coin.home_id, 0], [coin.away_id, 2]].map(([id, i]) => `<span class="h-side">${clubCrest(id, "inline")}<b class="h-num h-sm3">${pct1(coin.p[i])}</b></span>`).join(""), names(coin)));
   tiles.push(`<li><a class="h-tile" href="#matches"><span class="h-lab">Chaos forecast</span><span class="h-val"><b class="h-num">${Math.round(n.reduce((s, m) => s + 1 - Math.max(...m.p), 0))}</b><span class="h-of">of ${n.length}</span></span><small>favourites to slip</small></a></li>`);
   return frame("Specials", `<ul class="h-tiles">${tiles.join("")}</ul>`, "s12");
 }
@@ -216,33 +210,23 @@ function specials() {
 function power() {
   const base = baseWeek(D.ratings, D.clubsRun);
   const prev = base ? new Map([...D.clubs.keys()].filter((id) => base.clubs[id]).sort((a, b) => base.clubs[b][0] - base.clubs[a][0]).map((id, i) => [id, i + 1])) : null;
-  const rows = [...D.clubs.values()].sort((a, b) => a.rating_rank - b.rating_rank).slice(0, 10).map((c) => `<tr><td class="rk">${String(c.rating_rank).padStart(2, "0")}</td>
-    <td class="h-mvc">${!prev ? "" : prev.has(c.id) ? mv(prev.get(c.id) - c.rating_rank) : '<span class="mv new">new</span>'}</td>
-    <td class="l">${club(c.id, c.name, "row")}</td><td class="l h-dim">${compBySlug[c.league]?.short ?? ""}</td>
-    <td class="b">${c.rating.toFixed(1)}<span class="h-hair"><i style="width:${(clamp((c.rating - 60) / 40) * 100).toFixed(0)}%"></i></span></td><td>${c.attack.toFixed(1)}</td><td>${c.defense.toFixed(1)}</td></tr>`).join("");
-  return frame(`Power ranking${sinceBase()}`, `${wide("Power ranking", `<table class="board h-power"><thead><tr><th class="rk">#</th><th></th><th class="l">Club</th><th class="l"></th><th>Rating</th><th>Att</th><th>Def</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Full ranking", "#clubs")}`, "s5");
+  const rows = [...D.clubs.values()].sort((a, b) => a.rating_rank - b.rating_rank).slice(0, 10).map((c) => `<tr><td class="rk l">${String(c.rating_rank).padStart(2, "0")}</td>
+    <td class="h-mvc">${!prev ? "" : prev.has(c.id) ? mv(prev.get(c.id) - c.rating_rank, 0, ordinal(prev.get(c.id))) : '<span class="mv new">new</span>'}</td>
+    <td class="l club">${club(c.id, c.name, "row")}</td><td class="l h-dim">${compBySlug[c.league]?.short ?? ""}</td>
+    <td class="b">${c.rating.toFixed(1)}</td><td>${c.attack.toFixed(1)}</td><td>${c.defense.toFixed(1)}</td></tr>`).join("");
+  return frame(`Power ranking${sinceBase()}`, `${wide("Power ranking", `<table class="board h-power"><thead><tr><th class="rk l">#</th><th></th><th class="l club">Club</th><th class="l"></th><th>Rating</th><th>Attack</th><th>Defence</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Full ranking", "#clubs")}`, "s5");
 }
 
-function strengthMap() {
-  const pts = [...D.clubs.values()].sort((a, b) => a.rating_rank - b.rating_rank).slice(0, 32);
-  if (pts.length < 8) return "";
-  const xs = pts.map((p) => p.attack), ys = pts.map((p) => p.defense), x0 = Math.min(...xs) - 1.5, x1 = Math.max(...xs) + 1.5, y0 = Math.min(...ys) - 1.5, y1 = Math.max(...ys) + 1.5;
-  const med = (v) => [...v].sort((a, b) => a - b)[v.length >> 1], X = (v) => ((v - x0) / (x1 - x0)) * 100, Y = (v) => 100 - ((v - y0) / (y1 - y0)) * 100;
-  const W = 640, H = 400, LABELLED = 14, boxes = pts.slice(0, LABELLED).map((p) => { const cx = (X(p.attack) / 100) * W, cy = (Y(p.defense) / 100) * H; return [cx - 12, cy - 12, cx + 12, cy + 12]; });
-  const marks = pts.map((p, i) => {
-    const tip = esc(`${p.name} · attack ${p.attack.toFixed(1)} · defence ${p.defense.toFixed(1)}`), pos = `left:${X(p.attack).toFixed(2)}%;top:${Y(p.defense).toFixed(2)}%`;
-    if (i >= LABELLED) return `<a class="h-pt dot" href="#clubs/${p.slug}" style="${pos}" data-tip="${tip}" aria-label="${tip}"><i></i></a>`;
-    const cx = (X(p.attack) / 100) * W, cy = (Y(p.defense) / 100) * H, w = p.name.length * 7.2 + 6;
-    const spot = placeLabel(boxes, [
-      { d: "r", box: [cx + 14, cy - 6, cx + 14 + w, cy + 6] }, { d: "l", box: [cx - 14 - w, cy - 6, cx - 14, cy + 6] },
-      { d: "t", box: [cx - w / 2, cy - 28, cx + w / 2, cy - 15] }, { d: "b", box: [cx - w / 2, cy + 15, cx + w / 2, cy + 28] },
-    ], [0, 0, W, H]);
-    return `<a class="h-pt" href="#clubs/${p.slug}" style="${pos}" data-tip="${tip}" aria-label="${tip}">${clubCrest(p.id, "row") || "<i></i>"}${spot ? `<em class="${spot.d}">${esc(p.name)}</em>` : ""}</a>`;
-  }).join("");
-  const ticks = (lo, hi) => { const out = []; for (let v = Math.ceil(lo / 5) * 5; v <= hi; v += 5) out.push(v); return out; };
-  const grid = ticks(x0, x1).map((v) => `<span class="gx" style="left:${X(v).toFixed(2)}%"><b>${v}</b></span>`).join("") + ticks(y0, y1).map((v) => `<span class="gy" style="top:${Y(v).toFixed(2)}%"><b>${v}</b></span>`).join("");
-  return frame("Strength map · Europe&rsquo;s top 32", `<div class="h-plot" role="group" aria-label="Attack against defence for Europe's 32 highest-rated clubs">${grid}<span class="mx" style="left:${X(med(xs)).toFixed(2)}%"></span><span class="my" style="top:${Y(med(ys)).toFixed(2)}%"></span><span class="q q1">Complete</span><span class="q q2">Built on defence</span><span class="q q3">Built on attack</span><span class="q q4">Chasing</span>${marks}<span class="h-ax h-axx">Attack →</span><span class="h-ax h-axy">Defence ↑</span></div>`, "s7", "h-map");
+function map() {
+  return D.clubs.size < 8 ? "" : frame("Strength map · Europe’s top 32", '<div id="h-map"></div>', "s7", "h-map");
 }
+
+function drawCharts() {
+  const box = $("h-map"), calib = $("h-calib"), top = [...D.clubs.values()].sort((a, b) => a.rating_rank - b.rating_rank).slice(0, 32);
+  if (box?.clientWidth) box.innerHTML = strengthMap(top, new Set(top.slice(0, 14).map((c) => c.id)), box.clientWidth, 467);
+  if (calib?.clientWidth) calib.innerHTML = calibrationChart(D.scorecard.all.calibration, calib.clientWidth, calib.clientWidth < 420 ? 260 : 375);
+}
+watchChart(() => { if (D) drawCharts(); }, null);
 
 function luck() {
   const tbl = new Map();
@@ -254,44 +238,50 @@ function luck() {
   const list = [...tbl].map(([id, t]) => ({ id, ...t, d: t.pts - t.xpts })).sort((a, b) => b.d - a.d);
   if (list.length < 8) return "";
   const lucky = list.slice(0, 4), unlucky = list.slice(-4).reverse(), sc = Math.max(...[...lucky, ...unlucky].map((x) => Math.abs(x.d)));
-  return frame("Luck ledger", `<p class="h-sub">More points than their chances earned</p><ol class="h-list h-bars h-luck">${lucky.map((x) => diverging(x.id, "", x.d, sc, 1)).join("")}</ol>
-    <p class="h-sub">Fewer</p><ol class="h-list h-bars h-luck">${unlucky.map((x) => diverging(x.id, "", x.d, sc, 1)).join("")}</ol>`, "s3");
+  const row = (x) => gained(x.id, "", x.d, sc, 1, [["Points", x.pts], ["Expected from xG", x.xpts.toFixed(1)]]);
+  return frame("Luck ledger", `<p class="h-sub">Points above expected</p><ol class="h-list h-bars h-luck">${lucky.map(row).join("")}</ol>
+    <p class="h-sub">Points below expected</p><ol class="h-list h-bars h-luck">${unlucky.map(row).join("")}</ol>`, "s3");
 }
 
 function boot() {
   const list = (D.highlights?.scorers || []).slice(0, 8);
   if (!list.length) return "";
   const most = list[0].league + list[0].ucl;
-  return frame("Golden boot", `<ol class="h-list h-bars h-boot">${list.map((s, i) => `<li><span class="h-rk">${String(i + 1).padStart(2, "0")}</span><span class="h-who">${clubCrest(s.club_id, "inline")}<span class="h-nm" title="${esc(s.player)}">${esc(player(s.player))}</span></span><span class="h-stack"><i class="lg" style="width:${((s.league / most) * 100).toFixed(0)}%"></i><i class="cl" style="width:${((s.ucl / most) * 100).toFixed(0)}%"></i></span><b>${s.league + s.ucl}</b></li>`).join("")}</ol>
+  return frame("Golden boot", `<ol class="h-list h-bars h-boot h-grow">${list.map((s) => `<li ${tips(s.player, [["League", s.league], ["Champions League", s.ucl], ["Penalties", s.pens]])}><span class="h-who">${clubCrest(s.club_id, "inline")}<span class="h-nm">${esc(s.player)}</span></span><span class="h-stack"><i class="lg" style="width:${((s.league / most) * 100).toFixed(0)}%"></i><i class="cl" style="width:${((s.ucl / most) * 100).toFixed(0)}%"></i></span><b>${s.league + s.ucl}</b></li>`).join("")}</ol>
     <p class="h-key"><span><i class="lg"></i>League</span><span><i class="cl"></i>Champions League</span></p>`, "s3");
 }
 
 function movers() {
   const weeks = D.ratings?.weeks; if (!weeks || weeks.length < 5) return "";
-  const w0 = weeks.at(-5), list = [...D.clubs.values()].filter((c) => w0.clubs[c.id]).map((c) => ({ c, d: c.rating - w0.clubs[c.id][0], s: [...weeks.slice(-8).map((w) => w.clubs[c.id]?.[0]).filter((v) => v != null), c.rating] })).sort((a, b) => b.d - a.d);
-  const row = ({ c, d, s }) => `<li>${club(c.id, c.name)}${spark(s, 64, 22, false)}${mv(d, 1)}</li>`;
-  return frame("Rating movers", `<p class="h-sub">Risers since ${utcDate(w0.date)}</p><ol class="h-list h-bars h-movers">${list.slice(0, 3).map(row).join("")}</ol><p class="h-sub">Fallers</p><ol class="h-list h-bars h-movers">${list.slice(-3).reverse().map(row).join("")}</ol>`, "s3");
+  const w0 = weeks.at(-5), list = [...D.clubs.values()].filter((c) => w0.clubs[c.id]).map((c) => ({ c, d: c.rating - w0.clubs[c.id][0], s: [...weeks.slice(-5).map((w) => w.clubs[c.id]?.[0]).filter((v) => v != null), c.rating] })).sort((a, b) => b.d - a.d);
+  const row = ({ c, d, s }) => `<li>${club(c.id, c.name)}${spark(s, tips(c.name, [[utcDate(w0.date), s[0].toFixed(1)], ["Now", c.rating.toFixed(1)]]), false)}${mv(d, 1)}</li>`;
+  return frame("Rating movers", `<p class="h-sub">Risers since ${utcDate(w0.date)}</p><ol class="h-list h-bars h-movers">${list.slice(0, 4).map(row).join("")}</ol><p class="h-sub">Fallers</p><ol class="h-list h-bars h-movers">${list.slice(-4).reverse().map(row).join("")}</ol>`, "s3");
 }
 
 function latePoints() {
-  const list = D.highlights?.late_points || [], gain = list.filter((x) => x.points > 0).slice(0, 4), loss = list.filter((x) => x.points < 0).slice(-3).reverse();
+  const list = D.highlights?.late_points || [], gain = list.filter((x) => x.points > 0).slice(0, 4), loss = list.filter((x) => x.points < 0).slice(-4).reverse();
   if (!gain.length && !loss.length) return "";
-  const sc = Math.max(...[...gain, ...loss].map((x) => Math.abs(x.points)));
-  return frame("Points after 85&rsquo;", `${gain.length ? `<p class="h-sub">Won late</p><ol class="h-list h-bars h-luck">${gain.map((x) => diverging(x.club_id, x.club, x.points, sc, 0)).join("")}</ol>` : ""}${loss.length ? `<p class="h-sub">Thrown away late</p><ol class="h-list h-bars h-luck">${loss.map((x) => diverging(x.club_id, x.club, x.points, sc, 0)).join("")}</ol>` : ""}`, "s3");
+  const sc = Math.max(...[...gain, ...loss].map((x) => Math.abs(x.points))), pts = (a, b) => (a > b ? 3 : a === b ? 1 : 0);
+  const row = (x) => {
+    const moved = D.highlights.late_games.map((g) => { const m = D.byKey.get(`${g.competition}/${g.id}`), i = [m?.home_id, m?.away_id].indexOf(x.club_id); return i < 0 ? 0 : pts(g.score[i], g.score[1 - i]) - pts(g.at_85[i], g.at_85[1 - i]); });
+    const part = (keep) => moved.filter(keep), said = (l) => `${signed(l.reduce((a, b) => a + b, 0), 0) || 0} in ${l.length} game${l.length === 1 ? "" : "s"}`;
+    return gained(x.club_id, x.club, x.points, sc, 0, [["Won late", said(part((d) => d > 0))], ["Lost late", said(part((d) => d < 0))]]);
+  };
+  return frame("Points after 85&rsquo;", `${gain.length ? `<p class="h-sub">Won late</p><ol class="h-list h-bars h-luck">${gain.map(row).join("")}</ol>` : ""}${loss.length ? `<p class="h-sub">Thrown away late</p><ol class="h-list h-bars h-luck">${loss.map(row).join("")}</ol>` : ""}`, "s3");
 }
 
 function road() {
   const t = D.tables[UCL]; if (!t?.teams?.length) return "";
   const st = [["round16", "Last 16"], ["quarterfinal", "QF"], ["semifinal", "SF"], ["final", "Final"]];
   const cell = (v, lit) => `<td${lit ? ' class="lit"' : ""}><i class="h-bulb" style="background:${bulb(v, 100)}"></i>${pct(v)}</td>`;
-  const rows = [...t.teams].sort((a, b) => b.title - a.title).slice(0, 10).map((x) => `<tr><td class="l">${club(x.id, x.name, "row")}</td><td class="h-dim">${x.position}</td>${st.map(([k]) => cell(x.stages?.[k] ?? 0)).join("")}${cell(x.title, true)}</tr>`).join("");
-  return frame("Road to the final", `${wide("Road to the final", `<table class="board h-road"><thead><tr><th class="l">Club</th><th>Now</th>${st.map(([, h]) => `<th>${h}</th>`).join("")}<th>Win</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Projected bracket", `#${UCL}`)}`, "s7");
+  const rows = [...t.teams].sort((a, b) => b.title - a.title).slice(0, 10).map((x) => `<tr><td class="l club">${club(x.id, x.name, "row")}</td>${st.map(([k]) => cell(x.stages?.[k] ?? 0)).join("")}${cell(x.title, true)}</tr>`).join("");
+  return frame("Road to the final", `${wide("Road to the final", `<table class="board h-road"><thead><tr><th class="l club">Club</th>${st.map(([, h]) => `<th>${h}</th>`).join("")}<th>Winner</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Projected bracket", `#${UCL}`)}`, "s7");
 }
 
 function bubble() {
   const t = D.tables[UCL]; if (!t?.teams?.length) return "";
   const near = (k) => t.teams.map((x) => ({ x, p: stakeNow(x, k) })).filter((r) => r.p > 4 && r.p < 96).sort((a, b) => Math.abs(a.p - 50) - Math.abs(b.p - 50)).slice(0, 5).sort((a, b) => a.x.position - b.x.position);
-  const rows = (ls) => ls.map(({ x, p }) => `<li><span class="h-rk">${x.position}</span>${club(x.id, x.name)}<span class="h-dim h-pts">${x.points} pts</span><span class="h-track"><i style="width:${p.toFixed(0)}%"></i><em></em></span><b>${pct(p)}</b></li>`).join("");
+  const rows = (ls) => ls.map(({ x, p }) => `<li ${tips(nameOf(x.id, x.name), [["Top 8", pct(x.r16)], ["Play-offs", pct(x.playoff)], ["Out", pct(Math.max(0, 100 - x.r16 - x.playoff))]])}><span class="h-rk">${x.position}</span>${club(x.id, x.name)}<span class="h-dim h-pts">${x.points} pts</span><span class="h-track"><i style="width:${p.toFixed(0)}%"></i><em></em></span><b>${pct(p)}</b></li>`).join("");
   const top8 = near("top8"), top24 = near("top24"), tie = t.bracket?.stages?.final?.[0];
   let fin = "";
   if (tie) {
@@ -305,18 +295,17 @@ function bubble() {
 
 function record() {
   const sc = D.scorecard; if (!sc?.all?.n) return "";
-  const rows = COMPS.map((c) => { const v = sc.competitions?.[c.slug]; if (!v?.n) return ""; return `<tr><td class="l h-name">${c.label}</td><td>${v.n}</td><td>${Math.round((v.called / v.n) * 100)}%</td></tr>`; }).join("");
+  const row = (l, v, cls = "") => (v?.n ? `<tr><td class="l h-name">${l}</td>${[v.n, share(v.called, v.n), share(v.exact, v.n)].map((x) => `<td${cls}>${x}</td>`).join("")}</tr>` : "");
+  const rows = COMPS.map((c) => row(c.label, sc.competitions?.[c.slug])).join("") + row("All", sc.all, ' class="b"');
   const hits = D.week.filter((m) => m.call && m.call[0] === m.score[0] && m.call[1] === m.score[1]).sort((a, b) => a.call[2] - b.call[2]);
-  const exact = hits[0] ? `<p class="h-lede">This week we called <b class="h-amber">${hits.length}</b> exact score${hits.length === 1 ? "" : "s"} in ${D.week.length} games. The rarest: <a href="${mHref(hits[0])}">${esc(hName(hits[0]))} ${score(hits[0].score)} ${esc(aName(hits[0]))}</a>, given ${pct1(hits[0].call[2])}.</p>` : "";
-  return frame("This season", `<div class="scroll"><table class="board"><thead><tr><th class="l">Competition</th><th>Games</th><th>Called</th></tr></thead><tbody>${rows}</tbody></table></div>${exact}<p class="note">${sc.all.called} of ${sc.all.n} favourites called, ${sc.all.exact} exact scores. ${sc.all.n_published} published before kickoff, ${sc.all.n - sc.all.n_published} reconstructed.</p>${more("How we miss", "#model/misses")}`, "s8");
+  const exact = hits[0] ? `<p class="h-lede">Exact this week: <b class="h-amber">${hits.length} of ${D.week.length}</b>. Rarest: <a href="${mHref(hits[0])}">${esc(hName(hits[0]))} ${score(hits[0].score)} ${esc(aName(hits[0]))}</a>, given ${pct1(hits[0].call[2])}.</p>` : "";
+  return frame("This season", `<div class="scroll"><table class="board"><thead><tr><th class="l">Competition</th><th>Games</th><th>Called</th><th>Exact</th></tr></thead><tbody>${rows}</tbody></table></div>${exact}<p class="note">${sc.all.n_published} published before kickoff, ${sc.all.n - sc.all.n_published} reconstructed.</p>${more("Scorecard", "#model/scorecard")}`, "s6");
 }
 
 function calibration() {
-  const bins = (D.scorecard?.all?.calibration || []).filter((b) => b.n > 0 && b.probability != null);
-  if (!bins.length) return "";
-  const near = bins.find((b) => b.lo <= 0.7 && 0.7 < b.hi), said = (b) => `said ${Math.round(b.probability * 100)}%, happened ${Math.round(b.observed * 100)}% (${b.n} outcomes)`;
-  return frame("When we say 70%", `<div class="h-calib" role="img" aria-label="${esc(`Calibration, the chance we gave against how often it happened: ${bins.map(said).join("; ")}`)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0"/></svg>${[0, 50, 100].map((v) => `<span class="tx" style="left:${v}%">${v}%</span><span class="ty" style="bottom:${v}%">${v}%</span>`).join("")}${bins.map((b) => `<i style="left:${(b.probability * 100).toFixed(1)}%;bottom:${(b.observed * 100).toFixed(1)}%;--s:${Math.round(Math.max(5, Math.min(16, Math.sqrt(b.n) * 0.8)))}px" data-tip="${said(b)}"></i>`).join("")}<span class="h-ax h-axx">We said →</span><span class="h-ax h-axy">It happened ↑</span></div>
-    ${near ? `<p class="h-lede">Outcomes we gave ${Math.round(near.lo * 100)}–${Math.round(near.hi * 100)}% happened <b class="h-amber">${Math.round(near.observed * 100)}%</b> of the time (${near.n} outcomes).</p>` : ""}`, "s4");
+  const near = (D.scorecard?.all?.calibration || []).find((b) => b.n && b.lo <= 0.7 && 0.7 < b.hi);
+  return near ? frame("When we say 70%", `<div id="h-calib"></div>
+    <p class="h-lede">Outcomes we gave ${Math.round(near.lo * 100)}–${Math.round(near.hi * 100)}% happened <b class="h-amber">${Math.round(near.observed * 100)}%</b> of the time.</p>`, "s6") : "";
 }
 
 function page() {
@@ -325,7 +314,7 @@ function page() {
     ["", "", [hero, races]],
     ["Coming up", `${span(D.now + DAY, D.now + 7 * DAY)} · ${D.next.length} games`, [bigGame, watchability, specials]],
     ["The week that was", `${span(D.now - 7 * DAY, D.now)} · ${D.week.length} games`, [upsets, robbery, chaos, lateShow]],
-    ["The season", "", [power, strengthMap, luck, boot, movers, latePoints]],
+    ["The season", "", [power, map, luck, boot, movers, latePoints]],
     ["Champions League", "", [road, bubble]],
     ["Forecast accuracy", "", [record, calibration]],
   ].map(([t, sub, mods]) => {

@@ -35,7 +35,7 @@ function setTheme(theme, save = false) {
   themeColor();
   const action = resolved === "light" ? "Switch to dark mode" : "Switch to light mode";
   $("theme-toggle").setAttribute("aria-label", action);
-  $("theme-toggle").title = action;
+  $("theme-toggle").dataset.tip = action;
   if (save) try { localStorage.setItem(THEME_KEY, resolved); } catch {}
   dispatchEvent(new CustomEvent("floodlight-theme-change", { detail: { theme: resolved } }));
 }

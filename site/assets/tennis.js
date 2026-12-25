@@ -1,5 +1,5 @@
-import { $, esc, getJSON, bulb, dayMs, utcDate, when, pct1 } from "./core.js";
-import { SERIES, timeSeriesChart, watchChart } from "./charts.js";
+import { $, esc, getJSON, bulb, dayMs, utcDate, when, pct, pct1 } from "./core.js";
+import { SERIES, niceAxis, percentAxis, timeSeriesChart, watchChart } from "./charts.js";
 import { TENNIS } from "./features.js";
 
 const root = $("view-tennis");
@@ -97,19 +97,15 @@ function raceChart(event, rows) {
     return { id, label: event.players[id].name, values, now: values.at(-1) };
   }).filter((s) => s.now != null);
   if (dates.length < 2 || !series.length) return "";
-  const top = Math.max(20, Math.ceil(Math.max(...series.flatMap((s) => s.values)) / 20) * 20);
   race = () => {
-    const box = $("tn-chart"), W = box.clientWidth;
-    const chart = timeSeriesChart({
-      dates, series, W, H: W > 400 ? 288 : 210, pad: { t: 12, r: 24, b: 28, l: 40 }, colors: SERIES,
-      legend: true, crosshair: true, daily: true, top, ticks: [0, top / 4, top / 2, top * .75, top],
-      tipRow: (s, p) => `${esc(s.label)} ${Math.round(p)}%`, formatEnd: (p) => `${Math.round(p)}%`,
+    const box = $("tn-chart"), W = box.clientWidth, phone = W < 480;
+    box.innerHTML = timeSeriesChart({
+      dates, series, W, H: phone ? 210 : 288, colors: SERIES, daily: true,
+      ...percentAxis(Math.max(...series.flatMap((s) => s.values))), ends: !phone, legend: phone, formatEnd: pct,
       aria: `Daily title chances, ${utcDate(dates[0])} to ${utcDate(dates.at(-1))}`,
     });
-    box.innerHTML = chart.html;
-    chart.bind(box);
   };
-  return frame("Title race", '<div id="tn-chart" class="race-chart" data-series></div>');
+  return frame("Title race", '<div id="tn-chart" data-series></div>');
 }
 
 function pair(event, match) {
@@ -236,20 +232,13 @@ function playerList(index, board) {
 function ratingChart(player) {
   const dates = player.history.map((point) => point.week);
   const values = player.history.map((point) => point.overall);
-  const low = Math.min(...values), high = Math.max(...values);
-  const step = Math.ceil((high - low + 140) / 200) * 50;
-  const bottom = Math.floor(((low + high) / 2 - 2 * step) / 50) * 50;
-  const ticks = [0, 1, 2, 3, 4].map((i) => bottom + i * step);
   race = () => {
     const box = $("tn-chart"), W = box.clientWidth;
-    const chart = timeSeriesChart({
-      dates, series: [{ id: player.id, label: player.name, values }], W, H: W > 400 ? 260 : 200,
-      pad: { t: 12, r: 24, b: 28, l: 40 }, colors: SERIES, crosshair: true, daily: true,
-      bottom, top: ticks.at(-1), ticks, unit: "", tipRow: (s, v) => `Rating ${Math.round(v)}`,
+    box.innerHTML = timeSeriesChart({
+      dates, series: [{ id: player.id, label: "Rating", values }], W, H: W < 480 ? 200 : 260, colors: SERIES,
+      ...niceAxis(Math.min(...values) - 20, Math.max(...values) + 20), fmt: Math.round, ends: false,
       aria: `Weekly overall rating, ${fullDay(dates[0])} to ${fullDay(dates.at(-1))}: ${Math.round(values[0])} to ${Math.round(values.at(-1))}`,
     });
-    box.innerHTML = chart.html;
-    chart.bind(box);
   };
 }
 

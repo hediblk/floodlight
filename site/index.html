@@ -38,8 +38,8 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
   <div class="top-in">
     <a class="logo" href="#" aria-label="Floodlight, home"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g id="logo-mark"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></g></svg>Floodlight</a>
     <nav class="sports" id="sports" aria-label="Sport" hidden>
-      <a href="#home" id="sport-football">Football</a>
-      <a href="#tennis" id="sport-tennis">Tennis</a>
+      <a href="#home" id="sport-football"><span>Football</span></a>
+      <a href="#tennis" id="sport-tennis"><span>Tennis</span></a>
     </nav>
     <nav class="tabs" id="tennis-tabs" aria-label="Tennis sections" hidden>
       <a href="#tennis" id="tn-tournaments">Tournaments</a>
@@ -60,10 +60,10 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <span id="tn-preview" hidden>Preview</span>
       <div class="status">
         <span class="lamp" id="lamp" aria-hidden="true"></span>
-        <span id="status-text" title="Forecasts refresh daily at 01:00 UTC">Loading</span>
+        <span id="status-text">Loading</span>
       </div>
       <button type="button" class="ask-launch" id="ask-launch" aria-expanded="false" aria-controls="ask-panel">Sign in</button>
-      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to light mode" title="Switch to light mode">
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to light mode">
         <svg class="theme-icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
         <svg class="theme-icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
       </button>
@@ -95,7 +95,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
     <section class="races" id="races" aria-label="Races"></section>
 
     <fieldset class="frame" id="rounds-frame" hidden>
-      <legend>Fixtures · round by round</legend>
+      <legend>Fixtures</legend>
       <div class="round-nav" id="round-nav"></div>
       <div id="rounds"></div>
     </fieldset>
@@ -103,32 +103,30 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
     <fieldset class="frame">
       <legend id="table-legend">Projected table</legend>
       <div class="key" id="table-key"></div>
+      <p class="h-swipe">Swipe for more columns →</p>
       <div class="scroll"><table class="board" id="table"></table></div>
       <p class="note" id="table-note"></p>
     </fieldset>
 
     <fieldset class="frame" id="opponent-frame" hidden>
       <legend>Points vs opponent strength</legend>
-      <p class="note" id="opponent-detail"></p>
       <div id="opponent-chart"></div>
-      <p class="note" id="opponent-note"></p>
     </fieldset>
 
     <fieldset class="frame" id="race-frame" hidden><legend>The race so far</legend><div class="chips" id="race-chips" role="group" aria-label="Race"></div><div class="moves race-moves" id="race-moves" hidden></div><div class="race-chart" id="race-chart" data-series></div><div id="race-card"></div></fieldset>
 
     <fieldset class="frame" id="bracket-frame" hidden>
       <legend>Projected bracket</legend>
-      <p class="note top-note" id="bracket-note"></p>
+      <p class="note top-note">One possible path: the likelier side wins each tie. Pairings are illustrative until the draw.</p>
       <div class="scroll"><div class="bracket" id="bracket"></div></div>
     </fieldset>
 
     <fieldset class="frame" id="ko-frame" hidden>
-      <legend>Road to the final</legend>
-      <p class="note top-note">Top 16 by title chance.</p>
+      <legend>Road to the final · top 16</legend>
       <div class="scroll"><table class="board ko" id="ko-table"></table></div>
     </fieldset>
 
-    <p class="more-link"><a href="#model">How the forecasts are made →</a></p>
+    <p class="more-link"><a href="#model">The model →</a></p>
   </div>
 
   <div id="view-matches" hidden>
@@ -167,32 +165,31 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>Scorecard · this season</legend>
       <div class="scroll"><table class="board record" id="m-record-table"></table></div>
       <p class="sc-line" id="m-misses" hidden></p>
-      <p class="note">Lower log loss is better; a blind guess scores 1.099. <span id="m-published"></span> <span id="m-called-note"></span></p>
-      <p class="more-link"><a href="#model/scorecard">Calibration and the rolling record →</a></p>
+      <p class="note">Lower log loss wins. A blind guess scores 1.099. <span id="m-published"></span> <span id="m-called-note"></span></p>
+      <p class="more-link"><a href="#model/scorecard">Track record →</a></p>
     </fieldset>
   </div>
 
   <div id="view-clubs" hidden>
     <div id="clubs-index">
       <fieldset class="frame hero">
-        <legend id="c-legend">Club strength</legend>
+        <legend id="c-legend">Club ratings</legend>
         <div class="hero-in" id="c-hero"></div>
       </fieldset>
       <fieldset class="frame">
         <legend id="c-rank-legend">Power ranking</legend>
         <button type="button" class="ask-tag" data-ask-entry="ranking">Ask</button>
         <div class="chips" id="c-chips" role="group" aria-label="League"></div>
-        <p class="rank-key" id="c-rank-key"></p>
         <div class="scroll"><table class="board rank" id="c-rank"></table></div>
+        <p class="h-swipe">Swipe for more columns →</p>
         <button type="button" class="more-btn" id="c-more">Show all</button>
       </fieldset>
       <fieldset class="frame" id="c-moves-frame" hidden><legend id="c-moves-legend">This week</legend><div class="moves" id="c-moves"></div></fieldset>
       <fieldset class="frame">
         <legend>Attack against defence</legend>
-        <div class="scatter" id="c-scatter"></div>
-        <p class="note" id="c-scatter-note"></p>
+        <div id="c-scatter"></div>
       </fieldset>
-      <p class="more-link"><a href="#model/ratings">How the ratings are made →</a></p>
+      <p class="more-link"><a href="#model/ratings">Rating method →</a></p>
     </div>
 
     <div id="club-profile" hidden>
@@ -207,8 +204,9 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
         <section class="tiles" id="p-tiles" aria-label="Outlook"></section>
         <div class="pair">
           <fieldset class="frame"><legend>Season so far</legend><div id="p-season"></div></fieldset>
-          <fieldset class="frame"><legend>Goals: reality and model</legend><div id="p-goals"></div></fieldset>
+          <fieldset class="frame"><legend>Goals vs forecast</legend><div id="p-goals"></div></fieldset>
         </div>
+        <fieldset class="frame"><legend>Rolling xG</legend><div id="p-xg"></div></fieldset>
         <fieldset class="frame" id="p-profile-frame" hidden><legend>How they play</legend><div id="p-profile"></div></fieldset>
         <fieldset class="frame"><legend>Next up</legend><div id="p-next"></div></fieldset>
         <fieldset class="frame" id="p-stakes-frame" hidden><legend>Games that decide our season</legend><div id="p-stakes"></div></fieldset>
@@ -229,8 +227,8 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>The model</legend>
       <div class="hero-in">
         <div class="who">
-          <h1>How the forecasts are made</h1>
-          <p class="caption">Rate every team, price every match, then play the season out <b>10,000 times</b>. Every percentage is a share of those runs.</p>
+          <h1>Season forecasts</h1>
+          <p class="caption">Each season percentage is the share of <b>10,000 simulations</b> with that outcome.</p>
         </div>
         <div class="numeral" role="img" aria-label="10,000 simulations">10K</div>
       </div>
@@ -241,15 +239,15 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <ol class="steps">
         <li>
           <h2><span>01</span>Rate the teams</h2>
-          <p>Attack and defence from goals and expected goals, recent games counting more. An Elo rating tracks results alone.</p>
+          <p>Recent goals and xG count more. Elo tracks results alone.</p>
         </li>
         <li>
-          <h2><span>02</span>Price every match</h2>
-          <p>Home, draw and away chances from both models, blended, with likely scorelines from the goal model.</p>
+          <h2><span>02</span>Forecast each match</h2>
+          <p>Blend home, draw and away chances. The goal model supplies scorelines.</p>
         </li>
         <li>
           <h2><span>03</span>Play out the season</h2>
-          <p>Every fixture left is simulated and the table ranked with the competition's own tie-breakers.</p>
+          <p>Simulate the remaining games and apply each competition's tie-breakers.</p>
         </li>
       </ol>
     </fieldset>
@@ -268,18 +266,18 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
           <div class="w-row"><span>Elo</span><i style="--w:15.6%"></i><b>16%</b></div>
         </div>
       </div>
-      <p class="note">Set once on the top five leagues, 2015/16 to 2025/26; daily forecasts never refit them. Domestic forecasts don't use bookmaker odds.</p>
+      <p class="note">Fixed weights from the top five leagues, 2015/16 to 2025/26. Domestic forecasts exclude odds.</p>
     </fieldset>
 
     <fieldset class="frame method">
       <legend>Reading the numbers</legend>
       <dl>
         <dt>Ranges</dt>
-        <dd>The middle 80% of simulated seasons: match-to-match luck, not doubt about the ratings.</dd>
+        <dd>The middle 80% of simulated seasons, with team ratings held fixed.</dd>
         <dt>Zones</dt>
-        <dd>Finishing places. Cup winners can change real European spots; deciding play-offs aren't simulated.</dd>
+        <dd>Finishing places only. Cup winners can shift European spots. Deciding play-offs are excluded.</dd>
         <dt>Calls</dt>
-        <dd>Each played match is forecast at 00:00 UTC on match day, from earlier results only. A call is right when the likeliest outcome happens.</dd>
+        <dd>A call is right when the most likely outcome happens. A draw counts as an outcome.</dd>
       </dl>
     </fieldset>
 
@@ -287,11 +285,11 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>Champions League</legend>
       <dl>
         <dt>One model</dt>
-        <dd>Every entrant's domestic and European results feed one goal model, with each league on a common scale. Bookmaker prices for upcoming games keep league levels current.</dd>
+        <dd>Domestic and European results put clubs on one scale. Upcoming match odds help set league levels.</dd>
         <dt>League phase</dt>
-        <dd>All 144 fixtures are simulated and ranked with UEFA's tie-breakers.</dd>
+        <dd>All 144 games use UEFA’s league-phase tie-breakers.</dd>
         <dt>Knockouts</dt>
-        <dd>Simulated draws follow the bracket and seeding rules; shoot-outs are a coin toss. Title chances average every draw.</dd>
+        <dd>Draws follow bracket and seeding rules. Shoot-outs are 50/50. Winner chances average over draws.</dd>
       </dl>
     </fieldset>
 
@@ -299,11 +297,11 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>Club ratings</legend>
       <dl>
         <dt>Rating</dt>
-        <dd>The share of points a club would take off an average European top-flight side on a neutral pitch, from the Champions League model.</dd>
+        <dd>Points out of 100 against an average European top-flight club on neutral ground, from the Champions League model.</dd>
         <dt>Attack, defence</dt>
-        <dd>Attack rates a club as if its defence matched its attack, and defence the reverse, so all three share one scale. Scores and Concedes are goals per game against the average side.</dd>
+        <dd>Attack assumes equally strong defence, and vice versa. Both use the rating scale. Goals scored and conceded are per game against the average club.</dd>
         <dt>Across leagues</dt>
-        <dd>Leagues are linked by European cup games. The average side is the mean of <span id="c-pool">every club with domestic results in the past year</span>. League averages: <span id="c-factors">loading</span>.</dd>
+        <dd>European games link leagues. The average covers <span id="c-pool">clubs with domestic results in the past year</span>. League averages · <span id="c-factors">loading</span>.</dd>
       </dl>
     </fieldset>
 
@@ -311,15 +309,15 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>Scores and labels</legend>
       <dl>
         <dt>Best to watch</dt>
-        <dd>Ranks the next seven days of games from 0 to 100: the clubs' ratings (35%), how even the chances are (25%), what is at stake (25%) and expected goals (15%). Ratings and goals run from the week's lowest to its highest, so scores only compare games in the same week.</dd>
+        <dd>Scores the next seven days of games out of 100: club ratings 35%, closeness 25%, stakes 25%, expected goals 15%. Ratings and goals run from the week’s lowest to its highest, so compare games within one week only.</dd>
         <dt>Luck ledger</dt>
-        <dd>League points minus the points each game's expected goals were worth: 3 × win chance + draw chance, given the chances both sides had.</dd>
+        <dd>Actual league points minus expected points from match xG. Each game is worth 3 × win chance + draw chance.</dd>
         <dt>Points after 85'</dt>
-        <dd>Points at full time minus points at 85 minutes, in games whose recorded goals add up to the score.</dd>
+        <dd>Points at full time minus points at 85 minutes. Only games with a complete goal record count.</dd>
         <dt>Stakes</dt>
-        <dd>A game is marked when its result can move a club's chance by at least 8 points for a title or trophy, 15 for the top places or relegation, or 30 for the Champions League top 8 or top 24.</dd>
+        <dd>A game is marked when its result can move a club’s chance by 8 points or more for a title or trophy, 15 for the top places or relegation, or 30 for the Champions League Top 8 or Top 24.</dd>
         <dt>How they play</dt>
-        <dd>From Understat shots and ESPN match statistics. Rates are pulled toward the league average, so short runs rarely earn a label. Strong is 0.8 standard deviations from that average, Very strong 1.5. They aren't adjusted for opponents and don't feed the forecasts.</dd>
+        <dd>Understat shots and ESPN stats, pulled toward league averages. Strong starts at 0.8 standard deviations, very strong at 1.5. No opponent adjustment or effect on forecasts.</dd>
       </dl>
     </fieldset>
 
@@ -327,13 +325,13 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>What we compare against</legend>
       <dl>
         <dt>Blind guess</dt>
-        <dd>One in three for home, draw and away in every game. It knows nothing, and scores a log loss of 1.099. Any useful forecast must beat it.</dd>
-        <dt>Prior frequency</dt>
-        <dd>How often home wins, draws and away wins happened in the competition over the five seasons before this one, given unchanged to every game (each competition's shares are listed under Track record). It knows home advantage but nothing about either team, so beating it is the first real test. "vs historical rates" on <a href="#matches">Matches</a> is this comparison.</dd>
+        <dd>One third each for home, draw and away. Log loss 1.099.</dd>
+        <dt>Historical rates</dt>
+        <dd>Home, draw and away rates in the same competition over the previous five seasons.</dd>
         <dt>Elo</dt>
-        <dd>The results-only rating inside our own blend (the 16% in the blend above), scored alone. Beating it shows what goals, expected goals and the goal model add. It is compared only on games where its own chances were saved with the forecast.</dd>
+        <dd>The results-only part of the blend, scored separately where the same forecast saved Elo chances.</dd>
         <dt>Bookmakers</dt>
-        <dd>The average of bookmakers' odds with their margin removed, from the last prices saved in the 24 hours before our forecast. Shown from 300 games. Over a few hundred, gaps under 0.01 are mostly noise. League games only, because Champions League strengths already use odds.</dd>
+        <dd>Average odds with margins removed. Last quotes saved within 24 hours before the forecast. Shown from 300 domestic games. Gaps under 0.01 can be noise in a few hundred games. Champions League ratings already use odds.</dd>
       </dl>
     </fieldset>
 
@@ -341,21 +339,21 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <legend>Reading the track record</legend>
       <dl>
         <dt>Published</dt>
-        <dd>Forecasts the site actually showed before kickoff, saved with a timestamp. These are the receipts.</dd>
+        <dd>Last forecast shown before kickoff, saved with its timestamp.</dd>
         <dt>Reconstructed</dt>
-        <dd>Games played before the site saved receipts, forecast afterwards with the same model from results available before 00:00 UTC on match day. Nothing from the game itself leaks in, but they were never shown in advance.</dd>
+        <dd>Rebuilt later using only results available by 00:00 UTC on match day. Never published in advance.</dd>
         <dt>Combined</dt>
-        <dd>Every finished game counted once: its published forecast where there is one, otherwise the reconstructed one. This is the default.</dd>
+        <dd>Each game counts once. Published where available, reconstructed otherwise. The default.</dd>
         <dt>Log loss</dt>
-        <dd>The main score: the average of −ln(chance given to what happened). Giving the actual result 50% costs 0.69, 33% costs 1.10 and 10% costs 2.30, so confident misses hurt most. Lower is better.</dd>
+        <dd>Mean −ln(chance of actual outcome). A 50% chance costs 0.69, a 10% chance costs 2.30. Lower is better.</dd>
         <dt>Brier, RPS</dt>
-        <dd>Two more error scores, lower is better. Brier adds up the squared errors on home, draw and away. RPS (ranked probability score) treats the outcomes as ordered, so calling a home win is closer to a draw than to an away win.</dd>
+        <dd>Brier sums squared errors for home, draw and away. Ranked probability score treats a draw as closer to a home win than an away win is. Lower is better for both.</dd>
         <dt>Called</dt>
-        <dd>How often the single likeliest outcome happened. Easy to read, but it ignores how confident the forecast was.</dd>
+        <dd>Share of games where the likeliest outcome happened, regardless of confidence.</dd>
         <dt>Exact score</dt>
-        <dd>How often the single likeliest scoreline happened.</dd>
+        <dd>Share of games that ended with our pick, the likeliest score for the outcome we called.</dd>
         <dt>Avg chance given</dt>
-        <dd>The average chance the forecast gave to the outcome that actually happened.</dd>
+        <dd>Mean probability assigned to the actual outcome.</dd>
       </dl>
     </fieldset>
 
@@ -368,9 +366,9 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <div id="sc-charts"></div>
       <div class="sc-misses" id="misses"></div>
       <details><summary>Baselines and coverage</summary><div id="sc-baselines"></div>
-        <p class="note">Prior frequency uses the five seasons before this one. Elo compares only fixtures with a saved Elo forecast from the same run. Gap = model minus benchmark on the games both forecast; negative is better.</p>
+        <p class="note">Gap is model log loss minus benchmark log loss on shared games. Negative favours Floodlight.</p>
       </details>
-      <p class="note">Published: saved before kickoff. Reconstructed: rebuilt from results before match day; each fixture counts once. The seasons used for calibration aren't independent holdouts, and Champions League strengths already use market prices.</p>
+      <p class="note">Seasons used to tune the model are not independent tests.</p>
     </fieldset>
 
     <fieldset class="frame method">
@@ -391,7 +389,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
   <div class="foot-in">
     <div class="foot-brand">
       <a class="logo" href="#"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#logo-mark"/></svg>Floodlight</a>
-      <p>Football forecasts, refreshed daily at 01:00 UTC.</p>
+      <p>Updated daily at 01:00&nbsp;UTC</p>
       <p id="foot-updated"></p>
     </div>
     <nav class="foot-col" aria-label="Project">

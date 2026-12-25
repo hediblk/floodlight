@@ -1,5 +1,5 @@
 import { $, clubCrest, esc, utcDate } from "./core.js";
-import { timeSeriesChart, watchChart } from "./charts.js";
+import { niceAxis, percentAxis, timeSeriesChart, watchChart } from "./charts.js";
 
 const API = "https://floodlight-ask.onrender.com";
 const CLERK_KEY = "pk_live_Y2xlcmsuZmxvb2RsaWdodHN0YXRzLmNvbSQ";
@@ -117,19 +117,16 @@ function chartHTML(chart, width) {
   let body = "";
   if (chart.type === "bar") {
     const [s] = chart.series;
-    body = `<ul class="ask-bars${s.tone === "red" ? " red" : ""}">${chart.x.map((l, i) => `<li><span>${esc(l)}</span><b>${esc(s.display?.[i] ?? shownVal(s.values[i], chart.unit))}</b><i class="meter big"><i style="width:${Math.max(0, Math.min(100, s.values[i]))}%"></i></i></li>`).join("")}</ul>`;
+    body = `<ul class="ask-bars${s.tone === "red" ? " red" : ""}">${chart.x.map((l, i) => `<li data-tip="${esc(esc(`${s.label} · ${s.values[i]}${chart.unit || ""}`))}"><span>${esc(l)}</span><b>${esc(s.display?.[i] ?? shownVal(s.values[i], chart.unit))}</b><i class="meter big"><i style="width:${Math.max(0, Math.min(100, s.values[i]))}%"></i></i></li>`).join("")}</ul>`;
   } else if (chart.type === "line" && chart.x.length >= 2 && chart.series.length) {
     const peak = Math.max(...chart.series.flatMap((s) => s.values.filter((v) => v != null)));
-    const top = peak > 50 ? 100 : peak > 25 ? 50 : peak > 10 ? 25 : 10;
     const series = chart.series.map((s) => ({ ...s, now: s.values.findLast((v) => v != null) }));
     const W = Math.round(Math.max(280, width));
-    const ts = timeSeriesChart({
-      dates: chart.x, series, W, H: Math.round(Math.min(230, Math.max(170, W * 0.5))), pad: { l: 34, r: 8, t: 10, b: 24 },
-      top, ticks: top >= 50 ? [0, top / 4, top / 2, (3 * top) / 4, top] : [0, top / 2, top], unit: chart.unit, legend: true,
-      formatEnd: (v) => shownVal(v, chart.unit), tipRow: (s, v) => `${esc(s.label)} <b>${shownVal(v, chart.unit)}</b>`,
+    body = timeSeriesChart({
+      dates: chart.x, series, W, H: Math.round(Math.min(230, Math.max(170, W * 0.5))),
+      ...(chart.unit === "%" ? percentAxis(peak) : niceAxis(0, peak)), fmt: (v) => shownVal(v, chart.unit), ends: false, legend: true,
       aria: `${chart.title} from ${utcDate(chart.x[0])} to ${utcDate(chart.x.at(-1))}: ${series.map((s) => `${s.label} ${shownVal(s.now, chart.unit)} now`).join(", ")}.`,
     });
-    body = `<div class="race-chart">${ts.html}</div>`;
   }
   return body ? `<figure class="ask-chart"${chart.type === "line" ? " data-series" : ""}><figcaption>${esc(chart.title)}</figcaption>${body}${chart.note ? `<p class="ask-chart-note">${esc(chart.note)}</p>` : ""}</figure>` : "";
 }
@@ -139,11 +136,11 @@ const bgEls = [document.querySelector(".top"), page, document.querySelector(".fo
 const panel = document.createElement("aside");
 panel.id = "ask-panel"; panel.className = "ask"; panel.hidden = true; panel.setAttribute("aria-labelledby", "ask-title");
 panel.innerHTML = `<fieldset class="ask-frame"><legend id="ask-title">Ask</legend>
-  <div class="ask-top"><div class="ask-budget" id="ask-budget" role="img"></div><button type="button" class="ask-btn ask-point" id="ask-point" aria-pressed="false">⌖ Point</button><button type="button" class="ask-btn" id="ask-new">New chat</button><button type="button" class="ask-x ask-close" id="ask-close" aria-label="Close panel">×</button></div>
+  <div class="ask-top"><div class="ask-budget" id="ask-budget" role="img"></div><button type="button" class="ask-btn ask-point" id="ask-point" aria-pressed="false"><span aria-hidden="true">⌖</span> Point</button><button type="button" class="ask-btn" id="ask-new">New chat</button><button type="button" class="ask-x ask-close" id="ask-close" aria-label="Close panel">×</button></div>
   <div class="ask-auth" id="ask-auth" hidden><form id="ask-auth-form"><label for="ask-credential" id="ask-auth-label"></label><input id="ask-credential" required><div class="ask-auth-actions"><button class="ask-btn" id="ask-auth-submit"></button><button type="button" class="ask-text" id="ask-auth-change" hidden>Use a different email</button></div><p class="ask-fine" id="ask-auth-hint">Accounts are by invitation.</p><p class="ask-error" id="ask-auth-error" role="alert"></p></form></div>
-  <div class="ask-chat" id="ask-chat"><div class="ask-ticket" id="ask-ticket"><div class="ask-about">About</div><div class="ask-who" id="ask-who"></div><div class="ask-ticket-actions" id="ask-ticket-actions"><button type="button" class="ask-x" id="ask-jump" aria-label="Go to attached item" title="Go to attached item">↗</button><button type="button" class="ask-x" id="ask-detach" aria-label="Detach subject" title="Detach subject">×</button></div><div class="ask-sub" id="ask-sub"></div></div>
+  <div class="ask-chat" id="ask-chat"><div class="ask-ticket" id="ask-ticket"><div class="ask-about">About</div><div class="ask-who" id="ask-who"></div><div class="ask-ticket-actions" id="ask-ticket-actions"><button type="button" class="ask-x" id="ask-jump" aria-label="Go to attached item" data-tip="Go to attached item">↗</button><button type="button" class="ask-x" id="ask-detach" aria-label="Detach subject" data-tip="Detach subject">×</button></div><div class="ask-sub" id="ask-sub"></div></div>
     <div class="ask-thread" id="ask-thread" role="region" aria-label="Conversation" tabindex="0"><div id="ask-turns"></div><div class="ask-working" id="ask-working" role="status" hidden><span class="lamp" aria-hidden="true"></span><span id="ask-status"></span></div><div class="ask-notice" id="ask-notice" hidden><p id="ask-notice-text" role="status"></p><button type="button" class="ask-btn" id="ask-retry">Retry</button></div><div class="ask-fu" id="ask-suggestions"></div></div>
-    <form class="ask-in" id="ask-form"><div class="ask-box"><textarea id="ask-question" aria-label="Question" rows="1" maxlength="500"></textarea><button class="ask-send" id="ask-send" aria-label="Send question" title="Send question">↑</button></div><div class="ask-fine" id="ask-fine"></div></form>
+    <form class="ask-in" id="ask-form"><div class="ask-box"><textarea id="ask-question" aria-label="Question" rows="1" maxlength="500"></textarea><button class="ask-send" id="ask-send" aria-label="Send question">↑</button></div><div class="ask-fine" id="ask-fine"></div></form>
     <div class="ask-limit" id="ask-limit" aria-live="polite" hidden></div><p class="ask-fine"><button type="button" class="ask-text" id="ask-sign-out">Sign out</button></p></div>
   <div class="ask-sr" id="ask-announcement" aria-live="polite"></div></fieldset>`;
 const pointLabel = Object.assign(document.createElement("div"), { className: "ask-point-label", hidden: true });
@@ -282,11 +279,11 @@ async function wake(force = false) {
 function attach(t, el = null) { chosen = true; subject = t; source = el; renderTicket(); renderSuggestions(); markPage(); }
 function renderTicket() {
   const shown = readSubject(findTarget(subject)) || subject;
-  $("ask-ticket").classList.toggle("ask-empty", !shown);
-  $("ask-who").innerHTML = shown ? `${clubCrest(shown.crest || shown.club_id, "inline")}${esc(shown.label)}` : "Nothing attached";
-  $("ask-sub").textContent = shown?.detail || "Ask about a club, a match or the model.";
+  $("ask-ticket").hidden = !shown;
+  $("ask-who").innerHTML = shown ? `${clubCrest(shown.crest || shown.club_id, "inline")}${esc(shown.label)}` : "";
+  $("ask-sub").textContent = shown?.detail || "";
   $("ask-ticket-actions").hidden = !shown;
-  input.placeholder = shown?.placeholder || ({ match: "Ask about this match…", cl: "Ask about the Champions League…", cl_club: "Ask about this club…", cl_tie: "Ask about this tie…" })[shown?.kind] || (shown ? `Ask about ${shown.label}…` : "Ask a question…");
+  input.placeholder = shown?.placeholder || ({ match: "Ask about this match…", cl: "Ask about the Champions League…", cl_club: "Ask about this club…", cl_tie: "Ask about this tie…" })[shown?.kind] || (shown ? `Ask about ${shown.label}…` : "Ask about football…");
 }
 function renderTurns() {
   let prev = null;
@@ -295,7 +292,7 @@ function renderTurns() {
     const ch = i && subjectKey(prev) !== subjectKey(t.subject); prev = t.subject;
     const a = t.answer;
     const ans = a ? `<p class="ask-a">${esc(a.lead).replace(/\{\{(.+?)\}\}/g, '<strong class="ask-number">$1</strong>')}</p>${chartHTML(a.chart, w)}<span class="ask-provenance${a.tag === "exact" ? " ask-exact" : ""}">${esc(TAGS[a.tag])}</span>` : "";
-    return `<div class="ask-turn">${ch ? div(`Now about · ${t.subject?.label || "nothing attached"}`) : ""}<p class="ask-q">${esc(t.question)}</p>${a?.data_refreshed ? div("Data refreshed") : ""}${ans}</div>`;
+    return `<div class="ask-turn">${ch ? div(`Now about · ${t.subject?.label || "football"}`) : ""}<p class="ask-q">${esc(t.question)}</p>${a?.data_refreshed ? div("Data refreshed") : ""}${ans}</div>`;
   }).join("");
 }
 const blocked = () => spendLim === today().slice(0, 7) ? "Ask is paused until next month." : dayLim === today() ? "You've used today's 40 questions. Ask opens again at 00:00 UTC." : !remaining.chat ? "That's five questions for this chat." : "";
@@ -310,14 +307,14 @@ function renderInput() {
   $("ask-limit").hidden = !lim; $("ask-limit").textContent = lim;
   input.disabled = !session || Boolean(lim);
   $("ask-send").disabled = input.disabled || !len || len > 500 || Boolean(op);
-  const fine = remaining.day > 0 && remaining.day <= 5 ? `${remaining.day} questions left today` : "Numbers come from Floodlight's saved data.";
+  const fine = remaining.day > 0 && remaining.day <= 5 ? `${remaining.day} questions left today` : "";
   $("ask-fine").textContent = [fine, len >= 400 && `${len}/500`].filter(Boolean).join(" · ");
   input.style.height = "0"; input.style.height = `${input.scrollHeight}px`;
 }
 function render() {
   ["budget", "point", "new"].forEach((k) => { $(`ask-${k}`).hidden = false; });
   $("ask-budget").setAttribute("aria-label", `${remaining.chat} of ${MAX_Q} questions left`);
-  $("ask-budget").innerHTML = Array.from({ length: MAX_Q }, (_, i) => `<i class="${i < remaining.chat ? "ask-on" : ""}"></i>`).join("") + `<span>${remaining.chat} left</span>`;
+  $("ask-budget").innerHTML = Array.from({ length: MAX_Q }, (_, i) => `<i class="${i < remaining.chat ? "ask-on" : ""}"></i>`).join("") + "<span>Questions left</span>";
   renderTicket(); renderTurns(); renderSuggestions(); renderInput();
 }
 function setRemaining(v) { remaining = v; dayLim = v.day === 0 ? today() : ""; }

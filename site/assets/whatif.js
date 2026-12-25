@@ -1,4 +1,4 @@
-import { $, esc, getJSON, setStatus, crestPath, bulb, LEAGUES, chips, signed } from "./core.js";
+import { $, esc, getJSON, setStatus, crestPath, bulb, LEAGUES, chips, signed, pct1, num } from "./core.js";
 import { NO_TWEAKS, isTweaked, game, tie, rake, markets, sampleScore, samplePoisson } from "./matchup-engine.js";
 
 const GROUPS = [...["premier-league", "la-liga", "bundesliga", "serie-a", "ligue-1"].map((slug) => ({ slug, label: LEAGUES.find((l) => l.slug === slug).label })), { slug: null, label: "Rest of Europe" }];
@@ -20,7 +20,7 @@ const venueChoices = (m, h, a) => (m === "final" ? [] : m === "legs" ? [["first"
 export async function showWhatIf(parts) {
   document.title = "What if · Floodlight";
   const view = $("view-whatif");
-  try { await load(); } catch { view.innerHTML = '<fieldset class="frame"><legend>What if</legend><p class="note top-note">The what-if model could not be loaded. <a href="#model">How the forecasts are made →</a></p></fieldset>'; return; }
+  try { await load(); } catch { view.innerHTML = '<fieldset class="frame"><legend>What if</legend><p class="note top-note">The what-if model could not be loaded. <a href="#model">The model →</a></p></fieldset>'; return; }
   setStatus(data.generated_at);
   const [home, away, mode = "single", played] = parts;
   const results = bySlug[home] && bySlug[away] && home !== away && MODES.includes(mode);
@@ -40,7 +40,7 @@ function renderPick(view) {
   if (!bySlug[state.home]) state.home = (bySlug.arsenal || ranked[0]).slug;
   if (!bySlug[state.away] || state.away === state.home) state.away = (bySlug["bayern-munchen"] && state.home !== "bayern-munchen" ? bySlug["bayern-munchen"] : ranked.find((c) => c.slug !== state.home)).slug;
   view.innerHTML = `<fieldset class="frame wi-frame"><legend>What if · pick your sides</legend>
-    <div class="wi-pick"><section class="wi-side" id="wi-side-home" aria-label="Home side"></section><div class="wi-vs" aria-hidden="true">VS</div><section class="wi-side" id="wi-side-away" aria-label="Away side"></section></div>
+    <div class="wi-pick"><section class="wi-side" id="wi-side-home" aria-label="Home side"></section><div class="wi-vs" aria-hidden="true">v</div><section class="wi-side" id="wi-side-away" aria-label="Away side"></section></div>
     <datalist id="wi-clubs">${Object.values(bySlug).sort((a, b) => a.name.localeCompare(b.name)).map((c) => `<option value="${esc(c.name)}"></option>`).join("")}</datalist>
     <div class="wi-setup"><div class="wi-grp"><span id="wi-mode-label">Mode</span><div class="chips" role="group" aria-labelledby="wi-mode-label" id="wi-mode"></div></div>
       <div class="wi-grp" id="wi-venue-grp"><span id="wi-venue-label">Venue</span><div class="chips" role="group" aria-labelledby="wi-venue-label" id="wi-venue"></div></div>
@@ -67,11 +67,11 @@ function renderPick(view) {
 function side(key, step = 0, focus = null) {
   const club = bySlug[state[key]], el = $(`wi-side-${key}`), where = club.league ? "" : club.country || "";
   el.innerHTML = `<span class="wi-tag">${key === "home" ? "Home side" : "Away side"}</span>
-    <div class="wi-cyc"><button type="button" data-cycle="${key}:league:-1" aria-label="Previous league">◀</button><div class="wi-lbl">${esc(GROUPS[groupOf(club)].label)}</div><button type="button" data-cycle="${key}:league:1" aria-label="Next league">▶</button></div>
+    <div class="wi-cyc"><button type="button" class="nav-step" data-cycle="${key}:league:-1" aria-label="Previous league">‹</button><div class="wi-lbl">${esc(GROUPS[groupOf(club)].label)}</div><button type="button" class="nav-step" data-cycle="${key}:league:1" aria-label="Next league">›</button></div>
     <div class="wi-crest">${crest(club, 120, step ? (step > 0 ? "from-r" : "from-l") : "")}</div>
-    <div class="wi-cyc wi-club"><button type="button" data-cycle="${key}:club:-1" aria-label="Previous club">◀</button><div class="wi-lbl" aria-live="polite">${esc(club.name)}</div><button type="button" data-cycle="${key}:club:1" aria-label="Next club">▶</button></div>
+    <div class="wi-cyc wi-club"><button type="button" class="nav-step" data-cycle="${key}:club:-1" aria-label="Previous club">‹</button><div class="wi-lbl" aria-live="polite">${esc(club.name)}</div><button type="button" class="nav-step" data-cycle="${key}:club:1" aria-label="Next club">›</button></div>
     ${where ? `<div class="wi-where">${esc(where)}</div>` : ""}
-    <div class="wi-stats" title="Floodlight ratings on the European scale"><div><b>${Math.round(club.rating)}</b><span>OVR</span></div><div><b>${Math.round(club.attack)}</b><span>ATT</span></div><div><b>${Math.round(club.defense)}</b><span>DEF</span></div></div>
+    <div class="wi-stats"><div><b>${Math.round(club.rating)}</b><span>OVR</span></div><div><b>${Math.round(club.attack)}</b><span>ATT</span></div><div><b>${Math.round(club.defense)}</b><span>DEF</span></div></div>
     <label class="wi-find"><span class="vh">Find a club for the ${key} side</span><input class="wi-search" data-side="${key}" list="wi-clubs" placeholder="Search ${Object.keys(bySlug).length} clubs…" autocomplete="off"></label>`;
   const img = el.querySelector(".club-crest");
   if (step && !matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(() => requestAnimationFrame(() => img?.classList.remove("from-l", "from-r")));
@@ -98,7 +98,7 @@ const activeTweaks = () => ({ home: state.tweaks.home, pens: state.tweaks.pens, 
 const sliderText = (v, base, fmt) => (v === base ? "Model" : fmt === "pct" ? `${v}%` : `${signed(fmt === "fewer" ? -v : v, 0)}%`);
 const outcomeBulbs = (p, h, a) => {
   const top = Math.max(...p);
-  return `<div class="wi-ob">${[[p[0], h.name], [p[1], "Draw"], [p[2], a.name]].map(([x, l]) => `<div><i style="background:${bulb(x, top)}"></i><b>${Math.round(x * 100)}%</b><span>${esc(l)}</span></div>`).join("")}</div>`;
+  return `<div class="wi-ob">${[[p[0], h.name], [p[1], "Draw"], [p[2], a.name]].map(([x, l]) => `<div data-tip="${esc(esc(l))} · ${(x * 100).toFixed(1)}%"><i style="background:${bulb(x, top)}"></i><b>${pct1(x)}</b><span>${esc(l)}</span></div>`).join("")}</div>`;
 };
 
 function renderResults(view, partial = false) {
@@ -110,7 +110,7 @@ function renderResults(view, partial = false) {
   if (koMode) {
     ko = tie(engine, home.slug, away.slug, { final: mode === "final", secondHome: away.slug, firstLeg: state.played, tweaks });
     legs = ko.games;
-    hero = { p: Math.max(ko.p, 1 - ko.p), text: `${(ko.p >= 0.5 ? home : away).name} go through` };
+    hero = { p: Math.max(ko.p, 1 - ko.p), text: `${(ko.p >= 0.5 ? home : away).name} ${mode === "final" ? "win" : "go through"}` };
   } else {
     legs = [{ home: home.slug, away: away.slug, ...game(engine, home.slug, away.slug, { neutral: mode === "neutral", tweaks }) }];
     const p = legs[0].p, k = p.indexOf(Math.max(...p));
@@ -119,17 +119,17 @@ function renderResults(view, partial = false) {
   legs.forEach((leg) => { leg.raked = rake(leg.grid, engine.goal_calibration || data.goal_calibration); });
   if (state.leg == null || state.leg >= legs.length || (state.played && state.leg === 0)) state.leg = state.played ? 1 : 0;
   const shown = legs[state.leg], venue = mode === "neutral" || mode === "final" ? "Neutral ground" : mode === "legs" ? `1st leg at ${home.name}` : `At ${home.name}`;
-  const caption = mode === "final" ? "One game on neutral ground; extra time, then penalties" : mode === "legs" ? (state.played ? `After the ${state.played.join("–")} first leg at ${esc(home.name)}` : "Over two legs; extra time, then penalties, in the second") : `Expected goals <b>${markets(shown.raked).exp.map((x) => x.toFixed(2)).join(" – ")}</b>`;
+  const caption = mode === "final" ? "Extra time, then penalties if level" : mode === "legs" ? (state.played ? `After the ${state.played.join("–")} first leg at ${esc(home.name)}` : "Extra time and penalties if level after two legs") : `Expected goals <b>${markets(shown.raked).exp.map((x) => x.toFixed(2)).join(" – ")}</b>`;
   const main = `<fieldset class="frame wi-frame"><legend>What if · ${TITLES[mode]}</legend>
-      <div class="wi-head"><div class="wi-t">${crest(home, 80)}<span>${esc(home.name)}</span></div><div class="wi-mid"><b>VS</b>${esc(venue)}</div><div class="wi-t wi-a"><span>${esc(away.name)}</span>${crest(away, 80)}</div></div>
+      <div class="wi-head"><div class="wi-t">${crest(home, 80)}<span>${esc(home.name)}</span></div><div class="wi-mid"><b>v</b>${esc(venue)}</div><div class="wi-t wi-a"><span>${esc(away.name)}</span>${crest(away, 80)}</div></div>
       <div class="wi-tools"><a class="chip" href="#whatif">← Change teams</a><a class="chip" href="${hashFor(away.slug, home.slug, mode, null)}">⇄ Swap</a><div class="chips" role="group" aria-label="Mode" id="wi-mode"></div><div class="chips" role="group" aria-label="Venue" id="wi-venue"></div>${modified ? '<span class="wi-mod">Modified · not a Floodlight forecast</span>' : ""}</div>
-      <div class="wi-hero"><div class="who"><h1>${esc(hero.text)}</h1>${koMode ? "" : outcomeBulbs(shown.p, home, away)}<p class="caption">${caption}</p></div><div class="numeral">${Math.round(hero.p * 100)}<sup>%</sup></div></div></fieldset>
+      <div class="wi-hero"><div class="who"><h1>${esc(hero.text)}</h1>${koMode ? "" : outcomeBulbs(shown.p, home, away)}<p class="caption">${caption}</p></div><div class="numeral">${num(hero.p * 100)}<sup>%</sup></div></div></fieldset>
     ${mode === "legs" ? firstLegFrame(home, away) : ""}${koMode ? throughFrame(ko, home, away, mode) : ""}${forecastFrame(legs, mode)}`;
   current = { legs, ko, home, away, mode };
   if (partial && $("wi-main")) { $("wi-main").innerHTML = main; $("wi-reset").disabled = !modified; }
   else view.innerHTML = `<div id="wi-main">${main}</div>${tweakFrame(home, away, engine, koMode, mode)}
-    <fieldset class="frame"><legend>Simulation</legend><div class="wi-play"><button type="button" class="wi-kick" id="wi-roll">Play it ▸</button><div id="wi-rolled"><p class="note">One random result drawn from these chances.</p></div></div></fieldset>
-    <p class="note wi-foot">${esc(name)}. <a href="#model">How the forecasts are made →</a></p>`;
+    <fieldset class="frame"><legend>Simulation</legend><div class="wi-play"><button type="button" class="wi-kick" id="wi-roll">Play it ▸</button><div id="wi-rolled"><p class="note">Draw one result from these chances.</p></div></div></fieldset>
+    <p class="note wi-foot">${esc(name)}. <a href="#model">The model →</a></p>`;
   $("wi-mode").innerHTML = chips([["single", "Single match"], ["legs", "Two legs"], ["final", "Final"]], modeOf(mode), "mode");
   $("wi-venue").innerHTML = chips(venueChoices(mode, home, away), mode === "legs" ? "first" : mode, "venue");
   $("wi-mode").onclick = (e) => { const b = e.target.closest("[data-mode]"); if (b && b.dataset.mode !== modeOf(mode)) location.hash = hashFor(home.slug, away.slug, b.dataset.mode, null); };
@@ -139,35 +139,37 @@ function renderResults(view, partial = false) {
 
 function firstLegFrame(home, away) {
   const s = state.played, step = (i) => `<span class="wi-step"><button type="button" data-step="${i}:-1" aria-label="One fewer goal for ${esc(i ? away.name : home.name)}">−</button><b>${s ? s[i] : 0}</b><button type="button" data-step="${i}:1" aria-label="One more goal for ${esc(i ? away.name : home.name)}">+</button></span>`;
-  return `<fieldset class="frame"><legend>First leg</legend><div class="wi-fl"><button type="button" class="chip" id="wi-played" aria-pressed="${!!s}">Already played</button>${s ? `<span class="wi-score">${esc(home.name)} ${step(0)} – ${step(1)} ${esc(away.name)}</span>` : ""}</div>
+  return `<fieldset class="frame"><legend>First leg</legend><div class="wi-fl"><button type="button" class="chip" id="wi-played" aria-pressed="${!!s}">Already played</button>${s ? `<span class="wi-score"><span>${esc(home.name)}</span>${step(0)}<span class="wi-between">–</span>${step(1)}<span>${esc(away.name)}</span></span>` : ""}</div>
     <p class="note">${s ? "The chances cover the second leg, from this first-leg score." : `Enter a first-leg score at ${esc(home.name)} to play only the second leg.`}</p></fieldset>`;
 }
 
 function throughFrame(ko, home, away, mode) {
-  const s = ko.split, tone = (p, ink) => `color-mix(in srgb, var(${ink}) ${p}%, var(--bulb-off))`, reg = mode === "final" ? "in 90 minutes" : "on aggregate";
-  const segs = [[s.team1[0], tone(100, "--amber"), `${home.name} ${reg}`], [s.team1[1], tone(62, "--amber"), `${home.name} in extra time`], [s.team1[2], tone(34, "--amber"), `${home.name} on penalties`],
-    [s.team2[2], tone(34, "--ink-2"), `${away.name} on penalties`], [s.team2[1], tone(62, "--ink-2"), `${away.name} in extra time`], [s.team2[0], tone(100, "--ink-2"), `${away.name} ${reg}`]];
+  const ways = [mode === "final" ? "90 minutes" : "On aggregate", "Extra time", "Penalties"];
+  const side = (name, split, ink) => ways.map((way, i) => ({ name, way, p: split[i], color: `color-mix(in srgb, var(${ink}) ${[100, 62, 34][i]}%, var(--bulb-off))` }));
+  const left = side(home.name, ko.split.team1, "--amber"), right = side(away.name, ko.split.team2, "--ink-2");
+  const segs = [...left, ...right.slice().reverse()];
   const pc = (x) => `${(x * 100).toFixed(x < 0.1 && x > 0 ? 1 : 0)}%`, keys = [...ko.aggregate.keys()].filter((d) => Math.abs(d) <= 4).sort((a, b) => a - b), top = Math.max(...keys.map((d) => ko.aggregate.get(d)));
-  return `<fieldset class="frame"><legend>Who goes through</legend><div class="wi-two">
-    <div><h3>${esc(home.name)} ${pc(ko.p)} · ${esc(away.name)} ${pc(1 - ko.p)}</h3>
-      <div class="wi-split" role="img" aria-label="${segs.map(([p, , t]) => `${t} ${pc(p)}`).join(", ")}">${segs.map(([p, c, t]) => `<i style="width:${p * 100}%;background:${c}" data-tip="${esc(t)}: ${pc(p)}"></i>`).join("")}</div>
-      <ul class="wi-key">${segs.map(([p, c, t]) => `<li><em style="background:${c}"></em>${esc(t)} <b>${pc(p)}</b></li>`).join("")}</ul></div>
+  const key = (list) => `<ul class="wi-key">${list.map(({ p, color, way }) => `<li><em style="background:${color}"></em>${way} <b>${pc(p)}</b></li>`).join("")}</ul>`;
+  return `<fieldset class="frame"><legend>${mode === "final" ? "Who wins" : "Who goes through"}</legend><div class="wi-two">
+    <div><h3 class="ko-head"><span>${esc(home.name)} <b>${pc(ko.p)}</b></span><span>${esc(away.name)} <b>${pc(1 - ko.p)}</b></span></h3>
+      <div class="wi-split">${segs.map(({ p, color, name, way }) => `<i style="width:${p * 100}%;background:${color}" data-tip="${esc(esc(name))} · ${way} ${pc(p)}"></i>`).join("")}</div>
+      <div class="ko-ends">${key(left)}${key(right)}</div></div>
     <div><h3>${mode === "final" ? "Goal difference after 90 minutes" : "Aggregate goal difference"} · ${esc(home.name)}'s side</h3>
       <div class="wi-agg" role="img" aria-label="${keys.map((d) => `${d > 0 ? "+" : ""}${d}: ${pc(ko.aggregate.get(d))}`).join(", ")}">${keys.map((d) => `<div class="${d > 0 ? "w" : d === 0 ? "z" : ""}" data-tip="${d > 0 ? "+" : ""}${d}: ${pc(ko.aggregate.get(d))}"><i style="height:${(ko.aggregate.get(d) / top) * 80}px"></i>${d > 0 ? `+${d}` : d}</div>`).join("")}</div></div></div></fieldset>`;
 }
 
 function forecastFrame(legs, mode) {
-  const g = legs[state.leg], gh = bySlug[g.home], ga = bySlug[g.away], grid = g.raked, m = markets(grid), top = m.top[0][2], pc = (x) => `${Math.round(x * 100)}%`;
+  const g = legs[state.leg], gh = bySlug[g.home], ga = bySlug[g.away], grid = g.raked, m = markets(grid), top = m.top[0][2], pc = pct1;
   const legChips = mode === "legs" ? `<div class="chips wi-legs" role="group" aria-label="Leg">${legs.map((l, i) => `<button type="button" class="chip" data-leg="${i}" aria-pressed="${i === state.leg}"${i === 0 && state.played ? " disabled" : ""}>${i ? "2nd" : "1st"} leg · at ${esc(bySlug[l.home].name)}${i === 0 && state.played ? ` <span>${state.played.join("–")}</span>` : ""}</button>`).join("")}</div>` : "";
   const cell = (i, j) => {
     const p = i === 5 ? grid.slice(5).reduce((s, row) => s + (j === 5 ? row.slice(5).reduce((a, b) => a + b, 0) : row[j]), 0) : j === 5 ? grid[i].slice(5).reduce((a, b) => a + b, 0) : grid[i][j];
     const lbl = `${i === 5 ? "5+" : i}–${j === 5 ? "5+" : j}`;
-    return `<i style="background:${bulb(p, top)}" data-tip="${lbl}: ${(p * 100).toFixed(1)}%" aria-label="${lbl}: ${(p * 100).toFixed(1)}%" role="img">${p >= 0.05 ? Math.round(p * 100) : ""}</i>`;
+    return `<i tabindex="0" style="background:${bulb(p, top)}${p / top > .6 ? ";color:var(--on-accent)" : ""}" data-tip="${lbl}: ${(p * 100).toFixed(1)}%" aria-label="${lbl}: ${(p * 100).toFixed(1)}%" role="img">${p >= 0.05 ? Math.round(p * 100) : ""}</i>`;
   };
   return `<fieldset class="frame"><legend>${mode === "legs" ? "Each leg" : mode === "final" ? "The 90 minutes" : "The forecast"}</legend>${legChips}${mode === "single" || mode === "neutral" ? "" : outcomeBulbs(g.p, gh, ga)}
     <div class="wi-cols">
-      <div><h3>Likeliest scores</h3><ol class="scores">${m.top.map(([i, j, p], k) => `<li class="${k ? "" : "call"}"><span>${i}–${j}</span><i style="width:${Math.round((p / top) * 100)}%"></i><b>${(p * 100).toFixed(0)}%</b></li>`).join("")}</ol></div>
-      <div><h3>Score grid · ${esc(gh.name)} down, ${esc(ga.name)} across</h3><div class="wi-grid"><span></span>${["0", "1", "2", "3", "4", "5+"].map((x) => `<span>${x}</span>`).join("")}${[0, 1, 2, 3, 4, 5].map((i) => `<span>${i === 5 ? "5+" : i}</span>${[0, 1, 2, 3, 4, 5].map((j) => cell(i, j)).join("")}`).join("")}</div></div>
+      <div><h3>Likeliest scores</h3><ol class="scores">${m.top.map(([i, j, p], k) => `<li class="${k ? "" : "call"}"><span>${i}–${j}</span><i style="width:${Math.round((p / top) * 100)}%"></i><b>${pct1(p)}</b></li>`).join("")}</ol></div>
+      <div><h3>Score grid (%) · ${esc(gh.name)} down, ${esc(ga.name)} across</h3><div class="wi-grid"><span></span>${["0", "1", "2", "3", "4", "5+"].map((x) => `<span>${x}</span>`).join("")}${[0, 1, 2, 3, 4, 5].map((i) => `<span>${i === 5 ? "5+" : i}</span>${[0, 1, 2, 3, 4, 5].map((j) => cell(i, j)).join("")}`).join("")}</div></div>
       <div><h3>Goals</h3><dl class="wi-kv">${mode === "single" || mode === "neutral" ? "" : `<dt>Expected goals</dt><dd>${m.exp.map((x) => x.toFixed(2)).join(" – ")}</dd>`}<dt>Over 2.5 goals</dt><dd>${pc(m.over)}</dd><dt>Both teams score</dt><dd>${pc(m.btts)}</dd><dt>${esc(gh.name)} clean sheet</dt><dd>${pc(m.clean[0])}</dd><dt>${esc(ga.name)} clean sheet</dt><dd>${pc(m.clean[1])}</dd></dl></div></div></fieldset>`;
 }
 
@@ -211,5 +213,5 @@ function playIt({ legs, ko, home, away, mode }) {
     else { decided = Math.random() < state.tweaks.pens ? home : away; how = "on penalties"; }
   }
   const boards = legs.map((l, i) => `<div><span class="wi-leg">${mode === "final" ? "Final" : `${i ? "2nd" : "1st"} leg${i === 0 && l.played ? " · played" : ""}`}</span>${board(l.home, l.away, scores[i][0], scores[i][1], `${bySlug[l.home].name} ${scores[i][0]}, ${bySlug[l.away].name} ${scores[i][1]}`)}</div>`).join("");
-  return `<div class="wi-boards">${boards}</div>${extra}<p class="wi-won"><b>${esc(decided.name)}</b> go through ${how}.</p>`;
+  return `<div class="wi-boards">${boards}</div>${extra}<p class="wi-won"><b>${esc(decided.name)}</b> ${mode === "final" ? "win" : "go through"} ${how}.</p>`;
 }
