@@ -187,7 +187,7 @@ def calibration(rows):
 def market_quotes(matches, raw, path):
     try:
         odds = pd.read_csv(path)
-    except (OSError, pd.errors.EmptyDataError):
+    except (OSError, ValueError):
         return {}
     names = {m["id"]: (m["homeTeam"], m["awayTeam"]) for m in raw["matches"]}
     groups = {}

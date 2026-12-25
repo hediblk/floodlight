@@ -18,7 +18,7 @@ const delta = (row, key = "frequency") => {
   const b = base(row, key);
   if (!b?.n) return "–";
   const d = b.model.log_loss - b.log_loss;
-  return `<span class="${d < 0 ? "sc-better" : ""}" title="Model minus ${key === "elo" ? NAME.elo : NAME[key].toLowerCase()}, same ${b.n} fixtures">${d < 0 ? "▲ " : ""}${signed(d, 3, true)}</span>`;
+  return `<span class="${d < 0 ? "sc-better" : ""}" title="Model minus ${key === "elo" ? NAME.elo : NAME[key].toLowerCase()}, same ${b.n} fixtures">${d < 0 ? "▲ " : ""}${signed(d, 3, true)}</span>${b.n < row.n ? ` <small>on ${b.n}</small>` : ""}`;
 };
 
 const xgCalled = (row) => {
@@ -133,7 +133,7 @@ function renderTrackRecord() {
   const market = priced(data);
   const versus = (r, key) => {
     const b = base(r, key);
-    return b?.n ? [dec(b.log_loss, 3), `${delta(r, key)}${b.n < r.n ? ` <small>on ${b.n}</small>` : ""}`] : ["–", "–"];
+    return b?.n ? [dec(b.log_loss, 3), delta(r, key)] : ["–", "–"];
   };
   const prior = (b) => b?.p ? `${b.p.map((p) => `${Math.round(100 * p)}%`).join(" · ")} <small>${b.n} games</small>` : b ? `${b.seasons.length} of 5 seasons loaded` : "–";
   $("sc-baselines").innerHTML = boardTable(
