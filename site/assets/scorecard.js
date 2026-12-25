@@ -5,7 +5,9 @@ const OUTCOMES = ["Home win", "Draw", "Away win"];
 const SPLIT = [["won", "won"], ["level", "level"], ["lost", "lost"], ["unknown"]];
 const KINDS = [["draw", "Draws"], ["upset", "Upsets"], ["missed_draw_call", "Missed draw calls"]];
 const LINE = { model: SERIES[0], frequency: SERIES[1], elo: SERIES[2] };
-const NAME = { model: "Floodlight", frequency: "Prior frequency", elo: "Elo" };
+const NAME = { model: "Floodlight", frequency: "Prior frequency", elo: "Elo", market: "Bookmakers" };
+const base = (row, key) => (key === "market" ? row.market : row.baselines[key]);
+const priced = (card) => card.all.market?.n >= 300;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const kindN = (x, k) => sum(Object.values(x.kinds[k].xg));
 
@@ -13,10 +15,10 @@ let data, competition = "all", cohort = "combined", CW = 600;
 const load = async () => (data ||= await getJSON("scorecard.json"));
 
 const delta = (row, key = "frequency") => {
-  const b = row.baselines[key];
-  if (!b.n) return "–";
+  const b = base(row, key);
+  if (!b?.n) return "–";
   const d = b.model.log_loss - b.log_loss;
-  return `<span class="${d < 0 ? "sc-better" : ""}" title="Model minus ${key === "frequency" ? "prior frequency" : "Elo"}, same ${b.n} fixtures">${d < 0 ? "▲ " : ""}${signed(d, 3, true)}</span>`;
+  return `<span class="${d < 0 ? "sc-better" : ""}" title="Model minus ${key === "elo" ? NAME.elo : NAME[key].toLowerCase()}, same ${b.n} fixtures">${d < 0 ? "▲ " : ""}${signed(d, 3, true)}</span>${b.n < row.n ? ` <small>on ${b.n}</small>` : ""}`;
 };
 
 const xgCalled = (row) => {
@@ -40,11 +42,12 @@ export async function renderScorecardTable(lens = "score") {
     frame.hidden = false;
     const xg = lens === "xg" && card.all.misses;
     $("m-called-note").textContent = xg ? "Called on xG: the favourite out-xG'd its opponent by more than 0.5; level games and games without xG are left out." : "";
+    const market = priced(card);
     const line = (name, row, total = false) => `<tr${total ? ' class="total"' : ""}><td class="club l">${esc(name)}</td><td>${row.n}</td>
-      <td class="lit">${dec(row.model.log_loss, 3)}</td><td>${delta(row)}</td>
+      <td class="lit">${dec(row.model.log_loss, 3)}</td><td>${delta(row)}</td>${market ? `<td>${delta(row, "market")}</td>` : ""}
       <td>${xg ? xgCalled(row) : share(row.called, row.n)}</td></tr>`;
     $("m-published").textContent = `${card.all.n_published} published before kickoff, ${card.all.n - card.all.n_published} reconstructed.`;
-    $("m-record-table").innerHTML = `<thead><tr><th class="club l">Competition</th><th>Played</th><th>Log loss</th><th>vs <a href="#model/benchmarks">historical rates</a></th><th>${xg ? "Called on xG" : "Called"}</th></tr></thead>
+    $("m-record-table").innerHTML = `<thead><tr><th class="club l">Competition</th><th>Played</th><th>Log loss</th><th>vs <a href="#model/benchmarks">historical rates</a></th>${market ? '<th>vs <a href="#model/benchmarks">bookmakers</a></th>' : ""}<th>${xg ? "Called on xG" : "Called"}</th></tr></thead>
       <tbody>${rows.map(([n, r]) => line(n, r)).join("")}${line("All", card.all, true)}</tbody>`;
     $("m-misses").hidden = !card.all.misses;
     if (card.all.misses) $("m-misses").innerHTML = `${esc(missLine(card.all))} <a href="#model/misses">How we miss →</a>`;
@@ -127,16 +130,17 @@ function renderTrackRecord() {
   $("sc-charts").innerHTML = row.n ? `<div>${reliability(row)}</div><div>${rolling(row)}</div>` : `<p class="note">No ${cohort} forecasts have finished yet.</p>`;
   $("misses").innerHTML = misses(row);
   const sources = competition === "all" ? [...Object.entries(data.competitions), ["all", data.all]] : [[competition, entry]];
+  const market = priced(data);
   const versus = (r, key) => {
-    const b = r.baselines[key];
-    return b.n ? [dec(b.log_loss, 3), `${delta(r, key)}${b.n < r.n ? ` <small>on ${b.n}</small>` : ""}`] : ["–", "–"];
+    const b = base(r, key);
+    return b?.n ? [dec(b.log_loss, 3), delta(r, key)] : ["–", "–"];
   };
   const prior = (b) => b?.p ? `${b.p.map((p) => `${Math.round(100 * p)}%`).join(" · ")} <small>${b.n} games</small>` : b ? `${b.seasons.length} of 5 seasons loaded` : "–";
   $("sc-baselines").innerHTML = boardTable(
-    ["Competition", "Games", "Floodlight", "Prior frequency", "Gap", "Elo", "Gap", 'Prior shares <small>home · draw · away</small>'],
+    ["Competition", "Games", "Floodlight", "Prior frequency", "Gap", "Elo", "Gap", ...(market ? ["Bookmakers", "Gap"] : []), 'Prior shares <small>home · draw · away</small>'],
     sources.map(([slug, r]) => {
       const sel = cohort === "combined" ? r : r[cohort];
-      const vals = [sel.n, dec(sel.model.log_loss, 3), ...versus(sel, "frequency"), ...versus(sel, "elo")];
+      const vals = [sel.n, dec(sel.model.log_loss, 3), ...versus(sel, "frequency"), ...versus(sel, "elo"), ...(market ? versus(sel, "market") : [])];
       return `<tr${slug === "all" ? ' class="total"' : ""}><td class="l">${slug === "all" ? "All" : esc(COMPS.find((c) => c.slug === slug).label)}</td>${vals.map((v) => `<td>${v}</td>`).join("")}<td class="l">${slug === "all" ? "" : prior(r.frequency_baseline)}</td></tr>`;
     }), { cls: "sc-vs", leftFirst: true, raw: true });
   $("sc-counts").textContent = "Lower is better for log loss, Brier and RPS.";

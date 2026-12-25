@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from standing_prediction import site_history
 from standing_prediction.defaults import GOAL_CALIBRATION_ARTIFACT
-from standing_prediction.scorecard import combine_entries, fixture_diagnostics, scorecard_entry, scoring_rows, valid_pair
+from standing_prediction.scorecard import combine_entries, fixture_diagnostics, market_quotes, scorecard_entry, scoring_rows, valid_pair
 from standing_prediction.utils import AREA_LEAGUES, COUNTRY_LEAGUES, canonical_team
 
 LEAGUES = [
@@ -862,8 +862,12 @@ def build_site(src, dest, *, history=True):
             print(f"Match notes unavailable for {slug} ({type(exc).__name__}); omitted for this refresh")
         raw, _ = _match_forecasts_payload(src, pfx)
         freq = raw.get("frequency_baseline")
+        matches = exports[f"matches/{slug}"]["matches"]
+        # UCL strengths are fitted on archived prices, so they are no independent benchmark for it.
+        odds = Path("data/odds") / site_history.season_key(comp["season"]) / f"{comp['code']}.csv"
+        market = market_quotes(matches, raw, odds) if comp["kind"] == "league" else {}
         records[slug] = {"season": comp["season"], "generated_at": comp["generated_at"], "frequency_baseline": freq,
-                         **scorecard_entry(scoring_rows(exports[f"matches/{slug}"]["matches"], raw, freq))}
+                         **scorecard_entry(scoring_rows(matches, raw, freq, market))}
     write_json(dest / "scorecard.json", {
         "generated_at": max(c["generated_at"] for c in competitions),
         "competitions": records, "all": combine_entries(list(records.values())),

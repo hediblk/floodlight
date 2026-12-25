@@ -672,6 +672,27 @@ def check_matchups(context, base, site):
     return [f"matchup engine: {f}" for f in failures]
 
 
+def check_bookmakers(context, base, site):
+    path = site / "data/scorecard.json"
+    if not path.exists() or not (card := json.loads(path.read_text()))["all"]["n"]:
+        return []
+    base_record = card["all"]["baselines"]["frequency"]
+    card["all"]["market"] = {**base_record, "n": 300}
+    page = context.new_page()
+    page.route("**/data/scorecard.json*", lambda r: r.fulfill(
+        status=200, content_type="application/json", body=json.dumps(card)))
+    failures = []
+    for route, header in (("#matches", "#m-record-table th:has-text('vs bookmakers')"),
+                          ("#model/scorecard", "#sc-baselines th:text-is('Bookmakers')")):
+        page.goto(base + route)
+        try:
+            page.locator(header).wait_for(state="attached", timeout=8000)
+        except PlaywrightTimeout:
+            failures.append(f"bookmakers {route}: no column")
+    page.close()
+    return failures
+
+
 def check_viewport(width, base, site, origin, pages, backtest_data):
     failures = []
     viewport = VIEWPORTS[width]
@@ -683,7 +704,7 @@ def check_viewport(width, base, site, origin, pages, backtest_data):
         if width == "desktop":
             ctx = browser.new_context(timezone_id="UTC")
             ctx.route(external, lambda r: r.fulfill(status=200, body=""))
-            failures += check_backtest(ctx, base, site, backtest_data) + check_matchups(ctx, base, site)
+            failures += check_backtest(ctx, base, site, backtest_data) + check_matchups(ctx, base, site) + check_bookmakers(ctx, base, site)
             ctx.close()
         bt_fixture = ROOT / "tests/fixtures/backtest.json"
         phone = width == "phone"
