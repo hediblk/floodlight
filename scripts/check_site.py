@@ -18,9 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLE = ["#hero-in h1", "#table tbody tr.row", "#table th.vsm", "#table tbody tr.row td.vsm",
          "#race-moves li, #race-moves[hidden]", "#race-card [data-card=race], #race-frame[hidden]"]
 CARD = "#view-match .mp-hero [data-card=match]"
-MATCH = ["#view-match .mp-hero h1", "#view-match .mp-hero .numeral", "#view-match .mp-fc .scores li", "#view-match .mp-sides tbody tr", CARD]
+MATCH = ["#view-match .mp-hero h1", "#view-match .mp-hero .mp-split .pc:nth-child(3)", "#view-match .mp-fc .scores li", "#view-match .mp-sides tbody tr", CARD]
 AFTER = ["#view-match .mp-hero h1", "#view-match .mp-modes [data-mode=after][aria-pressed=true]", "#view-match .mp-said", "#view-match .mp-vs tbody tr", CARD]
-CHANCES = AFTER + ["#view-match .mp-shots .mp-pitch circle.shot", "#view-match .mp-xgline svg path.xh"]
+CHANCES = AFTER + ["#view-match .mp-shots .mp-pitch circle.shot", "#view-match .mp-xgline .ln path"]
 SQUAD = ["#p-hero h1", "#p-overview[hidden]", "#p-views [data-club-view=squad][aria-current=page]"]
 SQUAD_FILE = ["#p-squad .sq-pitch .sq-dot", "#p-squad .sq-list li", "#p-squad .sq-table tbody tr"]
 SQUAD_USAGE = ["#p-squad .sq-ctl [data-sq-comp][aria-pressed=true]", "#p-squad .sq-dot.used", "#p-squad .sq-hist tbody tr"]
@@ -110,11 +110,11 @@ def routes(data):
 
     index, clubs_data = load("index.json"), load("clubs.json")
     clubs, season, origin = clubs_data["clubs"], clubs_data["season"][:4], max(e["generated_at"] for e in index)
-    found = [("#home", ["#view-home .h-races-list li", "#view-home .h-power tbody tr", "#view-home .h-plot .h-pt"], [], None)]
+    found = [("#home", ["#view-home .h-races-list li", "#view-home .h-power tbody tr", "#h-map .cp-club"], [], None)]
     for slug in COMPETITIONS:
         sels = TABLE + (["#rounds .mrow", "#bracket .tie", "#ko-table tbody tr"] if slug == "champions-league" else [])
         if has_finished(slug):
-            sels.append('#table tbody tr.row td.vsm[title*="finished games with a forecast"]')
+            sels.append('#table tbody tr.row td.vsm[data-tip*="finished games with a forecast"]')
         found.append((f"#{slug}", sels, ["#table tr.row"], "#table tr.detail"))
     for slug, label in (("europa-league", "Europa League"), ("conference-league", "Conference League")):
         table = load(f"standings/{slug}.json")
@@ -178,7 +178,7 @@ def routes(data):
         played = next(((s, m) for s, m in fixtures if m.get("score") and m.get("p") and bool(m.get("published")) == published), None)
         if played:
             slug, match = played
-            label = "Published before kickoff" if published else "Reconstructed:"
+            label = "Published before kickoff" if published else "Reconstructed at 00:00 UTC on match day"
             found.append((f"#matches/{match['kickoff'][:10]}", ["#m-day .mrow", "#m-day .day-head [data-card=round]"],
                           [f'#m-day .mrow[data-c="{slug}"][data-id="{match["id"]}"]'],
                           f'#m-day .panel .call .dim:has-text("{label}")'))
@@ -187,21 +187,21 @@ def routes(data):
     if upcoming := next((f for f in ahead if f[1].get("stakes")), ahead[0] if ahead else None):
         slug, match = upcoming
         notes = note_entry(slug, match)
-        found.append((f"#match/{slug}/{match['id']}", MATCH + (["#view-match .mp-notes h4:has-text('On the line')"] if notes and (notes.get("pre") or notes.get("meetings")) else []), [], None))
+        found.append((f"#match/{slug}/{match['id']}", MATCH + (["#view-match .mp-notes legend:has-text('Form and history')"] if notes and (notes.get("pre") or notes.get("meetings")) else []), [], None))
     done = sorted((f for f in fixtures if "p" in f[1] and "score" in f[1]), key=lambda f: f[1]["kickoff"])
     finished = [next((f for f in reversed(done) if test(f)), None) for test in
                 (lambda f: f[0] != "champions-league", lambda f: f[0] == "champions-league", lambda f: f[1].get("published"))]
     for slug, fid in dict.fromkeys((f[0], f[1]["id"]) for f in finished if f):
         match = next(r for c, r in fixtures if c == slug and r["id"] == fid)
         notes = note_entry(slug, match)
-        sels = AFTER + (["#view-match .mp-notes h4:has-text('What it meant')"] if notes and notes.get("post") else [])
+        sels = AFTER + (["#view-match .mp-notes legend:has-text('What it meant')"] if notes and notes.get("post") else [])
         if match.get("miss"):
             sels += ["#view-match .mp-verdict .m-verdict", "#view-match .mp-rows .m-probs" + (":not(.none)" if match.get("xg_p") else ".none")]
         before = ["#view-match .mp-fc .scores li"]
         if notes and (notes.get("pre") or notes.get("meetings")):
-            before.append("#view-match .mp-notes h4:has-text('On the line')")
+            before.append("#view-match .mp-notes legend:has-text('Form and history')")
         if notes and notes.get("meetings"):
-            before.append("#view-match .mp-meeting-chips .mp-meeting")
+            before.append("#view-match .mp-meetings .mp-meeting time")
         found.append((f"#match/{slug}/{fid}", sels, ["#view-match .mp-modes [data-mode=before]"], before))
     detail = lambda s, m: load(f"match/{load(f'{s}.json')['season'][:4]}/{s}/{m['id']}.json") or {}
     if charted := next((f for f in reversed(done) if f[0] != "champions-league" and detail(*f).get("shots")), None):
@@ -229,11 +229,11 @@ def routes(data):
         if club:
             slug = club.get("league") or "champions-league"
             sels = ["#p-hero h1", "#p-strength .gauge", "#p-tiles .tile", "#p-finish .det", "#club-profile .c-go",
-                    "#p-rating-chart svg", "#p-rating-caption", "#p-goals .pm-xg-table"]
+                    "#p-rating-chart svg", "#p-rating-caption", "#p-xg .pm-xg-table"]
             if has_finished(slug, club["id"]):
                 sels.append("#p-results .pm-chart svg")
             if has_finished(slug, club["id"], "xg"):
-                sels.append("#p-goals .pm-spark svg")
+                sels.append("#p-xg .pm-spark svg")
             acts = []
             if club.get("league") and club.get("ucl"):
                 lg_sel, ucl_sel = f'#p-results [data-pcomp="{club["league"]}"]', '#p-results [data-pcomp="champions-league"]'
@@ -259,7 +259,7 @@ def routes(data):
                        ("#p-squad [data-sq-mode=used]", "#p-squad [data-sq-mode=used][aria-pressed=true]", "#p-squad .sq-table .sq-seen")]))
     if len(clubs) > 1:
         found.append((f"#clubs/{clubs[0]['slug']}/vs/{clubs[1]['slug']}", [
-            "#p-hero h1", "#p-compare optgroup", "#p-compare option:checked", "#p-rating-chart .rating-series.comparison path",
+            "#p-hero h1", "#p-compare optgroup", "#p-compare option:checked", "#p-rating-chart .ln:not(.first) path",
             "#p-strength .rating-compare-tick", "#p-rating-caption"], [], None))
     if load("matchups.json"):
         a, b = clubs[0]["slug"], clubs[1]["slug"]
@@ -467,9 +467,9 @@ def check_backtest_ui(context, base, fixture_path):
             failures.append(f"backtest does not report {msg} separately")
     if "Edge found in-sample" not in page.locator("#bt-overfit").inner_text():
         failures.append("backtest does not flag calibration-only profitability")
-    if "not an untouched strategy holdout" not in page.locator("#bt-results").inner_text():
+    if "2026/27 is a fair test only of a strategy chosen before seeing it" not in page.locator("#bt-results").inner_text():
         failures.append("backtest describes 2026/27 as an untouched strategy holdout")
-    if page.locator("#bt-session-count").inner_text() != "Distinct strategies evaluated this session: 1.":
+    if page.locator("#bt-session-count").inner_text() != "1 strategy tested this session.":
         failures.append("backtest session count does not start with its one completed strategy")
     if not page.locator('[data-view="backtest"]').is_visible():
         failures.append("enabled Backtest hides its tab")
@@ -720,6 +720,7 @@ def check_viewport(width, base, site, origin, pages, backtest_data):
             mock_backtest(page, True, {fx["season"]: fx})
             page.goto(base + "#backtest")
             page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
+            page.locator("#bt-editor > summary").tap()
             page.locator("#bt-advanced > summary").tap()
             if page.evaluate(HORIZONTAL_OVERFLOW):
                 failures.append(f"{width} #backtest: page scrolls horizontally")

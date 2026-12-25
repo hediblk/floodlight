@@ -1,4 +1,4 @@
-import { $, esc, chips, clubName, dayKey, when, utcDate, getJSON, pct1, setStatus, callScore } from "./core.js";
+import { $, esc, chips, clock, clubName, dateText, dayKey, utcDate, getJSON, num, pct1, setStatus, shortDate, callScore } from "./core.js";
 import { isFinalStage, isSemiStage, pairTwoLegs, tieRule, winnerOf } from "./cups.js";
 import { cupBoard, loadExtra, PENDING } from "./matches.js";
 
@@ -21,7 +21,12 @@ export const SUPER_CUPS = [
 
 const matchLink = (m) => `#matches/${dayKey(new Date(m.kickoff))}?comp=${m.comp}`;
 const missingShootout = "Shootout result unavailable";
-const fixtureTime = (m) => m.provisional ? `${utcDate(m.kickoff)} · provisional` : when(m.kickoff);
+const day = { weekday: "short", day: "numeric", month: "short" };
+const kickoff = (m) => m.provisional ? `${utcDate(m.kickoff, day)} · provisional` : dateText(m.kickoff, day) + (m.score ? "" : `, ${clock(m.kickoff)}`);
+const dates = (games) => {
+  const [a, b] = [games[0], games.at(-1)].map((m) => new Date(m.kickoff));
+  return dayKey(a) === dayKey(b) ? shortDate(a) : a.getMonth() === b.getMonth() ? `${a.getDate()}–${shortDate(b)}` : `${shortDate(a)} – ${shortDate(b)}`;
+};
 
 function fixture(m, cls, content) {
   return m.extra ? `<a class="${cls}" href="${matchLink(m)}">${content}</a>` : `<div class="${cls}">${content}</div>`;
@@ -34,27 +39,29 @@ function matchStatus(m) {
   return PENDING[m.status] || "";
 }
 
-function sides(m, values, highlight) {
+function sides(m, values, highlight, routes = []) {
   return ["home", "away"].map((side, i) =>
-    `<span class="tm${highlight === m[side] ? " win" : ""}">${clubName(m[side + "_id"], m[side])}<em>${values[i] ?? ""}</em></span>`
+    `<span class="tm${highlight === m[side] ? " win" : ""}">${clubName(m[side + "_id"], m[side])}<em>${values[i] ?? ""}</em>${routes[i] ? `<small>${routes[i]}</small>` : ""}</span>`
   ).join("");
 }
 
-function game(m, title) {
+const head = (title, date, label) => `<span class="cup-round">${title ? `<b>${title}</b>` : ""}<time>${date}</time><span>${label}</span></span>`;
+const link = (m, text) => `${text}${m.extra ? " →" : ""}`;
+
+function game(m, title = "", routes) {
   let label = matchStatus(m), values = [], highlight = null;
   if (m.score) {
     highlight = winnerOf([m])?.name;
-    label = !highlight ? missingShootout : m.pens ? "Penalties" : m.ended === "AET" ? "After extra time" : "Full time";
+    label = !highlight ? missingShootout : m.pens ? "Penalties" : m.ended === "AET" ? "After extra time" : "";
     values = m.score.map((goals, i) => m.pens ? `${goals} (${m.pens[i]})` : goals);
   } else if (!label && m.ko) {
     const final = m.ko.finalMatch;
-    label = final ? "90 min prediction" : "To advance";
+    label = final ? "Pick, 90 min" : "To advance";
     const [home, away] = final ? callScore(m) : [m.ko.homeP, m.ko.awayP];
     values = final ? [home, away] : [pct1(home), pct1(away)];
     if (home !== away) highlight = home > away ? m.home : m.away;
   }
-  return fixture(m, "tie", `<span class="cup-round">${esc(title)} <span>${label}</span></span>${sides(m, values, highlight)}
-    <span class="cup-date">${fixtureTime(m)}${m.extra ? ' <span aria-hidden="true">→</span>' : ""}</span>`);
+  return fixture(m, "tie", head(title, link(m, kickoff(m)), label) + sides(m, values, highlight, routes));
 }
 
 function twoLegTie(legs, title, winner) {
@@ -71,46 +78,42 @@ function twoLegTie(legs, title, winner) {
     values = [pct1(p), pct1(1 - p)];
     if (p !== 0.5) highlight = p > 0.5 ? a.home : a.away;
   }
-  const links = legs.map((m, i) => {
-    const extra = m.pens ? ` · ${m.pens.join("–")} pens` : m.ended === "AET" ? " AET" : "";
-    const result = m.score ? m.score.join("–") + extra : matchStatus(m) || fixtureTime(m);
-    return fixture(m, "cup-date", `${b ? `Leg ${i + 1} · ` : ""}At ${esc(m.home)}<span>${result}${m.extra ? " →" : ""}</span>`);
+  const links = legs.map((m) => {
+    const extra = m.pens ? ` (${m.pens.join("–")} pens)` : m.ended === "AET" ? " aet" : "";
+    return fixture(m, "cup-date", `At ${esc(m.home)}<span>${link(m, m.score ? m.score.join("–") + extra : matchStatus(m) || kickoff(m))}</span>`);
   });
-  return `<div class="tie"><span class="cup-round">${title} <span>${label}</span></span>
-    ${sides(a, values, highlight)}${links.join("")}</div>`;
+  return `<div class="tie">${head(title, "", label)}${sides(a, values, highlight)}${links.join("")}</div>`;
 }
 
-function finalSlots(winners) {
+function finalSlots(winners, ties) {
   const slots = [0, 1].map((i) => {
-    const winner = winners[i];
-    return `<span class="tm${winner ? " win" : ""}">${winner ? clubName(winner.id, winner.name) : `Winner of semi-final ${i + 1}`}</span>`;
+    const winner = winners[i], tie = ties[i]?.[0];
+    return `<span class="tm${winner ? " win" : ""}">${winner ? clubName(winner.id, winner.name) : tie ? `${esc(tie.home)} or ${esc(tie.away)}` : "To be decided"}</span>`;
   });
-  return `<div class="tie direct"><span class="cup-round">Final</span>${slots.join("")}
-    <span class="cup-date">Fixture to be confirmed</span></div>`;
+  return `<div class="tie direct">${head("Final", "Date to be confirmed", "")}${slots.join("")}</div>`;
 }
 
-function headline(comp, season, { final, status, trophy, round }) {
+function headline(comp, season, { final, status, trophy, name, games }) {
   const winner = final && winnerOf([final]);
   const lead = winner || trophy?.contenders[0];
   let caption, number = "";
   if (winner) {
-    const home = winner.name === final.home;
-    const scores = final.pens || final.score;
-    number = (home ? scores : scores.slice().reverse()).join("–");
-    const how = final.pens ? " on penalties" : final.ended === "AET" ? " after extra time" : "";
-    caption = `<b>Winner${how}</b> · vs ${esc(home ? final.away : final.home)}`;
+    const home = winner.name === final.home, own = (score) => (home ? score : score.slice().reverse()).join("–");
+    number = own(final.score);
+    const how = final.pens ? ` ${own(final.pens)} on penalties` : final.ended === "AET" ? " after extra time" : "";
+    const date = kickoff(final);
+    caption = `Beat <b>${esc(home ? final.away : final.home)}</b>${how} · ${final.extra ? `<a href="${matchLink(final)}">${date} →</a>` : date}`;
   } else if (trophy) {
-    number = `${Math.round(lead.trophy * 100)}<sup>%</sup>`;
-    const path = lead.opp ? `vs ${esc(lead.opp)}` : lead.inFinal ? "In the final" : pct1(lead.final) + " to reach the final";
-    caption = `<b>Trophy favourite</b> · ${path}`;
-  } else if (round) {
-    const left = round.games.filter((m) => !m.score).length;
-    number = left || round.games.length;
-    caption = `<b>${esc(round.name)}</b> · ${number === 1 ? "Tie" : "Ties"} ${left ? "to play" : "played"}`;
+    number = `${num(lead.trophy * 100)}<sup>%</sup>`;
+    caption = lead.opp ? `In the final against <b>${esc(lead.opp)}</b>` : lead.inFinal ? "In the final" : `<b>${pct1(lead.final)}</b> to reach the final`;
+  } else if (status || final || !games.length) {
+    caption = status || `<b>${name}</b>${games.length ? ` · ${dates(games)}` : ""}`;
   } else {
-    caption = status || "Trophy chances unavailable";
+    const left = games.filter((m) => !m.score).length, n = left || games.length;
+    number = `${n}<sup>${n === 1 ? "TIE" : "TIES"}</sup>`;
+    caption = `${left ? "Still to play" : "Played"} in the <b>${esc(name)}</b>`;
   }
-  return `<fieldset class="frame hero${round ? " cup-count" : ""}"><legend>${comp.label} · ${esc(season)}</legend>
+  return `<fieldset class="frame hero"><legend>${comp.label} · ${esc(season)}${lead ? " · Winner" : ""}</legend>
     <div class="hero-in"><div class="who"><h1>${lead ? clubName(lead.id, lead.name, "hero") : comp.label}</h1>
       <p class="caption">${caption}</p></div>${number ? `<div class="numeral on">${number}</div>` : ""}
     </div></fieldset>`;
@@ -121,16 +124,13 @@ function roundDraw(round, previous) {
   const through = new Map();
   for (const m of previous?.games || []) {
     const winner = winnerOf([m]);
-    if (winner) through.set(winner.id ?? winner.name, m);
+    if (!winner) continue;
+    const home = winner.name === m.home, own = (score) => (home ? score : score.slice().reverse()).join("–");
+    through.set(winner.id ?? winner.name, `beat ${esc(home ? m.away : m.home)} ${own(m.score)}${m.pens ? ` (${own(m.pens)} pens)` : m.ended === "AET" ? " aet" : ""}`);
   }
-  const ties = round.games.map((m) => {
-    const tie = game(m, round.name);
-    const path = [through.get(m.home_id ?? m.home), through.get(m.away_id ?? m.away)].filter(Boolean);
-    if (!path.length) return tie;
-    return `<div class="cup-draw"><div class="cup-feeders">${path.map((g) => game(g, previous.name)).join("")}</div>${tie}</div>`;
-  });
-  return `<fieldset class="frame"><legend>${esc(round.name)} · ${ties.length} ${ties.length === 1 ? "tie" : "ties"}</legend>
-    <div class="cup-grid${through.size ? " cup-paths" : ""}">${ties.join("")}</div></fieldset>`;
+  const ties = round.games.map((m) => game(m, "", [through.get(m.home_id ?? m.home), through.get(m.away_id ?? m.away)]));
+  return `<fieldset class="frame"><legend>${esc(round.name)} · ${dates(round.games)}</legend>
+    <div class="cup-grid">${ties.join("")}</div></fieldset>`;
 }
 
 function finals(comp, semis, final, tournaments) {
@@ -146,18 +146,18 @@ function finals(comp, semis, final, tournaments) {
   const status = confirmed ? matchStatus(final) || (final.score && missingShootout)
     : unresolved ? missingShootout : semis.map(matchStatus).find(Boolean);
   const draw = ties.map((legs, i) => {
-    const title = `Semi-final ${i + 1}`;
-    return twoLegs ? twoLegTie(legs, title, winners[i]) : game(legs[0], title);
+    return twoLegs ? twoLegTie(legs, "Semi-final", winners[i]) : game(legs[0], "Semi-final");
   });
-  const html = `<div class="cup-layout">
-    <fieldset class="frame"><legend>${semis.length ? "Road to the final" : final.score ? "Result" : "Fixture"}</legend>
+  // A one-off final that is over says it all in the hero.
+  const html = !semis.length && winnerOf([final]) ? "" : `<div class="cup-layout">
+    <fieldset class="frame"><legend>${semis.length ? "Road to the final" : "Final"}</legend>
       <div class="cup-draw">${draw.length ? `<div class="cup-feeders">${draw.join("")}</div>` : ""}
-        ${final ? game(final, "Final") : finalSlots(winners)}</div>
+        ${final ? game(final, semis.length ? "Final" : "") : finalSlots(winners, ties)}</div>
     </fieldset>
-    ${trophy ? `<fieldset class="frame"><legend>Trophy chances</legend>${cupBoard(trophy)}
-      <p class="note">${final?.p ? `${pct1(final.p[1])} chance of a draw after 90 minutes. ` : ""}${esc(trophy.rules)}.</p></fieldset>` : ""}
+    ${trophy ? `<fieldset class="frame"><legend>Chances</legend>${cupBoard(trophy)}
+      <p class="note">${final?.p ? `Level after 90 minutes: ${pct1(final.p[1])}. ` : ""}${esc(trophy.rules)}.</p></fieldset>` : ""}
   </div>`;
-  return { name: semis.length ? "Semi-finals & final" : "Final", html, status, final, trophy };
+  return { name: semis.length ? "Semi-finals & final" : "Final", html, status, final, trophy, games: confirmed ? [final] : semis };
 }
 
 function cupGames(slug, draw, extra) {
@@ -209,7 +209,7 @@ export async function showCup(comp) {
   const stages = new Map();
   for (const m of games) {
     if (isSemiStage(m.stage) || m === final) continue;
-    const name = m.stage || "Cup ties";
+    const name = (m.stage || "Cup ties").replace("Quarterfinals", "Quarter-finals");
     if (!stages.has(name)) stages.set(name, { name, games: [] });
     stages.get(name).games.push(m);
   }
@@ -219,14 +219,13 @@ export async function showCup(comp) {
   const current = ongoing < 0 ? rounds.length - 1 : ongoing;
   const options = rounds.map((r, i) => [i, r.name]);
   const note = domestic && !draw ? "Only fixtures involving tracked clubs are available." : "";
-  root.innerHTML = `<div id="cup-hero"></div>
+  root.innerHTML = `${headline(comp, extra.season, rounds[current])}
     ${rounds.length > 1 ? `<div class="chips" id="cup-rounds" role="group" aria-label="Round">${chips(options, current, "round")}</div>` : ""}
     <div id="cup-bracket" aria-live="polite"></div>
     ${note ? `<p class="note">${note}</p>` : ""}`;
   function select(i) {
     const round = rounds[i];
-    $("cup-hero").innerHTML = headline(comp, extra.season, round === last ? last : { round });
-    $("cup-bracket").innerHTML = round.html || roundDraw(round, rounds[i - 1]);
+    $("cup-bracket").innerHTML = round.html ?? roundDraw(round, rounds[i - 1]);
   }
   select(current);
   const nav = $("cup-rounds");

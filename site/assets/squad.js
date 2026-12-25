@@ -1,4 +1,4 @@
-import { COMPS, compBySlug, $, esc, dec, getJSON, shortDate, clubName, share, utcDate, chips } from "./core.js";
+import { COMPS, compBySlug, $, esc, dec, getJSON, shortDate, clubName, share, utcDate, chips, tipText } from "./core.js";
 import { pitchLines } from "./match.js";
 
 const LINES = [["GK", "Goalkeepers"], ["DEF", "Defenders"], ["MID", "Midfielders"], ["ATT", "Attackers"], ["", "Position not listed"]];
@@ -48,8 +48,9 @@ export async function showSquad(club, season) {
 
 function render(focus) {
   const { squad, comp } = state, u = comp ? squad.usage[comp] : null;
-  const inXi = new Set(squad.ideal_xi.slots.map((s) => s.player).filter((id) => id != null));
-  $("p-squad").innerHTML = xiFrame(u) + squadTable(squad, inXi, u) + (u ? history(u, inXi) : "");
+  const ids = (xi) => new Set(xi.slots.map((s) => s.player).filter((id) => id != null));
+  const used = state.mode === "used", inXi = ids(squad.ideal_xi), shown = used ? ids(u.most_used_xi) : inXi;
+  $("p-squad").innerHTML = xiFrame(u) + squadTable(squad, shown, u, used) + (u ? history(u, inXi) : "");
   if (focus) $("p-squad").querySelector(focus)?.focus();
 }
 
@@ -79,33 +80,34 @@ function xiFrame(u) {
     const full = p.name, twin = names.filter((n) => n === names[i]).length > 1 && full !== names[i];
     const lbl = twin ? `${full[0]}. ${names[i]}` : names[i], fill = Math.max(0, Math.min(1, mins(p.id)?.share ?? 0)) * 100;
     const mark = u ? `<circle class="sq-track" cx="${s.x}" cy="${s.y}" r="3.6"/>${fill ? `<circle class="sq-fill" cx="${s.x}" cy="${s.y}" r="3.6" pathLength="100" stroke-dasharray="${dec(fill)} 100" transform="rotate(-90 ${s.x} ${s.y})"/>` : ""}` : `<circle cx="${s.x}" cy="${s.y}" r="3.6"/>`;
-    return `<g class="sq-dot${u ? " used" : ""}"><title>${esc(`${s.role} · ${p.name} · EA overall ${ovr(p)}${u ? ` · ${share(mins(p.id)?.share)} of ${compLabel} minutes` : ""}`)}</title>${mark}<text class="sq-ovr" x="${s.x}" y="${s.y + 1.05}">${ovr(p)}</text><text class="sq-name" x="${s.x}" y="${s.y + 7.6}">${esc(lbl.length > 11 ? `${lbl.slice(0, 10)}…` : lbl)}</text></g>`;
+    return `<g class="sq-dot${u ? " used" : ""}" tabindex="0" ${tipText(`${s.role} · ${p.name} · EA overall ${ovr(p)}${u ? ` · ${share(mins(p.id)?.share)} of ${compLabel} minutes` : ""}`)}>${mark}<text class="sq-ovr" x="${s.x}" y="${s.y + 1.05}">${ovr(p)}</text><text class="sq-name" x="${s.x}" y="${s.y + 7.6}">${esc(lbl.length > 11 ? `${lbl.slice(0, 10)}…` : lbl)}</text></g>`;
   }).join("");
   const list = slots.map((s) => {
     const p = byId.get(s.player), ms = u ? `<span class="sq-share">${filled(p) ? `${share(mins(p.id)?.share)}<span class="vh"> of ${esc(compLabel)} minutes</span>` : ""}</span>` : "";
     const cls = [filled(p) ? "" : "empty", u ? "used" : ""].filter(Boolean).join(" ");
     return `<li${cls ? ` class="${cls}"` : ""}><span class="sq-role">${s.role}</span>${filled(p) ? `<span class="sq-who">${esc(p.name)}${observedLabel(p)}</span>${ms}<b><span class="vh">EA overall </span>${ovr(p)}</b>` : `<span class="sq-who">Unfilled: no ${used ? "listed player played" : "rated player listed"} here</span>${ms}<b aria-hidden="true">–</b>`}</li>`;
   }).join("");
+  const headers = `<div class="sq-cols${u ? " used" : ""}"><span>Role</span><span>Player</span>${u ? "<span>Min %</span>" : ""}<span>OVR</span></div>`;
   const ctl = u ? `<div class="sq-ctl"><div class="chips" role="group" aria-label="Competition">${state.comps.map((slug) => { const c = state.squad.usage[slug]; return `<button type="button" class="chip" data-sq-comp="${slug}" aria-pressed="${slug === state.comp}">${esc(compBySlug[slug].label)} <span>${c.covered}/${c.games}<span class="vh"> games covered</span></span></button>`; }).join("")}</div><div class="chips" role="group" aria-label="XI">${chips([["ideal", "Ideal"], ...(canUse(u) ? [["used", "Most used"]] : [])], state.mode, "sq-mode")}</div></div>` : "";
   const why = [];
   if (used) {
     if (missingRoles.length) why.push(`No player with ${compLabel} minutes fills ${missingRoles.join(", ")}.`);
     const ratedXi = xi.slots.map((s) => byId.get(s.player)).filter((p) => rated(p) && p.ea.overall != null);
     const mean = ratedXi.length === 11 ? ratedXi.reduce((t, p) => t + p.ea.overall, 0) / 11 : null;
-    return `<fieldset class="frame sq-xi"><legend>Most used XI · ${esc(compLabel)}</legend>${ctl}<p class="mp-key sq-sum"><span>Formation <b>${esc(xi.formation)}</b></span>${mean == null ? "" : `<span>Mean EA overall <b>${dec(mean)}</b></span>`}<span>Covered <b>${u.covered}/${u.games}</b> games</span></p>
-      <div class="sq-xi-in"><div class="mp-pitch sq-pitch"><svg viewBox="-3 -3 74 111" role="img" aria-label="${esc(`${squad.name}'s most used ${compLabel} XI in a ${xi.formation}, attacking upwards; each ring fills with the player's share of minutes. The same eleven are listed with their roles.`)}"><g class="pitch" transform="matrix(0 -1 1 0 0 105)">${pitchLines(68)}</g>${dots}</svg></div><ol class="sq-list" aria-label="Most used XI, goalkeeper to attack">${list}</ol></div>
+    return `<fieldset class="frame sq-xi"><legend>Most used XI · ${esc(compLabel)}</legend>${ctl}<p class="mp-key sq-sum"><span>Formation <b>${esc(xi.formation)}</b></span>${mean == null ? "" : `<span>Mean EA overall <b>${dec(mean)}</b></span>`}</p>
+      <div class="sq-xi-in"><div class="mp-pitch sq-pitch"><svg viewBox="-3 -3 74 111" role="img" aria-label="${esc(`${squad.name}'s most used ${compLabel} XI in a ${xi.formation}, attacking upwards; each ring fills with the player's share of minutes. The same eleven are listed with their roles.`)}"><g class="pitch" transform="matrix(0 -1 1 0 0 105)">${pitchLines(68)}</g>${dots}</svg></div><div>${headers}<ol class="sq-list" aria-label="Most used XI, goalkeeper to attack">${list}</ol></div></div>
       <p class="note">${[...why, `Rings show the share of minutes, numbers the EA overall (${esc(edition(r.edition))}).`].join(" ")}${minutesNote(state.comp)}</p></fieldset>`;
   }
   if (xi.status === "provisional") why.push(unrated > 0 ? `Provisional: ${unrated} squad ${unrated === 1 ? "player has" : "players have"} no EA rating, so a stronger XI could exist.` : "Provisional: the squad's ratings don't settle every role.");
   else if (xi.status === "insufficient_coverage") why.push("Too few squad players are rated to pick a full XI.");
   if (missingRoles.length) why.push(`No rated player fills ${missingRoles.join(", ")}.`);
   if (u) why.push(`Rings show the share of ${compLabel} minutes.`);
-  return `<fieldset class="frame sq-xi"><legend>Ideal XI · EA ratings</legend>${ctl}<p class="mp-key sq-sum"><span>Formation <b>${esc(xi.formation)}</b></span>${xi.mean_overall == null ? "" : `<span>Mean EA overall <b>${dec(xi.mean_overall)}</b></span>`}<span>Rated <b>${squad.coverage.matched}/${squad.coverage.players}</b> of the squad</span>${u ? `<span>Covered <b>${u.covered}/${u.games}</b> games</span>` : ""}${xi.status === "complete" ? "" : `<span class="sq-plate">${xi.status === "provisional" ? "Provisional" : "Too few rated players"}</span>`}</p>
-    <div class="sq-xi-in"><div class="mp-pitch sq-pitch"><svg viewBox="-3 -3 74 111" role="img" aria-label="${esc(`${squad.name}'s best EA-rated XI in a ${xi.formation}, attacking upwards.${u ? ` Each ring fills with the player's share of ${compLabel} minutes.` : ""} The same eleven are listed with their roles.`)}"><g class="pitch" transform="matrix(0 -1 1 0 0 105)">${pitchLines(68)}</g>${dots}</svg></div><ol class="sq-list" aria-label="Ideal XI, goalkeeper to attack">${list}</ol></div>
+  return `<fieldset class="frame sq-xi"><legend>Ideal XI · EA ratings</legend>${ctl}<p class="mp-key sq-sum"><span>Formation <b>${esc(xi.formation)}</b></span>${xi.mean_overall == null ? "" : `<span>Mean EA overall <b>${dec(xi.mean_overall)}</b></span>`}<span>Rated <b>${squad.coverage.matched}/${squad.coverage.players}</b> of the squad</span>${xi.status === "complete" ? "" : `<span class="sq-plate">${xi.status === "provisional" ? "Provisional" : "Too few rated players"}</span>`}</p>
+    <div class="sq-xi-in"><div class="mp-pitch sq-pitch"><svg viewBox="-3 -3 74 111" role="img" aria-label="${esc(`${squad.name}'s best EA-rated XI in a ${xi.formation}, attacking upwards.${u ? ` Each ring fills with the player's share of ${compLabel} minutes.` : ""} The same eleven are listed with their roles.`)}"><g class="pitch" transform="matrix(0 -1 1 0 0 105)">${pitchLines(68)}</g>${dots}</svg></div><div>${headers}<ol class="sq-list" aria-label="Ideal XI, goalkeeper to attack">${list}</ol></div></div>
     <p class="note">Assumes everyone is available. ${why.join(" ")} ${esc(edition(r.edition))} ratings, ${esc(utcDate(r.snapshot_date.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }))}.</p></fieldset>`;
 }
 
-function squadTable(squad, inXi, u) {
+function squadTable(squad, inXi, u, used) {
   const obs = squad.roster.observed_at, at = new Date(obs);
   const ageOn = (dob) => { if (!dob) return null; const [y, m, d] = dob.split("-").map(Number); return at.getUTCFullYear() - y - (at.getUTCMonth() + 1 < m || (at.getUTCMonth() + 1 === m && at.getUTCDate() < d) ? 1 : 0); };
   const extra = !u ? [] : [["ST", "Starts"], ["SUB", "Substitute appearances"], ["MIN", "Minutes"], ["MIN%", "Share of available minutes"], ...(state.comp === "champions-league" ? [] : [["xG90", "Shot xG per 90 minutes"], ["xA90", "Expected assists per 90 minutes"]])];
@@ -120,12 +122,12 @@ function squadTable(squad, inXi, u) {
   const tables = LINES.map(([key, label]) => [key, label, squad.players.filter((p) => lineOf(p) === key).sort((a, b) => (rated(b) ? b.ea.overall : -1) - (rated(a) ? a.ea.overall : -1) || a.name.localeCompare(b.name))]).filter(([, , rs]) => rs.length).map(([key, label, rows]) => {
     const faces = FACES[key === "GK" ? "GK" : "out"];
     const body = rows.map((p) => {
-      const xi = inXi.has(p.id) ? '<span class="sq-mark" title="In the ideal XI" aria-hidden="true">XI</span><span class="vh">Ideal XI: </span>' : '<span class="sq-mark none" aria-hidden="true"></span>';
-      const head = `<th scope="row" class="l sq-player" title="${esc(p.name)}">${xi}<span class="sq-nm">${esc(p.name)}</span>${observedLabel(p)}</th>`, age = ageOn(p.dob) ?? "–";
+      const xi = inXi.has(p.id) ? '<span class="sq-mark" data-tip="In the ${used ? "most used" : "ideal"} XI" aria-hidden="true">XI</span><span class="vh">${used ? "Most used" : "Ideal"} XI: </span>' : '<span class="sq-mark none" aria-hidden="true"></span>';
+      const head = `<th scope="row" class="l sq-player">${xi}<span class="sq-nm">${esc(p.name)}</span>${observedLabel(p)}</th>`, age = ageOn(p.dob) ?? "–";
       if (!rated(p)) return `<tr class="unrated">${head}<td>–</td><td>${age}</td><td class="l">–</td>${uCells(p)}<td class="l sq-nr" colspan="6">not rated${p.status === "ambiguous" ? " · EA match unclear" : ""}</td></tr>`;
-      return `<tr>${head}<td class="sq-ovr-c">${p.ea.overall}</td><td>${age}</td><td class="l sq-pos" title="${esc(p.ea.positions.join(" "))}">${esc(p.ea.positions.join(" "))}</td>${uCells(p)}${STATS.map((k) => { const v = p.ea[k]; return `<td${v == null ? "" : v >= 80 ? ' class="b"' : v < 60 ? ' class="off"' : ""}>${v ?? "–"}</td>`; }).join("")}</tr>`;
+      return `<tr>${head}<td class="sq-ovr-c">${p.ea.overall}</td><td>${age}</td><td class="l sq-pos">${esc(p.ea.positions.join(" "))}</td>${uCells(p)}${STATS.map((k) => { const v = p.ea[k]; return `<td${v == null ? "" : v >= 80 ? ' class="b"' : v < 60 ? ' class="off"' : ""}>${v ?? "–"}</td>`; }).join("")}</tr>`;
     }).join("");
-    return `<h3 class="dgroup">${label} <span>${rows.length}</span></h3><table class="board sq-table${u ? " used" : ""}">${cols}<thead><tr><th scope="col" class="l sq-player">Player</th><th scope="col"><abbr title="EA overall">OVR</abbr></th><th scope="col">Age</th><th scope="col" class="l">EA pos</th>${extra.map(([a, t], i) => `<th scope="col"${i ? "" : ' class="sq-u0"'}><abbr title="${t}">${a}</abbr></th>`).join("")}${faces.map(([a, t]) => `<th scope="col"><abbr title="${t}">${a}</abbr></th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
+    return `<h3 class="dgroup">${label} <span>${rows.length}</span></h3><table class="board sq-table${u ? " used" : ""}">${cols}<thead><tr><th scope="col" class="l sq-player">Player</th><th scope="col"><abbr tabindex="0" data-tip="EA overall">OVR</abbr></th><th scope="col">Age</th><th scope="col" class="l">EA pos</th>${extra.map(([a, t], i) => `<th scope="col"${i ? "" : ' class="sq-u0"'}><abbr tabindex="0" data-tip="${t}">${a}</abbr></th>`).join("")}${faces.map(([a, t]) => `<th scope="col"><abbr tabindex="0" data-tip="${t}">${a}</abbr></th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
   }).join("");
   const seen = squad.players.filter((p) => p.status === "observed").length;
   return `<fieldset class="frame sq-squad"><legend>Squad · EA ratings${u ? ` and ${esc(compBySlug[state.comp].label)} minutes` : ""}</legend><div class="scroll sq-scroll">${tables}</div>
@@ -135,20 +137,20 @@ function squadTable(squad, inXi, u) {
 function history(u, inXi) {
   const { byId, opponents } = state, compLabel = compBySlug[state.comp].label;
   let prev = null;
-  const rows = [...(u.games_list || [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((g) => {
+  const games = u.games_list || [], missing = games.filter((g) => g.status === "missing").length;
+  const rows = games.filter((g) => g.status !== "missing").sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((g) => {
     const st = g.starters || [];
     let rot = "–";
     if (st.length === 11) { if (prev) { const ch = st.filter((id) => !prev.includes(id)).length; rot = ch ? `${ch} change${ch === 1 ? "" : "s"}` : "Unchanged"; } prev = st; }
     else if (g.status === "partial") rot = "Starters not all identified";
-    const who = opponents.get(g.opponent_id), heat = state.comp === "champions-league" && g.status !== "missing";
-    const link = `<a class="sq-go" href="#match/${state.comp}/${g.fixture_id}" aria-label="${esc(`Match page${heat ? " and heatmap" : ""}${who ? ` against ${who}` : ""}`)}">${heat ? "Heatmap " : ""}→</a>`;
+    const who = opponents.get(g.opponent_id), heat = state.comp === "champions-league";
+    const link = `<a class="sq-go" href="#match/${state.comp}/${g.fixture_id}" aria-label="${esc(`Match page${heat ? " and heatmap" : ""}${who ? ` against ${who}` : ""}`)}">${heat ? "Heatmap" : "Match"} →</a>`;
     const date = `<td class="l sq-h-date">${esc(shortDate(g.kickoff))}</td><td class="l sq-h-opp">${who ? clubName(g.opponent_id, who, "inline") : "Unknown opponent"}</td>`;
-    if (g.status === "missing") return `<tr class="missing">${date}<td class="l sq-nr" colspan="3">No match sheet for this game</td><td class="sq-h-go">${link}</td></tr>`;
     const known = st.map((id) => byId.get(id)), ord = (p) => LINES.findIndex(([k]) => k === (p ? lineOf(p) : ""));
-    const strip = known.map((p, i) => ({ p, id: st[i] })).sort((a, b) => ord(a.p) - ord(b.p)).map(({ p, id }) => `<i class="${p ? (inXi.has(id) ? "on" : "") : "unk"}" title="${esc(p ? p.name : "Not in the current squad")}"></i>`).join("") + '<i class="unk"></i>'.repeat(Math.max(0, 11 - st.length));
+    const strip = known.map((p, i) => ({ p, id: st[i] })).sort((a, b) => ord(a.p) - ord(b.p)).map(({ p, id }) => `<i class="${p ? (inXi.has(id) ? "on" : "") : "unk"}" ${tipText(p ? p.name : "Not in the current squad")}></i>`).join("") + '<i class="unk"></i>'.repeat(Math.max(0, 11 - st.length));
     const spoken = `Starters: ${known.map((p) => (p ? p.name : "a player not in the current squad")).join(", ")}${st.length < 11 ? `; ${11 - st.length} not identified` : ""}.`;
     return `<tr>${date}<td class="l"><span class="sq-strip" aria-hidden="true">${strip}</span><span class="vh">${esc(spoken)}</span></td><td>${g.ideal_started ?? "–"}/11</td><td class="sq-h-rot">${rot}</td><td class="sq-h-go">${link}</td></tr>`;
   }).reverse().join("");
-  return `<fieldset class="frame sq-hist"><legend>XI history · ${esc(compLabel)}</legend><div class="scroll"><table class="board sq-htable"><thead><tr><th scope="col" class="l">Date</th><th scope="col" class="l">Opponent</th><th scope="col" class="l">Starters</th><th scope="col"><abbr title="Ideal-XI players starting">Ideal</abbr></th><th scope="col">Rotation</th><th scope="col"><span class="vh">Match page</span></th></tr></thead><tbody>${rows || `<tr><td class="l sq-nr" colspan="6">No ${esc(compLabel)} games played yet.</td></tr>`}</tbody></table></div>
-    <p class="note">Lit dots are in the ideal XI; dashed ones were not identified. Rotation counts changes since the last fully identified XI.</p></fieldset>`;
+  return `<fieldset class="frame sq-hist"><legend>XI history · ${esc(compLabel)}</legend><div class="scroll"><table class="board sq-htable"><thead><tr><th scope="col" class="l">Date</th><th scope="col" class="l">Opponent</th><th scope="col" class="l">Starters</th><th scope="col"><abbr tabindex="0" data-tip="Ideal-XI players starting">Ideal</abbr></th><th scope="col">Rotation</th><th scope="col"><span class="vh">Match page</span></th></tr></thead><tbody>${rows || `<tr><td class="l sq-nr" colspan="6">${missing ? "No match sheets yet." : "No games played yet."}</td></tr>`}</tbody></table></div>
+    <p class="note">${missing && rows ? `${missing} missing match sheet${missing === 1 ? "" : "s"}. ` : ""}Lit dots mark the ideal XI. Dashed dots mark unknown starters. Rotation compares complete lineups.</p></fieldset>`;
 }

@@ -1,4 +1,4 @@
-import { crestPath, pct, pct1, dec, xgBy, outcome, pick, utcDate } from "./core.js";
+import { crestPath, num, pct, pct1, dec, xgBy, outcome, pick, utcDate } from "./core.js";
 
 const SIZES = { portrait: [1080, 1350], landscape: [1200, 675] }, SITE = "floodlightstats.com";
 const TOKENS = ["bg", "bulb-off", "rule", "rule-2", "ink", "ink-2", "dim", "amber", "amber-t", "red", "green", "green-t", "draw", "sign", "mono"];
@@ -34,26 +34,25 @@ function onChances([a, b]) {
 }
 
 export function matchCard(m, o) {
-  const labels = OUT(m), crests = [m.home_id, m.away_id];
+  const labels = OUT(m), crests = [m.home_id, m.away_id], made = note(`${m.score && !m.published ? "Reconstructed" : "Forecast made"} ${utcDate(m.at)}, ${kTime(m.at)}.`);
   if (o.mode !== "after") {
-    const fav = pick(m.p), [h, a, p] = m.top[0];
+    const [race, range] = (o.stake || "").split(": ");
     return {
       file: fileName(m.home, m.away, m.kickoff.slice(0, 10), "preview"), legend: o.legend, crests,
-      hero: [text(`${o.pending ? `${o.pending} · was set for ` : ""}${kDay(m.kickoff)} · ${kTime(m.kickoff)}`, { center: true, caps: true }), teams(m), numeral(labels[fav], [[Math.round(m.p[fav] * 100)], ["%", 0.3, true]])],
-      detail: [heading("The forecast"), bulbs(m.p, labels), rows([["Expected goals", pair(m.exp, 1)], ["Most likely score", `${h}–${a} · ${pct1(p)}`]]), o.stake ? tag("Stakes", o.stake) : null, note(`Forecast from the model run of ${utcDate(m.at)}, ${kTime(m.at)}.`)],
+      hero: [text(`${o.pending ? `${o.pending} · was set for ` : ""}${kDay(m.kickoff)} · ${kTime(m.kickoff)}`, { center: true, caps: true }), teams(m), chances(m.p)],
+      detail: [heading("Likeliest scores"), rows(m.top.slice(0, 3).map(([h, a, p]) => [`${h}–${a}`, pct1(p)])), rows([["Expected goals", pair(m.exp, 1)]]), range ? tag(race, `${range} by result`) : null, made],
       sources: "Fixtures: football-data.org · xG: Understat, ESPN · Forecast: Floodlight model",
     };
   }
-  const actual = outcome(m.score), hit = pick(m.p) === actual;
+  const actual = outcome(m.score), hit = pick(m.p) === actual, [word, clause] = (o.verdict || (hit ? "Called" : "Missed")).split("; ");
   return {
     file: fileName(m.home, m.away, m.kickoff.slice(0, 10), "full-time"), legend: o.legend, crests,
-    hero: [text(`Full time · ${kDay(m.kickoff)}`, { center: true, caps: true }), teams(m), numeral("Final score", [[`${m.score[0]}–${m.score[1]}`]])],
+    hero: [text(`Full time · ${kDay(m.kickoff)}`, { center: true, caps: true }), teams(m), numeral("", [[`${m.score[0]}–${m.score[1]}`]])],
     detail: [
       heading(`Our forecast · ${m.published ? "published before kickoff" : "reconstructed"}`), bulbs(m.p, labels, actual),
-      lamp(hit, hit ? "Called" : "Missed", `${labels[actual]} had ${pct1(m.p[actual])}`), o.verdict ? text(o.verdict, { color: "ink" }) : null,
-      heading("From match xG, not a forecast"), m.xg ? bulbs(m.xg_p || onChances(m.xg), labels, -1, true) : note("No xG for this game, so no on-chances line."),
-      rows([["Expected goals before kickoff", pair(m.exp, 1)], ...(m.xg ? [[`Shot xG (${xgBy(m)})`, pair(m.xg, 2)]] : [])]),
-      note((m.published ? `Published before kickoff, from the model run of ${utcDate(m.at)}, ${kTime(m.at)}.` : "Reconstructed: forecast as of 00:00 UTC on match day, from results before then.") + (m.xg ? " On-chances shares treat each side's xG as the mean of a Poisson." : "")),
+      lamp(hit, word, clause || ""), rows([["Expected goals", pair(m.exp, 1)]]),
+      ...(m.xg ? [heading("From match xG"), bulbs(m.xg_p || onChances(m.xg), labels, -1, true), rows([[`xG (${xgBy(m)})`, pair(m.xg, 2)]])] : []),
+      m.published ? made : note("Uses only results from before match day."),
     ],
     sources: `Results: football-data.org${m.xg ? ` · xG: ${xgBy(m)}` : ""} · Forecast: Floodlight model`,
   };
@@ -65,26 +64,25 @@ export function roundCard(games, { day, scope }) {
   const ll = (ls, k) => ls.reduce((t, r) => t - Math.log(Math.max(1e-12, r.m[k][r.actual])), 0) / ls.length;
   const [model, elo] = rated.length ? [ll(rated, "p"), ll(rated, "elo")] : [ll(rs, "p"), null];
   const best = rs.reduce((a, b) => (b.given > a.given ? b : a)), upsets = rs.filter((r) => r.kind === "upset"), worst = upsets.length ? upsets.reduce((a, b) => (b.given < a.given ? b : a)) : null;
-  const pub = rs.filter((r) => r.m.published).length, said = (r) => `${OUT(r.m)[r.actual]} had ${pct1(r.given)}`;
+  const pub = rs.filter((r) => r.m.published).length, said = (r) => `We gave ${[r.m.home, "the draw", r.m.away][r.actual]} ${pct1(r.given)}`;
   return {
     file: fileName(day.key, scope, "round"), legend: `How we did · ${scope}`, crests: [best, worst].filter(Boolean).flatMap((r) => [r.m.home_id, r.m.away_id]),
-    hero: [text(day.label, { center: true, caps: true }), numeral("Called right", [[cnt("called")], [`/${n}`, 0.45, false, "ink-2"]]), dots(rs.map((r) => r.kind))],
+    hero: [text(day.label, { center: true, caps: true }), numeral("Called", [[cnt("called")], [`/${n}`, 0.45, false, "ink-2"]]), dots(rs.map((r) => r.kind))],
     detail: [
-      heading("Misses"), rows([["Draws · the favourite drew", String(cnt("draw"))], ["Upsets · the favourite lost", String(cnt("upset"))]]),
-      heading("Log loss · lower is better"), rows([["Floodlight", dec(model, 3), elo != null && model <= elo], ...(elo != null ? [["Elo", dec(elo, 3), elo < model]] : []), ["Uniform guess", "1.099"]]),
-      game("Best call", best.m, said(best)), worst ? game("Biggest upset", worst.m, said(worst)) : text("No upsets: every miss was a draw.", { size: 24, color: "ink-2" }),
-      note(`${pub} of ${n} forecast${n === 1 ? "" : "s"} published before kickoff, the rest reconstructed from results before match day.${rated.length < n ? ` Elo compared on ${rated.length} of ${n} games.` : ""}`),
+      heading("Log loss · lower is better"), rows([["Floodlight", dec(model, 3), elo != null && model <= elo], ...(elo != null ? [["Elo", dec(elo, 3), elo < model]] : []), ["Equal chances", "1.099"]]),
+      game("Best call", best.m, said(best)), worst ? game("Biggest upset", worst.m, said(worst)) : cnt("draw") ? text("No upsets: every miss was a draw.", { size: 24 }) : null,
+      note(`${pub === n ? "Forecasts published before kickoff." : pub ? `${pub} of ${n} forecasts published before kickoff, the rest reconstructed.` : "Forecasts reconstructed from results before match day."}${rated.length && rated.length < n ? ` Log loss covers the ${rated.length} games with an Elo forecast.` : ""}`),
     ],
     sources: "Results: football-data.org · Forecasts: Floodlight model and its Elo ratings",
   };
 }
 
 export function raceCard({ name, slug, date, runs, since, races }) {
-  const [first] = races, lead = first.rows[0];
+  const [first] = races, lead = first.rows[0], arrows = since && races.some((r) => r.rows.some(swung));
   return {
     file: fileName(slug, date, "race"), legend: `${name} · The race`, crests: races.flatMap((r) => r.rows.map((x) => x.id)),
-    hero: [text(`${date} · ${runs}`, { center: true, caps: true }), lead ? numeral(`${lead.name} · ${first.label}`, [[Math.round(lead.now)], ["%", 0.3, true]], first.red ? "red" : "amber") : null, heading(first.label), race(first, since)],
-    detail: [...races.slice(1).flatMap((r) => [heading(r.label), race(r, since)]), note(since ? `Arrows give the change since ${since}; under 3 points shows as –. Green is good news for that club, red bad.` : "No frozen Monday to compare with yet, so no changes are shown.")],
+    hero: [text(`${date} · ${runs}`, { center: true, caps: true }), lead ? numeral(`${lead.name} · ${first.label}`, [[num(lead.now)], ["%", 0.3, true]], first.red ? "red" : "amber") : null, heading(first.label), race(first, arrows)],
+    detail: [...races.slice(1).flatMap((r) => [heading(r.label), race(r, arrows)]), arrows ? note(`Arrows show changes of 3 points or more since ${since}.`) : null],
     sources: "Results: football-data.org · xG: Understat, ESPN · Chances: Floodlight model",
   };
 }
@@ -125,12 +123,14 @@ async function draw(card, size) {
 
 function column(blocks, { x, y, w, h }, s) {
   blocks = blocks.filter(Boolean);
-  const gap = 30, need = (k) => blocks.reduce((t, b) => t + b.h(w, k), 0) + gap * k * (blocks.length - 1);
+  // A heading sits closer to what it names than to the block above it.
+  const gap = 30, after = blocks.map((b, i) => (i === blocks.length - 1 ? 0 : b.tight ? 0.3 : 1)), gaps = after.reduce((a, b) => a + b, 0);
+  const need = (k) => blocks.reduce((t, b) => t + b.h(w, k), 0) + gap * k * gaps;
   for (let i = 0; i < 4 && need(s) > h; i++) s *= (h / need(s)) * 0.99;
   const hs = blocks.map((b) => b.h(w, s)), sum = hs.reduce((a, b) => a + b, 0);
-  const spread = blocks.length > 1 ? Math.min(gap * s * 2.2, (h - sum) / (blocks.length - 1)) : 0;
-  let at = y + Math.max(0, (h - sum - spread * (blocks.length - 1)) / 2);
-  blocks.forEach((b, i) => { b.draw(x, at, w, s); at += hs[i] + spread; });
+  const spread = gaps ? Math.min(gap * s * 2.2, (h - sum) / gaps) : 0;
+  let at = y + Math.max(0, (h - sum - spread * gaps) / 2);
+  blocks.forEach((b, i) => { b.draw(x, at, w, s); at += hs[i] + spread * after[i]; });
 }
 
 function fit(str, { size, weight = 400, sign = false, track = 0, max = Infinity }) {
@@ -173,7 +173,7 @@ function note(str, size = 21) {
   };
   return { h: (w, s) => lines(w, s).length * size * s * 1.5, draw: (x, y, w, s) => lines(w, s).forEach((l, i) => put(l, x, y + size * s * (1.1 + 1.5 * i), { size: size * s, color: "dim", max: w })) };
 }
-const heading = (str) => ({ h: (w, s) => 46 * s, draw(x, y, w, s) { const wd = put(str, x, y + 30 * s, { size: 26 * s, weight: 800, sign: true, track: 0.2, caps: true, color: "ink-2", max: w - 40 * s }); line(x + wd + 14 * s, y + 21 * s, x + w, y + 21 * s, T.rule); } });
+const heading = (str) => ({ tight: true, h: (w, s) => 46 * s, draw(x, y, w, s) { const wd = put(str, x, y + 30 * s, { size: 26 * s, weight: 800, sign: true, track: 0.2, caps: true, color: "ink-2", max: w - 40 * s }); line(x + wd + 14 * s, y + 21 * s, x + w, y + 21 * s, T.rule); } });
 const teams = (m) => ({
   h: (w, s) => 226 * s,
   draw(x, y, w, s) {
@@ -183,13 +183,25 @@ const teams = (m) => ({
   },
 });
 const numeral = (label, parts, color = "amber") => ({
-  h: (w, s) => 275 * s,
+  h: (w, s) => (label ? 275 : 230) * s,
   draw(x, y, w, s) {
+    if (!label) y -= 45 * s;
     put(label, x + w / 2, y + 30 * s, { size: 30 * s, weight: 800, sign: true, track: 0.2, caps: true, color: "ink-2", align: "center", max: w });
     const widths = (px) => parts.map(([t, k = 1]) => fit(t, { size: px * k, weight: 900, sign: true }).width);
     let px = 250 * s; const tot = widths(px).reduce((a, b) => a + b, 0); if (tot > w) px *= w / tot;
     const ws = widths(px); let at = x + (w - ws.reduce((a, b) => a + b, 0)) / 2; const base = y + 255 * s;
     parts.forEach(([t, k = 1, raised = false, c = color], i) => { put(t, at, raised ? base - px * 0.5 : base, { size: px * k, weight: 900, sign: true, color: c }); at += ws[i]; });
+  },
+});
+const chances = (p) => ({
+  h: (w, s) => 202 * s,
+  draw(x, y, w, s) {
+    const cw = w / 3;
+    p.forEach((v, i) => {
+      const cx = x + cw * (i + .5);
+      put(["Home win", "Draw", "Away win"][i], cx, y + 34 * s, { size: 29 * s, weight: 800, sign: true, track: .12, caps: true, color: "dim", align: "center" });
+      put(pct1(v), cx, y + 184 * s, { size: 136 * s, weight: 900, sign: true, color: v === Math.max(...p) ? "amber" : "ink-2", align: "center", max: cw - 44 * s });
+    });
   },
 });
 const bulbs = (p, labels, actual = -1, plain = false) => ({
@@ -198,10 +210,10 @@ const bulbs = (p, labels, actual = -1, plain = false) => ({
     const top = Math.max(...p), cw = w / 3;
     p.forEach((v, i) => {
       const cx = x + cw * i + cw / 2;
-      if (i === actual) { ctx.strokeStyle = T["ink-2"]; ctx.lineWidth = 2; ctx.strokeRect(x + cw * i + 6 * s, y, cw - 12 * s, 150 * s); }
-      if (!plain) circle(cx, y + 38 * s, 22 * s, bulbColor(v, top));
-      put(pct1(v), cx, y + (plain ? 56 : 100) * s, { size: 44 * s, weight: 700, color: v === top && !plain ? "ink" : "ink-2", align: "center", max: cw - 20 * s });
-      put(labels[i], cx, y + (plain ? 94 : 134) * s, { size: 22 * s, weight: 800, sign: true, track: 0.12, caps: true, color: "dim", align: "center", max: cw - 24 * s });
+      if (i === actual) line(x + cw * i + 6 * s, y + 149 * s, x + cw * (i + 1) - 6 * s, y + 149 * s, T["ink-2"]);
+      if (!plain) circle(cx, y + 34 * s, 18 * s, bulbColor(v, top));
+      put(pct1(v), cx, y + (plain ? 56 : 102) * s, { size: 44 * s, weight: 700, color: v === top && !plain ? "ink" : "ink-2", align: "center", max: cw - 20 * s });
+      put(labels[i], cx, y + (plain ? 94 : 134) * s, { size: 22 * s, weight: 800, sign: true, track: 0.12, caps: true, color: "dim", align: "center", max: cw - 40 * s });
     });
   },
 });
@@ -249,7 +261,8 @@ const game = (label, m, detail) => ({
     crest(m.away_id, x + c + 26 * s + wd, y + 38 * s, c); put(detail, x, y + 118 * s, { size: 24 * s, color: "ink-2", max: w });
   },
 });
-const race = (r, since) => ({
+const swung = (t) => t.d != null && Math.abs(t.d) >= 3;
+const race = (r, arrows) => ({
   h: (w, s) => Math.max(1, r.rows.length) * 56 * s,
   draw(x, y, w, s) {
     if (!r.rows.length) return put(r.empty, x, y + 36 * s, { size: 24 * s, color: "dim", max: w });
@@ -257,12 +270,12 @@ const race = (r, since) => ({
       const ry = y + i * 56 * s;
       crest(t.id, x, ry + 8 * s, 38 * s);
       put(t.name, x + 54 * s, ry + 40 * s, { size: 34 * s, weight: 800, sign: true, caps: true, max: w - 304 * s });
-      put(pct(t.now), x + w - 130 * s, ry + 40 * s, { size: 30 * s, weight: 700, align: "right", color: i || r.place ? "ink" : r.red ? "red" : "amber" });
-      if (since && t.d != null && Math.abs(t.d) >= 3) {
-        const col = (t.d > 0) !== r.red ? "green-t" : "red", up = t.d > 0, tx = x + w - 108 * s, ty = ry + 36 * s, sz = 16 * s;
+      put(pct(t.now), x + w - (arrows ? 130 * s : 0), ry + 40 * s, { size: 30 * s, weight: 700, align: "right", color: i || r.place ? "ink" : r.red ? "red" : "amber" });
+      if (arrows && swung(t)) {
+        const col = (t.d > 0) !== r.red ? "green-t" : "red", up = t.d > 0, sz = 16 * s;
+        const tx = x + w - put(String(Math.abs(t.d)), x + w, ry + 39 * s, { size: 26 * s, weight: 700, align: "right", color: col }) - sz * 1.15 - 8 * s, ty = ry + 38 * s;
         ctx.fillStyle = T[col]; ctx.beginPath(); ctx.moveTo(tx, up ? ty : ty - sz); ctx.lineTo(tx + sz * 1.15, up ? ty : ty - sz); ctx.lineTo(tx + sz * 0.575, up ? ty - sz : ty); ctx.fill();
-        put(`${up ? "+" : "−"}${Math.abs(t.d)}`, x + w, ry + 39 * s, { size: 26 * s, weight: 700, align: "right", color: col });
-      } else if (since) put("–", x + w, ry + 39 * s, { size: 26 * s, align: "right", color: "dim" });
+      } else if (arrows) put("–", x + w, ry + 39 * s, { size: 26 * s, align: "right", color: "dim" });
       line(x, ry + 55 * s, x + w, ry + 55 * s, T["rule-2"]);
     });
   },

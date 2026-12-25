@@ -28,9 +28,11 @@ export const signed = (v, d = 1, plusZero = false) => `${v < 0 ? "−" : v > 0 |
 export const share = (v, n = 1) => (v == null || !n ? "–" : `${Math.round((100 * v) / n)}%`);
 
 export const dayMs = (iso) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+// en-GB shortens September to four letters; every other month gets three.
+export const dateText = (d, opts) => new Date(d).toLocaleString("en-GB", opts).replace(/\bSept\b/, "Sep");
 export const utcDate = (iso, opts = { day: "numeric", month: "short" }) =>
-  new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" }).replace("Sept", "Sep");
-export const when = (iso) => `${new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+  dateText(iso.length === 10 ? `${iso}T00:00:00Z` : iso, { ...opts, timeZone: "UTC" });
+export const when = (iso) => `${dateText(iso, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
 export function ago(iso) {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
   if (mins < 60) return `${mins} min ago`;
@@ -41,7 +43,7 @@ export const clock = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: 
 export const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const parseDay = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d); };
 export const shiftDay = (key, n) => { const d = parseDay(key); d.setDate(d.getDate() + n); return dayKey(d); };
-export const shortDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+export const shortDate = (iso) => dateText(iso, { day: "numeric", month: "short" });
 
 export const mondayOf = (iso) => {
   const d = new Date(iso);
@@ -55,11 +57,14 @@ export function bulb(p, top, min = 0) {
   return p < min || t < 0.02 ? "var(--bulb-off)" : `color-mix(in srgb, var(--amber) ${Math.round(t * 100)}%, var(--bulb-off))`;
 }
 
+// data-tip holds HTML inside an attribute, so plain text is escaped twice.
+export const tipText = (s) => `data-tip="${esc(esc(s))}"`;
+
 export function moveBadge(d, { good = d > 0, digits = 0, label = "", plus = false, suffix = "", min = 0 } = {}) {
   if (d == null) return "";
-  if (d === "new") return `<span class="mv new" aria-label="${esc(label || "new this week")}" title="${esc(label || "new this week")}">new</span>`;
+  if (d === "new") return `<span class="mv new" aria-label="${esc(label || "new this week")}" ${tipText(label || "new this week")}>new</span>`;
   const r = Number(d.toFixed(digits));
-  const attrs = label ? ` aria-label="${esc(label)}" title="${esc(label)}"` : "";
+  const attrs = label ? ` aria-label="${esc(label)}" ${tipText(label)}` : "";
   if (!r || Math.abs(r) < min) return `<span class="mv flat"${attrs}>–${suffix}</span>`;
   const val = `${plus ? (r > 0 ? "+" : "−") : ""}${Math.abs(r).toFixed(digits)}`;
   return `<span class="mv ${good ? "up" : "down"}"${attrs}>${r > 0 ? "▲" : "▼"}<b>${val}</b>${suffix}</span>`;
@@ -105,8 +110,8 @@ export function clubCrest(id, size = "row", name) {
   const px = crestSizes[size];
   return `<span class="crest"><img class="club-crest" src="${esc(path)}" width="${px}" height="${px}" alt="" decoding="async"${size === "hero" ? "" : ' loading="lazy"'}></span>`;
 }
-export const clubName = (id, name, size = "row") =>
-  `<span class="club-name club-name--${size}">${clubCrest(id, size, name)}<span class="club-label" title="${esc(name)}">${esc(name)}</span></span>`;
+export const clubName = (id, name, size = "row", label = name) =>
+  `<span class="club-name club-name--${size}"${size === "hero" ? ` style="--ch:${Math.max(...label.split(/\s+/).map(w => w.length))}"` : ""}>${clubCrest(id, size, name)}<span class="club-label">${esc(label)}</span></span>`;
 
 document.addEventListener("error", (e) => {
   const img = e.target;
@@ -185,42 +190,70 @@ export function setStatus(pageRun, cutoff) {
   $("lamp").classList.toggle("stale", (Date.now() - new Date(generatedAt)) / 3.6e6 > STALE_HOURS);
   $("status-text").textContent = `Updated ${ago(generatedAt)}`;
   const through = cutoff ? ` · results through ${when(cutoff)}` : "";
-  $("status-text").title = `Model run ${when(generatedAt)}${through} · refreshes daily at 01:00 UTC`;
-  $("foot-updated").textContent = `Model run ${when(generatedAt)}${through}`;
+  $("status-text").dataset.tip = esc(`Model run ${when(generatedAt)}${through}`);
+  $("foot-updated").textContent = `Last run ${when(generatedAt)}${cutoff ? `\nResults through ${when(cutoff)}` : ""}`.replaceAll(" UTC", "\u00a0UTC");
 }
 setInterval(() => { if (statusSource) setStatus(statusSource.generatedAt, statusSource.cutoff); }, 60000);
 
 const tip = $("tip");
-let tipTimer, tipHtml;
+let tipTimer, tipHtml, tipEl = null;
+// Charts listen for tip-change to light the points under the open column.
+function setTipTarget(el) {
+  if (el === tipEl) return;
+  clearTimeout(tipTimer);
+  tipEl = el;
+  tip.hidden = !el;
+  document.dispatchEvent(new CustomEvent("tip-change", { detail: el }));
+}
 function showTip(el, x, y) {
   // Rebuilding on every mouse move, or loading lazily, makes the crest blink.
   if (tipHtml !== el.dataset.tip) {
     tipHtml = el.dataset.tip;
     tip.innerHTML = tipHtml.replaceAll('decoding="async" loading="lazy"', 'decoding="sync"');
   }
-  tip.hidden = false;
+  setTipTarget(el);
   const r = tip.getBoundingClientRect();
-  tip.style.left = `${Math.min(innerWidth - r.width - 8, Math.max(8, x + 14))}px`;
-  tip.style.top = `${y - r.height - 12 < 8 ? y + 18 : y - r.height - 12}px`;
+  const left = x + 14 + r.width <= innerWidth - 8 ? x + 14 : x - r.width - 14;
+  const top = y - r.height - 12;
+  tip.style.left = `${Math.max(8, left)}px`;
+  tip.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 8, top < 8 ? y + 18 : top))}px`;
 }
+const tipTarget = (e) => {
+  const el = e.target.closest?.("[data-tip]"), name = e.target.closest?.(".club-label");
+  if (el && el !== name) return el;
+  // A name cut short by its column shows in full.
+  if (!name || name.scrollWidth <= name.clientWidth) return null;
+  name.dataset.tip = esc(name.textContent);
+  return name;
+};
 document.addEventListener("mousemove", (e) => {
-  const el = e.target.closest?.("[data-tip]");
-  if (el) showTip(el, e.clientX, e.clientY); else tip.hidden = true;
+  const el = tipTarget(e);
+  if (el) showTip(el, e.clientX, e.clientY); else setTipTarget(null);
 });
-document.addEventListener("touchstart", (e) => {
-  const el = e.target.closest?.("[data-tip]");
-  if (!el) { tip.hidden = true; return; }
-  showTip(el, e.touches[0].clientX, e.touches[0].clientY);
+document.documentElement.addEventListener("mouseleave", () => setTipTarget(null));
+function touchTip(el, touch) {
+  if (!el) return setTipTarget(null);
+  showTip(el, touch.clientX, touch.clientY);
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => { tip.hidden = true; }, 2500);
+  tipTimer = setTimeout(() => setTipTarget(null), 2500);
+}
+document.addEventListener("touchstart", (e) => touchTip(tipTarget(e), e.touches[0]), { passive: true });
+document.addEventListener("touchmove", (e) => {
+  if (!e.target.matches?.(".lc .hit") || e.touches.length !== 1) return;
+  // Touch events keep their initial target as the finger crosses the chart.
+  const touch = e.touches[0], hit = document.elementFromPoint(touch.clientX, touch.clientY);
+  touchTip(hit?.matches(".hit") && hit.ownerSVGElement === e.target.ownerSVGElement ? hit : null, touch);
 }, { passive: true });
 document.addEventListener("focusin", (e) => {
   const el = e.target.closest?.("[data-tip]");
-  if (!el) { tip.hidden = true; return; }
+  if (!el && e.target.contains(tipEl)) return;
+  if (!el) return setTipTarget(null);
   const r = el.getBoundingClientRect();
   showTip(el, r.left + r.width / 2, r.top);
 });
-addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setTipTarget(null); });
+addEventListener("hashchange", () => setTipTarget(null));
+addEventListener("scroll", () => setTipTarget(null), { passive: true, capture: true });
 
 let seriesRoot = null;
 const fadeSeries = (root, s) => root.querySelectorAll("[data-s]").forEach((el) => el.classList.toggle("faded", s != null && el.dataset.s !== s));
