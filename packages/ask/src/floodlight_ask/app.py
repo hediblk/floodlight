@@ -89,6 +89,16 @@ SPEND_CODES = {"insufficient_quota", "billing_hard_limit_reached", "billing_not_
                "credit_balance_exhausted", "usage_limit_reached"}
 
 
+def _keep_access_log(record):
+    if record.levelno != logging.INFO or record.exc_info or record.exc_text or record.stack_info:
+        return True
+    # Match Uvicorn's HTTP format exactly so unfamiliar records stay visible.
+    match record.msg, record.args:
+        case '%s - "%s %s HTTP/%s" %d', (str(), "GET", "/health", str(), 200):
+            return False
+    return True
+
+
 def error_payload(code):
     return {"error": code, "message": MESSAGES[code]}
 
@@ -258,3 +268,5 @@ def create_app():
 
 
 app = create_app()
+if "RENDER" in os.environ:
+    logging.getLogger("uvicorn.access").addFilter(_keep_access_log)

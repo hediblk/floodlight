@@ -53,6 +53,8 @@ Serve `site/` on `http://localhost:8000`, open `/?ask=1`, and enter `ASK_DEV_TOK
 
 ## Hosted setup (Render + Clerk + D1)
 
+On Render, Ask skips the Uvicorn access log entry for `GET /health` only when the response is `200` and the URL has no query string. Local runs still log these requests.
+
 1. **Clerk:** Invite-only email-code app "Floodlight" (`floodlightstats.com` DNS-only records in Cloudflare); add invited users under **Users → Create user**.
 2. **D1:** Create a Cloudflare Account API token limited to **D1 Edit** for `ASK_D1_TOKEN`. Initialize a fresh DB with `npx wrangler d1 execute floodlight --remote --file packages/ask/src/floodlight_ask/d1-schema.sql` (for existing DBs, run `migrations/0002_ask_merge_sessions.sql` once before Render deploy, then take a Time Travel bookmark and run `migrations/0003_ask_drop_legacy_sessions.sql` ~2 minutes after Render is live and verified). Set a separate D1 Read token for the football archive as described above. D1 has no per-table permissions, so the service also enforces the football allowlist.
 3. **OpenAI & Render:** Use a dedicated OpenAI project with a $10 monthly hard spend limit and auto-recharge off. Create a free Python 3.12.13 Render Web Service with root `packages/ask`, build `pip install '.[tracing]'` (or `pip install .`), start `uvicorn floodlight_ask.app:app --host 0.0.0.0 --port $PORT`, health check `/health`, and the production env vars above. Include `src/standing_prediction/calibrated_weights.json` in build filters if using autodeploy.
