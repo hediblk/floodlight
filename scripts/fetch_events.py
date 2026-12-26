@@ -358,6 +358,7 @@ def fetch_ucl_xg(forecasts, cache_dir, short_name=None):
     label = lambda t: short_name(display.get(t, t))
     last, fetched, found, total = 0.0, 0, {}, 0
     site_url = f"{ESPN_SITE}/{LEAGUES['champions-league']}"
+    boards = {}
 
     def get(path, url, keep):
         nonlocal last, fetched
@@ -373,6 +374,25 @@ def fetch_ucl_xg(forecasts, cache_dir, short_name=None):
             write_json(path, {"fetched_at": datetime.now(timezone.utc).isoformat(), "payload": payload})
         return payload
 
+    def complete(board):
+        return all(e["competitions"][0]["status"]["type"]["completed"] for e in board["events"])
+
+    def checked_event(board, fixture):
+        event = find_event(board, fixture)
+        return event, check_score(event, fixture)
+
+    def scoreboard_event(day, fixture):
+        if day in boards:
+            try:
+                return checked_event(boards[day], fixture)
+            except (ValueError, KeyError, TypeError, IndexError):
+                # A partial scoreboard may have changed since the previous fixture.
+                if complete(boards[day]):
+                    raise
+                del boards[day]
+        boards[day] = get(cache_dir / "scoreboards" / f"{day}.json", f"{site_url}/scoreboard?dates={day}", complete)
+        return checked_event(boards[day], fixture)
+
     for match in forecasts["matches"]:
         if match["status"] != "FINISHED":
             continue
@@ -381,10 +401,7 @@ def fetch_ucl_xg(forecasts, cache_dir, short_name=None):
                    "score": [int(match["homeGoals"]), int(match["awayGoals"])]}
         try:
             day = fixture["kickoff"][:10].replace("-", "")
-            board = get(cache_dir / "scoreboards" / f"{day}.json", f"{site_url}/scoreboard?dates={day}",
-                        lambda b: all(e["competitions"][0]["status"]["type"]["completed"] for e in b["events"]))
-            event = find_event(board, fixture)
-            sides = check_score(event, fixture)
+            event, sides = scoreboard_event(day, fixture)
             xg = [_team_xg(get(cache_dir / "teams" / f"{event['id']}-{side['id']}.json",
                                f"{ESPN_CORE}/events/{event['id']}/competitions/{event['id']}/competitors/{side['id']}/statistics",
                                lambda p: bool(_team_xg(p)))) for side in sides]
