@@ -389,13 +389,16 @@ def check_backtest(context, base, site, extra_data=None):
     paths = [ROOT / "tests/fixtures/backtest.json"]
     directory = Path(extra_data) if extra_data else site / "data/backtest"
     paths += sorted(p for p in directory.glob("*.json") if p.stem.isdigit()) if directory.is_dir() else [directory] if extra_data else []
-    files = [{"name": str(p), "file": json.loads(p.read_text())} for p in paths]
     page = context.new_page()
+    # Fetching the files is far quicker than passing them to evaluate().
+    page.route("**/parity/*", lambda r: r.fulfill(path=paths[int(r.request.url.rsplit("/", 1)[1])]))
     page.goto(base, wait_until="domcontentloaded")
-    failures = page.evaluate("""async ({files, base}) => {
+    count, failures = page.evaluate("""async ({names, base}) => {
         const {runBacktest} = await import(base + 'assets/backtest-engine.js');
         const failures = [], counts = new Set(['bets', 'clusters', 'clv_bets', 'longest_losing_run']);
-        for (const {name, file} of files) for (const [index, entry] of file.parity.entries()) {
+        const files = await Promise.all(names.map((_, i) => fetch(`${base}parity/${i}`).then((r) => r.json())));
+        for (const [i, file] of files.entries()) for (const [index, entry] of file.parity.entries()) {
+            const name = names[i];
             try {
                 const {summary} = runBacktest(file, entry.strategy, {...entry.options, breakdowns: false});
                 for (const [key, expected] of Object.entries(entry.summary)) {
@@ -406,10 +409,10 @@ def check_backtest(context, base, site, extra_data=None):
                 }
             } catch (error) { failures.push(`${name} preset ${index}: ${error.message}`); }
         }
-        return failures;
-    }""", {"files": files, "base": base})
+        return [files.reduce((n, f) => n + f.parity.length, 0), failures];
+    }""", {"names": [str(p) for p in paths], "base": base})
     page.close()
-    print(f"Checked {sum(len(i['file']['parity']) for i in files)} browser backtest parity cases")
+    print(f"Checked {count} browser backtest parity cases")
     return failures
 
 
@@ -452,6 +455,8 @@ def check_backtest_ui(context, base, fixture_path):
     attach_listeners(page, failures, prefix="backtest ")
     page.goto(base + "#backtest")
     page.locator("#bt-status[data-state=unavailable]").wait_for(timeout=10000)
+    if page.locator("#bt-market").is_visible():
+        failures.append("backtest offers markets it has no odds for")
     page.close()
 
     page = context.new_page()
@@ -481,6 +486,16 @@ def check_backtest_ui(context, base, fixture_path):
         failures.append("backtest synthetic results have no bet rows")
     if page.evaluate(HORIZONTAL_OVERFLOW):
         failures.append("backtest page scrolls horizontally at desktop width")
+    page.locator("[data-preset='1']").click()
+    for market, name in (("ou25", r"(Over|Under) 2\.5"), ("ah", r"(Home|Away) (0|[+−]\d(\.\d+)?)")):
+        page.locator(f"#bt-market [data-v={market}]").click()
+        page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
+        bets = page.locator("#bt-bets tbody tr").evaluate_all("rows => rows.map((r) => [r.cells[2].innerText, r.cells[8].innerText])")
+        if not all(re.fullmatch(name, bet) for bet, _ in bets):
+            failures.append(f"backtest {market} bets are misnamed: {bets[:3]}")
+    settled = {re.split(r" [+−\d]", outcome)[0] for _, outcome in bets}
+    if not {"Won", "Half won", "Stake back", "Half lost"} <= settled:
+        failures.append(f"backtest handicaps settle only as {sorted(settled)}")
     page.close()
     return failures
 
@@ -778,6 +793,8 @@ def check_viewport(width, base, site, origin, pages, backtest_data):
             page = ctx.new_page()
             mock_backtest(page, True, {fx["season"]: fx})
             page.goto(base + "#backtest")
+            page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
+            page.locator("#bt-market [data-v=ah]").tap()
             page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
             page.locator("#bt-editor > summary").tap()
             page.locator("#bt-advanced > summary").tap()
