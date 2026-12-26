@@ -7,7 +7,7 @@
 - **Matches:** daily fixtures, 1X2 probabilities, likeliest scores, stakes and match pages with shots, stats, timelines and UEFA activity maps.
 - **Clubs:** European strength ranking with weekly movement, club profiles, playing styles and EA-rated Squad views.
 - **What if:** in-browser matchup simulator for single games, neutral venues, two-leg ties and finals with strength sliders.
-- **Backtest:** historical 1X2 strategy evaluator, switched by `ENABLE_BACKTEST` ([ADR 0004](docs/adr/0004-backtest-deployment-switch.md)).
+- **Backtest:** historical betting strategy evaluator for match results, over/under 2.5 goals and Asian handicaps, switched by `ENABLE_BACKTEST` ([ADR 0004](docs/adr/0004-backtest-deployment-switch.md)).
 - **Model & Ask:** methodology, scorecard and an invite-only chat panel ([Ask README](packages/ask/README.md)).
 - **Tennis:** ATP and WTA title odds and round chances from the draw, match chances, player ratings by surface and its own Model page ([ADR 0011](docs/adr/0011-tennis-sources-and-switch.md), [runbook](docs/tennis-refresh.md)).
 

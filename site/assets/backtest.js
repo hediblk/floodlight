@@ -1,25 +1,30 @@
 import { $, esc, chips, getJSON, setStatus, tipText, utcDate } from "./core.js";
 import { SERIES, niceAxis, timeSeriesChart, watchChart } from "./charts.js";
-import { decodeSeason, normalizeStrategy, encodeStrategy, decodeStrategy } from "./backtest-engine.js";
+import { decodeSeason, normalizeStrategy, encodeStrategy, decodeStrategy, fieldFits, bookFits } from "./backtest-engine.js";
 
 const leagues = { PL: "Premier League", PD: "La Liga", BL1: "Bundesliga", SA: "Serie A", FL1: "Ligue 1" };
 const slugs = { PL: "premier-league", PD: "la-liga", BL1: "bundesliga", SA: "serie-a", FL1: "ligue-1" };
-const picks = { model_favourite: "Model favourite", market_favourite: "Market favourite", edge: "Best edge", disagreement: "Model against market", home: "Home win", draw: "Draw", away: "Away win" };
+const markets = { "1x2": "Match result", ou25: "Over/under 2.5", ah: "Asian handicap" };
+const marketTips = { "1x2": "Home win, draw or away win", ou25: "Three goals or more, or two or fewer", ah: "Adds a handicap to one team’s score. A whole-goal line can return the stake. A quarter line puts half the stake on each line beside it." };
+const picks = { model_favourite: "Model favourite", market_favourite: "Market favourite", edge: "Best edge", disagreement: "Model against market" };
+const sides = { "1x2": { home: "Home win", draw: "Draw", away: "Away win" }, ou25: { over: "Over", under: "Under" }, ah: { home: "Home side", away: "Away side" } };
 const methods = { flat: "Flat", fraction: "Share of bankroll", probability: "By model chance", edge: "By edge", kelly: "Kelly", to_win: "To win a set amount" };
 const books = { bet365: "Bet365", betfair_exchange: "Betfair Exchange", pinnacle: "Pinnacle", betfair: "Betfair Sportsbook", betfred: "Betfred", betvictor: "BetVictor", bwin: "bwin", paddypower: "Paddy Power", skybet: "Sky Bet", williamhill: "William Hill", ladbrokes: "Ladbrokes", interwetten: "Interwetten", "1xbet": "1xBet", betmgm: "BetMGM", betway: "Betway" };
 const benchmarks = { avg: "Market average", max: "Best price" };
 const timings = { pre: "Pre-closing", close: "Closing" };
 // Label, display scale and unit of each measure a condition can use.
-const fields = { p: ["Model chance", 100, "%"], edge: ["Edge", 100, "%"], gap: ["Model minus market", 100, " pts"], price: ["Odds", 1, ""], xg_diff: ["Predicted margin", 1, " goals"], xg_total: ["Predicted total", 1, " goals"], rating_gap: ["Rating gap", 1, " pts"], elo_agrees: ["Elo agrees", 1, ""], stakes: ["Something at stake", 1, ""] };
+const fields = { p: ["Model chance", 100, "%"], edge: ["Edge", 100, "%"], gap: ["Model minus market", 100, " pts"], price: ["Odds", 1, ""], line: ["Handicap", 1, " goals"], xg_diff: ["Predicted margin", 1, " goals"], xg_total: ["Predicted total", 1, " goals"], rating_gap: ["Rating gap", 1, " pts"], elo_agrees: ["Elo agrees", 1, ""], stakes: ["Something at stake", 1, ""] };
 const YES_NO = ["elo_agrees", "stakes"];
 const ops = { ">=": "≥", ">": ">", "<=": "≤", "<": "<", "==": "=", "!=": "≠", between: "between" };
 const months = [8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7].map((m) => [m, utcDate(`2025-${String(m).padStart(2, "0")}-01`, { month: "short" })]);
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) => [i, d]);
 const priceBands = { "1-1.5": "Under 1.50", "1.5-2": "1.50–1.99", "2-3": "2.00–2.99", "3-5": "3.00–4.99", "5+": "5.00 and over" };
+const lineBands = { "-3": "Gives 1.5 or more", "-2": "Gives 0.75–1.25", "-1": "Gives 0.25–0.5", 0: "Level", 1: "Gets 0.25–0.5", 2: "Gets 0.75–1.25", 3: "Gets 1.5 or more" };
+const outcomes = { "-1": "Lost", "-0.5": "Half lost", 0: "Stake back", 0.5: "Half won", 1: "Won" };
 const edge5 = { pick: "edge", conditions: [{ field: "edge", op: ">=", value: 0.05 }] };
 const presets = [
-  ["Model favourite", {}, "Backs the result the model rates most likely"],
-  ["Market favourite", { rule: { pick: "market_favourite" } }, "Backs the result with the shortest price"],
+  ["Model favourite", {}, "Backs the outcome the model rates most likely"],
+  ["Market favourite", { rule: { pick: "market_favourite" } }, "Backs the shortest price, or the team giving goals at a handicap"],
   ["Edge 5%+", { rule: edge5 }, "Bets only when the model expects a return of 5% or more"],
   ["¼ Kelly, edge 5%+", { rule: edge5, stake: { method: "kelly" } }, "The same bets, with more staked on bigger edges"],
 ].map(([label, s, tip]) => [label, normalizeStrategy(s), tip]);
@@ -42,6 +47,7 @@ const options = (map) => Object.entries(map).map(([k, l]) => `<option value="${e
 const select = (id, label, inner) => `<label><span>${label}</span><span class="chip-select"><select id="bt-${id}">${inner}</select></span></label>`;
 const number = (id, label, min, max = "") => `<label><span>${label}</span><input id="bt-${id}" type="number" min="${min}" max="${max}" step="any" required></label>`;
 const row = (label, html) => `<div class="bt-row"><span>${label}</span><div>${html}</div></div>`;
+const tipChips = (attr, list) => list.map(([v, label, tip]) => `<button class="chip" type="button" data-${attr}="${v}" aria-pressed="false" ${tipText(tip)}>${label}</button>`).join("");
 const toggles = (id, label, entries = []) => row(label, `<div class="chips" id="bt-${id}" role="group" aria-label="${label}">${chips([["", "All"], ...entries], "", "v")}</div>`);
 // The first `left` columns hold words, the rest numbers.
 const table = (heads, rows, left = 1, cls = "") => `<div class="scroll"><table class="board${cls}">
@@ -57,10 +63,11 @@ let savedStrategies = [], evaluatedStrategies = new Set(), savedStorageIssue = "
 function shell() {
   const phone = matchMedia("(max-width: 699px)").matches;
   $("view-backtest").innerHTML = `<fieldset class="frame bt-strategy"><legend>Strategy</legend>
-    <div class="chips" id="bt-presets" role="group" aria-label="Example strategies">${presets.map(([label, , tip], i) => `<button class="chip" type="button" data-preset="${i}" aria-pressed="false" ${tipText(tip)}>${label}</button>`).join("")}</div>
+    ${row("Market", `<div class="chips" id="bt-market" role="group" aria-label="Market">${tipChips("v", Object.entries(markets).map(([k, label]) => [k, label, marketTips[k]]))}</div>`)}
+    ${row("Examples", `<div class="chips" id="bt-presets" role="group" aria-label="Example strategies">${tipChips("preset", presets.map(([label, , tip], i) => [i, label, tip]))}</div>`)}
     <details id="bt-editor"${phone ? "" : " open"}><summary id="bt-strategy-summary">Settings<span id="bt-described"></span></summary>
       <form id="bt-form">
-        <div class="bt-controls">${select("pick", "Bet on", options(picks))}${select("method", "Stake", options(methods))}${select("book", "Prices", `${options(books)}<optgroup label="Benchmarks, not offers">${options(benchmarks)}</optgroup>`)}${select("timing", "Price taken", options(timings))}</div>
+        <div class="bt-controls">${select("pick", "Bet on", "")}${select("method", "Stake", options(methods))}${select("book", "Prices", "")}${select("timing", "Price taken", options(timings))}</div>
         <details id="bt-advanced"><summary>More settings<span id="bt-extras"></span></summary>
           ${toggles("comp", "Leagues", Object.entries(leagues))}${toggles("season", "Seasons")}${toggles("months", "Months", months)}${toggles("weekdays", "Days", weekdays)}
           ${row("Rounds", '<input id="bt-rounds" placeholder="All, or 10–38" aria-label="Rounds" inputmode="numeric"><span class="note">2026/27 only</span>')}
@@ -104,7 +111,8 @@ function shell() {
   $("bt-share").onclick = () => navigator.clipboard.writeText(location.href).then(() => {
     $("bt-share").textContent = "Copied"; setTimeout(() => { $("bt-share").textContent = "Copy link"; }, 1500);
   }, () => {});
-  $("bt-presets").onclick = (e) => { const b = e.target.closest("[data-preset]"); if (b) { fill(presets[b.dataset.preset][1]); schedule(); } };
+  $("bt-presets").onclick = (e) => { const b = e.target.closest("[data-preset]"); if (b) { fill({ ...presets[b.dataset.preset][1], market: inMarket() }); schedule(); } };
+  $("bt-market").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) changeMarket(b.dataset.v); };
   refreshSavedControls();
 }
 
@@ -115,6 +123,8 @@ function press(id, values) {
   want.filter((v) => ![...el.children].some((b) => b.dataset.v === v)).forEach((v) => el.insertAdjacentHTML("beforeend", chips([[v, `${seasonName(v)} · no data`]], "", "v")));
   [...el.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v ? want.includes(b.dataset.v) : !want.length)));
 }
+
+const inMarket = () => pressed("bt-market")[0];
 
 const addTeam = (id) => `<span class="chip-select"><select data-add="bt-${id}" aria-label="Add a team"></select></span>`;
 const teamChip = (id) => { const name = esc(teams.get(Number(id)) || `Team ${id}`); return `<button type="button" class="chip s-x" data-v="${id}" aria-pressed="true" aria-label="Remove ${name}">${name}</button>`; };
@@ -131,7 +141,7 @@ const conditionText = ({ field, op, value }) => {
   return `${label} ${op === "between" ? `${show(value[0])}–${show(value[1])}` : `${ops[op]} ${show(value)}`}${unit}`;
 };
 const stakeText = ({ method, unit, fraction }) => ({ flat: `flat ${unit}u`, fraction: `${percent(fraction)}% of bankroll`, probability: "staked by chance", edge: "staked by edge", kelly: `${percent(fraction)}% Kelly`, to_win: `to win ${unit}u` })[method];
-const basics = (s) => [picks[s.rule.pick], stakeText(s.stake), bookName(s.execution.book), timings[s.execution.timing].toLowerCase()].join("\u00a0· ");
+const basics = (s) => [s.market !== "1x2" && markets[s.market], picks[s.rule.pick] || sides[s.market][s.rule.pick], stakeText(s.stake), bookName(s.execution.book), timings[s.execution.timing].toLowerCase()].filter(Boolean).join("\u00a0· ");
 function extras(s) {
   const u = s.universe, names = (ids) => ids.map((id) => teams.get(id) || `Team ${id}`).join(", "), pickFrom = (list, vs) => list.filter(([v]) => vs.includes(v)).map(([, l]) => l).join(", ");
   const base = normalizeStrategy({}), sizes = (x) => JSON.stringify([x.bankroll, x.stake.cap, x.stake.daily_cap, x.stake.trust, x.stake.bands]);
@@ -229,7 +239,7 @@ function compareSavedStrategies() {
 /* ---------- the form ---------- */
 function addCondition(c = { field: "edge", op: ">=", value: 0.05 }) {
   const el = Object.assign(document.createElement("div"), { className: "bt-condition" });
-  el.innerHTML = `<span class="chip-select"><select class="bt-field" aria-label="Measure">${options(Object.fromEntries(Object.entries(fields).map(([k, [l, , unit, gap = ""]]) => [k, `${l}${unit && `, ${unit.trim()}`}${gap}`])))}</select></span>
+  el.innerHTML = `<span class="chip-select"><select class="bt-field" aria-label="Measure">${options(Object.fromEntries(Object.entries(fields).filter(([k]) => fieldFits(k, inMarket())).map(([k, [l, , unit, gap = ""]]) => [k, `${l}${unit && `, ${unit.trim()}`}${gap}`])))}</select></span>
     <span class="chip-select"><select class="bt-op" aria-label="Comparison">${options(ops)}</select></span>
     <input class="bt-value" aria-label="Value" required><span class="chip-select"><select class="bt-yes" aria-label="Value">${options({ true: "Yes", false: "No" })}</select></span>
     <button type="button" class="chip bt-remove" aria-label="Remove condition">Remove</button>`;
@@ -274,6 +284,7 @@ function read() {
   });
   const value = (id) => $(`bt-${id}`).value, part = (id) => value(id) / 100, ids = (id) => pressed(`bt-${id}`).map(Number);
   return normalizeStrategy({
+    market: inMarket(),
     universe: { comps: pressed("bt-comp"), seasons: ids("season"), forecast: value("forecast"), include: ids("include"), exclude: ids("exclude"), venue: value("venue"), team_side: isOn($("bt-team-side")), matchdays: value("rounds").trim() ? parseValue(value("rounds"), true) : [], months: ids("months"), weekdays: ids("weekdays") },
     rule: { pick: value("pick"), conditions },
     stake: { method: value("method"), unit: +value("unit"), fraction: part("fraction"), cap: part("cap"), daily_cap: part("daily-cap"), trust: part("trust"), bands: value("bands").trim() ? parseBands(value("bands")) : null },
@@ -282,6 +293,9 @@ function read() {
 }
 function fill(s) {
   const u = s.universe, st = s.stake;
+  press("bt-market", [s.market]);
+  $("bt-pick").innerHTML = options({ ...picks, ...sides[s.market] });
+  $("bt-book").innerHTML = `${options(Object.fromEntries(Object.entries(books).filter(([b]) => bookFits(b, s.market))))}<optgroup label="Benchmarks, not offers">${options(benchmarks)}</optgroup>`;
   Object.entries({
     pick: s.rule.pick, method: st.method, book: s.execution.book, timing: s.execution.timing, forecast: u.forecast, venue: u.venue, rounds: u.matchdays.join("–"),
     unit: st.unit, bankroll: s.bankroll, fraction: percent(st.fraction), cap: percent(st.cap), "daily-cap": percent(st.daily_cap), trust: percent(st.trust), commission: percent(s.execution.commission),
@@ -293,13 +307,28 @@ function fill(s) {
   $("bt-conditions").innerHTML = ""; s.rule.conditions.forEach(addCondition);
   syncControls();
 }
+// Keeps every setting that also exists in the new market.
+function changeMarket(market) {
+  let s = current;
+  try { s = read(); } catch {}
+  const { rule, execution, universe } = s;
+  fill(normalizeStrategy({ ...s, market,
+    rule: { pick: picks[rule.pick] || sides[market][rule.pick] ? rule.pick : "model_favourite", conditions: rule.conditions.filter((c) => fieldFits(c.field, market)) },
+    execution: { ...execution, book: bookFits(execution.book, market) ? execution.book : "bet365" },
+    universe: { ...universe, team_side: universe.team_side && market !== "ou25", forecast: market === "ah" ? "replayed" : universe.forecast },
+  }));
+  schedule();
+}
 function syncControls() {
   const published = $("bt-forecast").value === "published", m = $("bt-method").value, balance = ["kelly", "fraction"].includes(m);
   if (published) $("bt-timing").value = "close";
   $("bt-timing").querySelector('[value="pre"]').disabled = published;
-  $("bt-forecast-note").textContent = published ? "What this site published before kickoff. 2026/27 only, at closing prices." : "Today’s model, given only what was known before each match.";
+  const handicap = inMarket() === "ah";
+  $("bt-forecast").querySelector('[value="published"]').disabled = handicap;
+  $("bt-forecast-note").textContent = published ? "What this site published before kickoff. 2026/27 only, at closing prices." : `Today’s model, given only what was known before each match.${handicap ? " Published forecasts don’t cover handicaps." : ""}`;
   const team = pressed("bt-include").length > 0;
   document.querySelector(".bt-team-rules").hidden = !team;
+  $("bt-team-side").hidden = inMarket() === "ou25";
   if (!team) { $("bt-venue").value = "any"; $("bt-team-side").setAttribute("aria-pressed", "false"); }
   // The stylesheet hides the fields a staking method doesn't use.
   $("bt-unit").disabled = balance; $("bt-trust").disabled = m !== "kelly"; $("bt-bands").disabled = m !== "probability";
@@ -329,7 +358,7 @@ function run(explicit, comparisons = []) {
     const added = extras(strategy), key = JSON.stringify(strategy);
     $("bt-described").textContent = describe(strategy); $("bt-extras").textContent = added;
     $("bt-save-name").placeholder = describe(strategy).slice(0, 60);
-    document.querySelectorAll("[data-preset]").forEach((b, i) => b.setAttribute("aria-pressed", String(JSON.stringify(presets[i][1]) === key)));
+    document.querySelectorAll("[data-preset]").forEach((b, i) => b.setAttribute("aria-pressed", String(JSON.stringify({ ...presets[i][1], market: strategy.market }) === key)));
     const absent = strategy.universe.seasons.filter((y) => !files.some((f) => f.season === y));
     if (!files.length) issue = ["unavailable", "No seasons have been published here yet. The link still works."];
     else if (absent.length) issue = ["unavailable", `No data for ${spans(absent)}.`];
@@ -368,6 +397,7 @@ async function load() {
     decodeSeason(f); return f;
   }));
   rows = files.flatMap(decodeSeason);
+  $("bt-market").closest(".bt-row").hidden = !files.some((f) => f.columns.o25);
   $("bt-season").insertAdjacentHTML("beforeend", chips(manifest.seasons.map((y) => [y, seasonName(y)]), "", "v"));
   // A match without a measure never passes a condition on it, so say where one is missing.
   ["rating_gap", "stakes"].forEach((k) => { const has = rows.filter((r) => r[k] != null); fields[k][3] = !has.length ? " · no data" : has.every((r) => r.forecast === "published") ? " · published only" : ""; });
@@ -437,15 +467,18 @@ function funnel(c) {
 const groups = {
   competition: ["League", (v) => leagues[v], Object.keys(leagues)],
   price_band: ["Odds", (v) => priceBands[v], Object.keys(priceBands)],
+  line_band: ["Handicap", (v) => lineBands[v]],
   season: ["Season", seasonName],
   month: ["Month", (v) => Object.fromEntries(months)[v], months.map(([m]) => String(m))],
   team: ["Team", (v) => team(v)],
 };
 function renderBreakdown(all = false) {
+  const tabs = Object.entries(groups).filter(([k]) => output.result.breakdowns.some((g) => g.dimension === k));
+  if (!tabs.some(([k]) => k === group)) group = "competition";
   const [label, name, order] = groups[group];
   const list = output.result.breakdowns.filter((g) => g.dimension === group)
     .sort((a, b) => (order ? order.indexOf(a.value) - order.indexOf(b.value) : group === "team" ? b.profit - a.profit : a.value - b.value));
-  $("bt-breakdown").innerHTML = `<div class="chips" role="group" aria-label="Group by">${chips(Object.entries(groups).map(([k, [l]]) => [k, l]), group, "group")}</div>
+  $("bt-breakdown").innerHTML = `<div class="chips" role="group" aria-label="Group by">${chips(tabs.map(([k, [l]]) => [k, l]), group, "group")}</div>
     ${returnsTable(label, list.slice(0, all ? undefined : 20).map((g) => [name(g.value), g]))}
     ${!all && list.length > 20 ? `<button type="button" class="more-btn" id="bt-all">Show all ${list.length} teams</button>` : ""}`;
   if ($("bt-all")) $("bt-all").onclick = () => renderBreakdown(true);
@@ -456,11 +489,11 @@ const longDate = (iso) => utcDate(iso, { day: "numeric", month: "short", year: "
 function renderBets() {
   const { bets } = output.result, last = bets.length - page * PAGE, list = bets.slice(Math.max(0, last - PAGE), last).reverse();
   const balances = new Map(output.result.bankroll.map((p) => [p.day, p.bankroll]));
-  $("bt-bets").innerHTML = table(["Date · UTC", "Match", "Bet", "Odds", "Chance", "Edge", "Stake", "Score", "Profit", "Day end"], list.map((b) => {
-    const match = `${team(b.home)} v ${team(b.away)}`, linked = matchLinks.has(`${b.comp}/${b.id}`), side = { home: "Home", draw: "Draw", away: "Away" }[b.selection], odds = fmt(b.price, 2), score = b.score.join("–");
+  $("bt-bets").innerHTML = table(["Date · UTC", "Match", "Bet", "Odds", current.market === "ah" ? `<span ${tipText("Leaves out returned stakes")}>Chance</span>` : "Chance", "Edge", "Stake", "Score", "Profit", "Day end"], list.map((b) => {
+    const match = `${team(b.home)} v ${team(b.away)}`, linked = matchLinks.has(`${b.comp}/${b.id}`), side = { home: "Home", draw: "Draw", away: "Away", over: "Over 2.5", under: "Under 2.5" }[b.selection] + (b.line == null ? "" : ` ${b.line > 0 ? "+" : ""}${b.line}`.replace("-", "−")), odds = fmt(b.price, 2), score = b.score.join("–");
     const at = utcDate(b.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     return [`${longDate(b.day)}<small>Forecast ${at}</small>`, `${linked ? `<a href="#match/${slugs[b.comp]}/${b.id}">${match}</a>` : match}<small>${leagues[b.comp]}</small>`, side,
-      odds, share(b.probability), gain(b.edge), `${fmt(b.stake, 2)}u`, score, tone(b.profit, `${b.won ? "Won" : "Lost"} ${plus(b.profit, 2)}u`), `${fmt(balances.get(b.day), 2)}u`];
+      odds, share(b.probability), gain(b.edge), `${fmt(b.stake, 2)}u`, score, tone(b.profit, `${outcomes[b.share]} ${plus(b.profit, 2)}u`), `${fmt(balances.get(b.day), 2)}u`];
   }), 3);
   $("bt-prev").disabled = page === 0; $("bt-next").disabled = last <= PAGE;
   $("bt-page").textContent = `${whole(page * PAGE + 1)}–${whole(page * PAGE + list.length)} of ${whole(bets.length)}`;
@@ -481,7 +514,7 @@ function renderResults() {
     $("bt-results").innerHTML = `<fieldset class="frame hero"><legend>Result</legend><div class="who"><h1>No bets</h1><p class="caption">${funnel(result.coverage)}</p></div></fieldset>`;
     return;
   }
-  const published = current.universe.forecast === "published", now = published ? current_published : current_replayed, same = current.rule.pick === "market_favourite" && !current.rule.conditions.length && !current.universe.team_side && current.stake.method === "flat";
+  const handicap = current.market === "ah", published = current.universe.forecast === "published", now = published ? current_published : current_replayed, same = current.rule.pick === "market_favourite" && !current.rule.conditions.length && !current.universe.team_side && current.stake.method === "flat";
   const periods = [
     ["2015/16–2025/26 · replayed", calibration, !published, (y) => y <= 2025],
     ["2026/27 · replayed", current_replayed, !published, (y) => y === 2026],
@@ -494,9 +527,9 @@ function renderResults() {
   });
   const tiles = [
     ["Profit", `${plus(s.profit)}u`, `${fmt(s.staked, s.staked % 1 ? 1 : 0)}u staked`],
-    ["Won", share(s.strike_rate), `odds implied ${share(s.implied_strike_rate)}`],
+    ["Won", share(s.strike_rate), `odds implied ${share(s.implied_strike_rate)}`, handicap && "Returned stakes are left out. Half wins and half losses count half."],
     ["Model expected", gain(s.mean_edge), "average edge per bet"],
-    s.clv != null && ["Closing-line value", gain(s.clv), `over ${plural(s.clv_bets, "bet")}`, "How much better the odds taken were than the closing odds"],
+    s.clv != null && ["Closing-line value", gain(s.clv), `over ${plural(s.clv_bets, "bet")}`, `How much better the odds taken were than the closing odds${handicap ? ", where the handicap stayed the same" : ""}`],
     ["Worst drawdown", `${fmt(s.max_drawdown_units)}u`, `${plural(s.longest_losing_run, "loss", "losses")} in a row`, "The biggest fall and the longest losing run within one season"],
     !same && ["Market favourite", gain(r.roi), `${current.stake.unit}u, same matches`],
   ].filter(Boolean);
@@ -505,6 +538,7 @@ function renderResults() {
   const caveats = [
     published ? "Published: what this site showed before kickoff." : "Replayed: today’s model, given only what was known before each match.",
     calibration.universe_matches && "Tuning flatters the older seasons.",
+    handicap && "At a handicap the model is overconfident: the line already allows for most of what it knows.",
     "2026/27 is a fair test only of a strategy chosen before seeing it.",
     `<span id="bt-session-count">${plural(tried, "strategy", "strategies")} tested this session.</span> Intervals exclude the effect of trying several strategies.`,
     { avg: "The market average can’t be bet.", max: "The best price is the highest of many bookmakers, so it may never have been on offer." }[current.execution.book],

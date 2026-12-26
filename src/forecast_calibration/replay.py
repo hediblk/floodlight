@@ -14,7 +14,7 @@ import pandas as pd
 from forecast_calibration.calibrate import CALIBRATION_LEAGUES, ROOT, dc_prefix, feature_code_hash, load_season
 from standing_prediction.defaults import CALIBRATION_VERSION, DEFAULT_WEIGHTS, GOAL_CALIBRATION_ARTIFACT, GOAL_SHAPE_ARTIFACT
 from standing_prediction.dixon_coles import blend_probabilities, outcome_probs_from_matrix, score_matrix_from_rates
-from standing_prediction.match_forecasts import describe_match
+from standing_prediction.match_forecasts import describe_match, forecast_grid
 from standing_prediction.odds import FOOTBALL_DATA_UK_BASE, _football_data_uk_season_code
 from standing_prediction.predict_positions import fit_model_components
 from standing_prediction.utils import cache_max_age, cached_get, digest
@@ -24,9 +24,11 @@ ARTIFACT = ROOT / "src/standing_prediction/calibrated_weights.json"
 GOAL_MARKET_ARTIFACT = ROOT / "src/standing_prediction/goal_market_calibration.json"
 MATCH_KEYS = ["utcDate", "homeTeam", "awayTeam"]
 MARKETS = {"over_2_5": "over", "btts": "both"}
+MARGINS = range(-5, 6)  # Home goals minus away goals; the ends include every bigger margin.
 OUTPUT_COLUMNS = [
     "league", "season", "utcDate", "forecast_at", "homeTeam", "awayTeam", "homeGoals", "awayGoals",
     "home_xg", "away_xg", "p_h", "p_d", "p_a", "elo_h", "elo_d", "elo_a", "exp_home", "exp_away",
+    "o25", *(f"margin_{m}" for m in MARGINS),
 ]
 
 
@@ -76,6 +78,11 @@ def _model_inputs(history, origin, teams, settings, artifact):
     dc, elo, xg = fit_model_components(train, teams=teams, reference_date=origin,
                                        xi=settings["xi"], lambda_reg=settings["lambda_reg"], xg=True)
     return train, blend_xg_strengths(dc, xg, artifact["xg_weight"], artifact["xg_scale"]), elo
+
+
+def margin_chances(grid):
+    margin = np.clip(np.subtract.outer(*map(np.arange, grid.shape)), MARGINS[0], MARGINS[-1])
+    return {f"margin_{m}": float(grid[margin == m].sum()) for m in MARGINS}
 
 
 def replay_season(league, season, cache_dir, out_dir, features=None, offline=True):
@@ -140,13 +147,15 @@ def replay_season(league, season, cache_dir, out_dir, features=None, offline=Tru
                     raise ValueError(f"Replay probability drift {league}/{season}: {drift}")
                 elo_probs = saved_elo
             probs = blend_probabilities(dc_probs, p_elo=elo_probs, weights=artifact["no_odds_weights"])
-            described = describe_match(model.score_matrix(home, away)[1], probs)
+            matrix = model.score_matrix(home, away)[1]
+            described = describe_match(matrix, probs)
             rows.append({
                 "league": league, "season": season, "utcDate": m["utcDate"], "forecast_at": cutoff,
                 "homeTeam": home, "awayTeam": away, "homeGoals": m["homeGoals"], "awayGoals": m["awayGoals"],
                 "home_xg": m["home_xg"], "away_xg": m["away_xg"],
                 **dict(zip(("p_h", "p_d", "p_a"), probs)), **dict(zip(("elo_h", "elo_d", "elo_a"), elo_probs)),
                 "exp_home": described["exp_home_goals"], "exp_away": described["exp_away_goals"],
+                "o25": described["over_2_5"], **margin_chances(forecast_grid(matrix, probs)),
             })
     frame = pd.DataFrame(rows, columns=OUTPUT_COLUMNS)
     part.parent.mkdir(parents=True, exist_ok=True)
