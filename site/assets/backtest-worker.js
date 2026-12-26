@@ -21,7 +21,12 @@ self.onmessage = ({ data: { files, strategy, comparisons = [] } }) => {
     try {
       const result = runBacktest(rows, strategy);
       self.postMessage({ progress: "Calculating market-favourite reference…" });
-      msg.reference = runBacktest(rows, { ...strategy, rule: { pick: "market_favourite", conditions: [] }, universe: { ...strategy.universe, team_side: false }, stake: { method: "flat", unit: strategy.stake.unit } }, { breakdowns: false });
+      const { summary, bankroll } = runBacktest(rows, {
+        ...strategy, rule: { pick: "market_favourite", conditions: [] },
+        universe: { ...strategy.universe, team_side: false },
+        stake: { method: "flat", unit: strategy.stake.unit },
+      }, { breakdowns: false });
+      msg.reference = { summary, bankroll };
       msg.result = result;
     } catch (err) { msg.error = err.message; delete msg.reference; }
   }
@@ -37,6 +42,10 @@ self.onmessage = ({ data: { files, strategy, comparisons = [] } }) => {
         return { name: lbl, strategy: norm, result, population: { comps: p.comps, seasons: p.seasons, first: p.first, last: p.last, fixtures: p.keys.size, bet_fixtures: p.bets.size } };
       });
       msg.overlap = { fixtures: overlap(pops[0].keys, pops[1].keys), bets: overlap(pops[0].bets, pops[1].bets) };
+      for (const comparison of msg.comparisons) {
+        const { summary, bankroll, coverage } = comparison.result;
+        comparison.result = { summary, bankroll, coverage };
+      }
     } catch (err) { delete msg.comparisons; msg.comparisonError = `${name}: ${err.message}`; }
   }
   self.postMessage(msg);
