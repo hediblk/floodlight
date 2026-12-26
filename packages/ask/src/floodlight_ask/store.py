@@ -101,30 +101,37 @@ class D1Store(D1Client):
         _, transport = sqlite_transport()
         return cls("local", "local", "local", day_limit, transport=transport)
 
-    async def load(self, user, identifier):
+    async def load(self, user, identifier, *, include_session=True, questions_only=False):
         cid = str(identifier)
+        chat_columns = "revision, items, registry" if include_session else "1"
+        turn_columns = "question" if questions_only else "question, subject, answer"
         owner, turns, day = await self.query(
-            ("SELECT revision, items, registry FROM ask_conversations WHERE id = ? AND user_id = ?", [cid, user]),
-            ("SELECT question, subject, answer FROM ask_turns WHERE conversation_id = ? ORDER BY n", [cid]),
+            (f"SELECT {chat_columns} FROM ask_conversations WHERE id = ? AND user_id = ?", [cid, user]),
+            (f"SELECT {turn_columns} FROM ask_turns WHERE conversation_id = ? ORDER BY n", [cid]),
             (f"SELECT ({DAY}) AS day", [user]),
         )
         if not owner:
             raise UnknownConversation
-        row = owner[0]
-        return Conversation(
-            identifier, user, row["revision"],
-            turns=[{"question": t["question"], "subject": json.loads(t["subject"]), "answer": json.loads(t["answer"])} for t in turns],
-            items=json.loads(row["items"]), registry=json.loads(row["registry"]), day=day[0]["day"],
-        )
+        chat = Conversation(identifier, user, turns=turns, day=day[0]["day"])
+        if include_session:
+            row = owner[0]
+            chat.revision = row["revision"]
+            chat.items = json.loads(row["items"])
+            chat.registry = json.loads(row["registry"])
+        if not questions_only:
+            for turn in turns:
+                turn["subject"] = json.loads(turn["subject"])
+                turn["answer"] = json.loads(turn["answer"])
+        return chat
 
     async def open(self, user, identifier):
         if identifier:
-            return await self.load(user, identifier)
+            return await self.load(user, identifier, questions_only=True)
         [[row]] = await self.query((f"SELECT ({DAY}) AS day", [user]))
         return Conversation(uuid4(), user, day=row["day"])
 
-    async def get(self, user, identifier):
-        chat = await self.load(user, identifier)
+    async def get(self, user, identifier, *, include_session=True):
+        chat = await self.load(user, identifier, include_session=include_session)
         return chat, chat.day
 
     async def save(self, chat, question, subject, answer, revision, items, registry):

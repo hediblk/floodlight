@@ -203,7 +203,7 @@ def create_app():
         if user is None:
             return error("signed_out", 401)
         try:
-            chat, count = await store.get(user, UUID(identifier))
+            chat, count = await store.get(user, UUID(identifier), include_session=False)
         except (ValueError, UnknownConversation):
             return error("unknown_conversation", 404)
         except Exception as exc:  # noqa: BLE001
