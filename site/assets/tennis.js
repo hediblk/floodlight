@@ -1,12 +1,13 @@
-import { $, esc, getJSON, bulb, dayMs, utcDate, when, pct, pct1 } from "./core.js";
+import { $, esc, getJSON, ago, bulb, chips, clock, dateText, dayKey, dayMs, num, parseDay, pct1, tipText, utcDate, when } from "./core.js";
 import { SERIES, niceAxis, percentAxis, timeSeriesChart, watchChart } from "./charts.js";
+import { linkBracket } from "./tables.js";
 import { TENNIS } from "./features.js";
 
 const root = $("view-tennis");
 const tours = ["atp", "wta"];
+let demo = false;
 const title = (reach) => reach.at(-1);
-const chance = (p) => p === 1 ? "100%" : esc(pct1(p));
-const name = (event, id) => esc(event.players[id]?.name || "To be decided");
+const chance = (p) => p === 1 ? "100%" : pct1(p);
 const path = (tab, event) => `#tennis/${tab}/${[event.tour, event.season, event.slug].map(encodeURIComponent).join("/")}`;
 const frame = (label, content, cls = "") => `<fieldset class="frame ${cls}"><legend>${label}</legend>${content}</fieldset>`;
 const note = (text) => `<p class="note">${text}</p>`;
@@ -14,10 +15,37 @@ const CREDIT = 'Results and draws: ESPN. Surfaces and formats: <a href="http://w
 const EVENT_FILE = /^events\/\d{4}\/(atp|wta)-[\w-]+\.json$/;
 const RESULTS = ["completed", "retired", "walkover", "defaulted"];
 const SURFACES = [["hard", "Hard"], ["clay", "Clay"], ["grass", "Grass"]];
+const LEVELS = { grand_slam: "Grand Slam", finals: "Finals" };
+// In playing order.
+const ROUNDS = {
+  Q1: "Qualifying round 1", Q2: "Qualifying round 2", Q3: "Final qualifying round", QR: "Qualifying", RR: "Round robin",
+  R1: "Round 1", R2: "Round 2", R3: "Round 3", R4: "Round 4", R5: "Round 5", QF: "Quarter-finals", SF: "Semi-finals", F: "Final",
+};
 const playerPath = (id) => `#tennis/players/${id.split(":").map(encodeURIComponent).join("/")}`;
-const linked = (id, label) => `<a href="${playerPath(id)}">${label}</a>`;
+// The demo has no player pages.
+const linked = (id, label) => demo ? label : `<a href="${playerPath(id)}">${label}</a>`;
+const entrant = (event, id) => {
+  const seed = event.seeds.get(id);
+  return `${linked(id, esc(event.players[id].name))}${seed ? ` <small>${esc(seed)}</small>` : ""}`;
+};
+// Upcoming matches also show their time.
+const matchDate = (m) => m.scheduled ? dateText(m.scheduled, { weekday: "short", day: "numeric", month: "short",
+  ...(RESULTS.includes(m.status) ? {} : { hour: "2-digit", minute: "2-digit" }) }) : "Date to be decided";
 const fullDay = (iso) => utcDate(iso, { day: "numeric", month: "short", year: "numeric" });
 const unpublished = (file) => TENNIS === "live" && (file.mode !== "published" || file.sample);
+
+async function loadEvent(folder, info) {
+  if (!EVENT_FILE.test(info.file)) throw Error("Invalid tennis path");
+  const event = await getJSON(`${folder}/${info.file}`);
+  if (event.schema_version !== 1 || event.id !== info.id || event.tour !== info.tour) throw Error("Mismatched tennis event");
+  event.seeds = new Map(event.draw.flatMap((d) => d.players.map((id, i) => [id, d.seeds?.[i] || d.entries?.[i]])).filter(([id, seed]) => id && seed));
+  return event;
+}
+
+function stamp(file, sample) {
+  const label = demo ? "Historical replay" : sample ? "Sample data" : file.mode === "published" ? "" : "Rehearsal";
+  return `<span class="tn-stamp" ${tipText(when(file.generated_at))}>${label ? `${label} · ${fullDay(file.generated_at)}` : `Updated ${ago(file.generated_at)}`}</span>`;
+}
 
 function defaultEvent(events) {
   const current = events.find((e) => e.status === "current");
@@ -26,65 +54,77 @@ function defaultEvent(events) {
   return byDate.find((e) => e.status === "upcoming") || byDate.at(-1);
 }
 
-function selector(index, event, tab, demo) {
+function selector(index, event, tab) {
   const links = tours.map((tour) => {
     const events = index.tours[tour];
     if (!events.length) return "";
     const target = tour === event.tour ? event : defaultEvent(events);
     return `<a class="chip" href="${path(tab, target)}" aria-current="${tour === event.tour}">${tour.toUpperCase()}</a>`;
   });
+  const names = index.tours[event.tour].map((e) => e.name);
   const options = index.tours[event.tour].map((e) =>
-    `<option value="${path(tab, e)}" ${event.id === e.id ? "selected" : ""}>${esc(e.name)} · ${esc(e.season)}</option>`);
-  const label = demo ? "Historical replay" : index.sample ? "Sample data" : event.source === "replay" ? "Replay" : event.mode === "published" ? "Published" : "Rehearsal";
+    `<option value="${path(tab, e)}" ${event.id === e.id ? "selected" : ""}>${esc(e.name)}${names.filter((n) => n === e.name).length > 1 ? ` · ${esc(e.season)}` : ""}</option>`);
   return `<div class="tn-controls">
     <nav class="seg" aria-label="Tour">${links.join("")}</nav>
     <label class="chip-select"><select id="tn-event" aria-label="Tournament">${options.join("")}</select></label>
-    <span class="tn-stamp">${label} · ${when(event.generated_at)}</span>
+    ${stamp(event, index.sample)}
   </div>`;
 }
 
+function dates({ start, end, season }) {
+  if (!start) return esc(season);
+  if (!end || start === end) return fullDay(start);
+  return `${start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8, 10))}–` : `${utcDate(start)} – `}${fullDay(end)}`;
+}
+
 function hero(event, rows) {
-  const [leader, reach] = rows[0] || [];
-  const p = reach && title(reach);
-  const heading = leader ? name(event, leader) : esc(event.name);
-  const stage = event.matches.some((m) => m.round === "F" && m.winner === leader) ? "Champion" : "Title favourite";
-  const dates = event.start ? `${utcDate(event.start)}${event.end ? ` – ${utcDate(event.end)}` : ""} ` : "";
-  const details = [event.level?.replaceAll("_", " "), event.surface].filter(Boolean).map(esc);
-  const caption = [...details, `<span>${dates}${esc(event.season)}</span>`].join(" · ");
-  const pending = event.surface && event.best_of && event.draw_size
-    ? "Title odds pending a complete draw." : "Title odds unavailable for this tournament.";
-  const message = leader ? `<b>${stage}</b>${caption}` : `${caption}<br>${pending}`;
-  return frame(`${event.tour.toUpperCase()} · ${leader ? esc(event.name) : "Tournament"}`,
+  const tour = event.tour.toUpperCase();
+  const final = event.matches.find((m) => m.round === "F" && m.winner);
+  const [leader, reach] = final ? [final.winner] : rows[0] || [];
+  const level = event.level && (LEVELS[event.level] || `${tour} ${event.level}`);
+  const about = [level, event.surface].filter(Boolean).map((text) => `${esc(text)} · `).join("") + `<span>${dates(event)}</span>`;
+  let number = "", label, caption = about;
+  if (final) {
+    const own = final.players.indexOf(leader), other = final.players[1 - own];
+    const sets = (final.score || []).map((set) => [set[own], set[1 - own]]);
+    const won = [0, 1].map((side) => sets.filter((set) => set[side] > set[1 - side]).length);
+    const how = final.status === "completed" ? "" : ` (${esc(final.status)})`;
+    if (final.status === "completed") [number, label] = [won.join("–"), `Won ${won.join("–")} in sets`];
+    caption = `<b>Champion</b>${other ? `Beat <b>${linked(other, esc(event.players[other].name))}</b> <span>${sets.map((set) => set.map(esc).join("–")).join(" ")}</span>${how}<br>` : ""}${about}`;
+  } else if (leader) {
+    [number, label] = [`${chance(title(reach)).slice(0, -1)}<sup>%</sup>`, `${chance(title(reach))} title chance`];
+    caption = `<b>Title favourite</b>${about}`;
+  } else {
+    caption += `<br>${event.surface && event.best_of && event.draw_size
+      ? "Title odds appear once the draw is complete." : "No forecasts for this tournament."}`;
+  }
+  return frame(`${tour}${leader ? ` · ${esc(event.name)}` : ""}`,
     `<div class="hero-in">
-      <div class="who"><h1>${heading}</h1><p class="caption">${message}</p></div>
-      ${leader ? `<div class="numeral on" role="img" aria-label="${chance(p)} title chance">${chance(p).slice(0, -1)}<sup>%</sup></div>` : ""}
+      <div class="who"><h1>${leader ? linked(leader, esc(event.players[leader].name)) : esc(event.name)}</h1><p class="caption">${caption}</p></div>
+      ${number ? `<div class="numeral on" role="img" aria-label="${esc(label)}">${number}</div>` : ""}
     </div>`, "hero tn-hero");
 }
 
-function odds(event, rows, demo) {
+// Only the rounds still to be decided, and the players still in them.
+function odds(event, rows) {
+  const open = (p) => p > 0 && p < 1;
   const n = rows[0][1].length;
-  const seeds = new Map();
-  const drawn = new Set();
-  for (const slot of event.draw) slot.players.forEach((id, i) => {
-    const seed = slot.seeds?.[i] || slot.entries?.[i];
-    if (id) drawn.add(id);
-    if (seed) seeds.set(id, seed);
+  const from = rows[0][1].findIndex((_, i) => rows.some(([, reach]) => open(reach[i])));
+  if (from < 0) return "";
+  const left = rows.filter(([, reach]) => reach.some(open));
+  const headings = [...Array.from({ length: n - 4 }, (_, i) => `Round ${i + 2}`), "Quarters", "Semis", "Final", "Title"].slice(-n).slice(from);
+  const drawn = new Set(event.draw.flatMap((slot) => slot.players));
+  const players = left.map(([id, reach], i) => {
+    const cells = reach.slice(from).map((p, j) =>
+      `<td class="p${p ? "" : " off"}${j === headings.length - 1 ? " lit" : ""}"><i style="background:${bulb(p, 1)}"></i><span>${p === 1 ? "100" : num(100 * p)}</span></td>`);
+    // Players still in qualifying hold a share of the open seats.
+    return `<tr ${i >= 8 ? "hidden" : ""}><td class="rk l">${esc(event.seeds.get(id) || (drawn.has(id) ? "" : "Q"))}</td>
+      <td class="l tn-name">${linked(id, esc(event.players[id].name))} <small>${esc(event.players[id].country || "")}</small></td>${cells.join("")}</tr>`;
   });
-  // Players still in qualifying hold a share of the open seats.
-  for (const [id] of rows) if (!drawn.has(id)) seeds.set(id, "Q");
-  const headings = ["R128", "R64", "R32", "R16", "QF", "SF", "Final", "Title"].slice(-n);
-  const players = rows.map(([id, probabilities], i) => {
-    const cells = probabilities.map((p, j) =>
-      `<td class="${j === n - 1 ? "lit" : "tn-round"}">${chance(p)}<i style="--w:${100 * p}%"></i></td>`);
-    return `<tr ${i >= 8 ? "hidden" : ""}>
-      <td class="rk">${esc(seeds.get(id) || "–")}</td>
-      <td class="l tn-name">${demo ? name(event, id) : linked(id, name(event, id))} <small>${esc(event.players[id]?.country || "")}</small></td>
-      ${cells.join("")}</tr>`;
-  });
-  const expand = rows.length > 8 ? `<button type="button" class="more-btn" aria-controls="tn-board" aria-expanded="false" id="tn-more">All ${rows.length} players</button>` : "";
-  return frame("Title odds", `<div class="scroll"><table id="tn-board" class="board" aria-label="Chances of reaching each round and winning the title">
-    <thead><tr><th class="rk">Seed</th><th class="l">Player</th>${headings.map((h) => `<th class="${h === "Title" ? "" : "tn-round"}">${h}</th>`).join("")}</tr></thead>
-    <tbody>${players.join("")}</tbody></table></div>${expand}`, "tn-odds");
+  const expand = left.length > 8 ? `<button type="button" class="more-btn" aria-controls="tn-board" aria-expanded="false" id="tn-more">Show all ${left.length} players</button>` : "";
+  return frame("Title odds", `<div class="scroll"><table id="tn-board" class="board ko" aria-label="Chances of reaching each round and winning the title">
+    <thead><tr><th class="rk l">Seed</th><th class="l">Player</th>${headings.map((h) => `<th>${h} %</th>`).join("")}</tr></thead>
+    <tbody>${players.join("")}</tbody></table></div>${expand}`);
 }
 
 let race;
@@ -101,88 +141,99 @@ function raceChart(event, rows) {
     const box = $("tn-chart"), W = box.clientWidth, phone = W < 480;
     box.innerHTML = timeSeriesChart({
       dates, series, W, H: phone ? 210 : 288, colors: SERIES, daily: true,
-      ...percentAxis(Math.max(...series.flatMap((s) => s.values))), ends: !phone, legend: phone, formatEnd: pct,
+      ...percentAxis(Math.max(...series.flatMap((s) => s.values))), ends: !phone, legend: phone, formatEnd: (p) => chance(p / 100),
       aria: `Daily title chances, ${utcDate(dates[0])} to ${utcDate(dates.at(-1))}`,
     });
   };
   return frame("Title race", '<div id="tn-chart" data-series></div>');
 }
 
-function pair(event, match) {
-  return `<div class="tie">${match.players.map((id, i) => {
-    const won = id && id === match.winner;
-    const p = match.p?.[i];
-    const dot = p == null ? "var(--bulb-off)" : bulb(p, 1);
-    const sets = (match.score || []).map((set) => `<span>${esc(set[i])}</span>`).join("");
-    return `<div class="tm${won ? " win" : ""}">
-      <i class="tn-bulb" style="background:${dot}"></i>
-      <span class="nm${id ? "" : " tn-pending"}">${name(event, id)}${won ? '<span class="vh"> (winner)</span>' : ""}</span>
-      <span class="tn-sets">${sets}</span>
-      <em>${p == null ? "–" : chance(p)}</em></div>`;
-  }).join("")}</div>`;
+function sides(event, m, feeders) {
+  return m.players.map((id, i) => {
+    const won = id && id === m.winner, p = m.p?.[i];
+    const sets = (m.score || []).map((set) => `<span>${esc(set[i])}</span>`).join("");
+    return `<div class="tm${won ? " win" : ""}${id ? "" : " tn-pending"}"${feeders ? ` data-t="${esc(id || feeders[i])}"` : ""}>
+      <span class="nm">${id ? entrant(event, id) : "To be decided"}${won ? '<span class="vh"> (winner)</span>' : ""}</span>
+      ${sets ? `<span class="tn-sets">${sets}</span>` : ""}
+      ${p == null ? "" : `<em class="${p > 0.5 ? "fav" : ""}" ${tipText("Chance before the match")}><i style="background:${bulb(p, 1)}"></i>${pct1(p)}</em>`}</div>`;
+  }).join("");
 }
 
 function bracket(event) {
-  if (!event.draw.length) return null;
   const matches = new Map(event.matches.map((m) => [m.id, m]));
-  const order = ["R1", "R2", "R3", "R4", "R5", "QF", "SF", "F"];
-  const rounds = [...new Set(event.draw.map((slot) => slot.round))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  // Count bracket slots, including byes: e.g. 48 entrants use 64 slots.
-  const drawSize = 2 ** Math.ceil(Math.log2(event.draw_size || 16));
-  const sections = Math.max(1, drawSize / 16);
-  const controls = Array.from({ length: sections }, (_, i) => `Section ${i + 1}`);
-  if (sections > 1) controls.push(`Last ${sections}`);
-  const view = (part) => rounds.map((round, i) => {
-    // Eight R1 pairings per section. Once each section has a winner,
-    // the remaining rounds form a single, separate closing bracket.
-    const size = 8 / 2 ** i;
-    const final = i >= 4 && sections > 1;
-    if (final !== (part === sections)) return "";
-    const slots = event.draw.filter((d) => d.round === round && (final || Math.floor(d.slot / size) === part)).sort((a, b) => a.slot - b.slot);
-    if (!slots.length) return "";
-    const cells = slots.map((s) => pair(event, matches.get(s.match_id) || s));
-    return `<section class="b-col"><h3>${esc(round)}</h3><div class="tn-pairs">${cells.join("")}</div></section>`;
-  }).join("") || '<p class="note">Pairings not available yet.</p>';
-  const buttons = sections > 1 ? `<div class="chips" id="tn-sections">${controls.map((text, i) =>
-    `<button type="button" class="chip" aria-pressed="${!i}" aria-controls="tn-draw">${text}</button>`).join("")}</div>` : "";
-  return { html: frame("Main draw", `${buttons}<div id="tn-draw" tabindex="0" role="region" aria-label="Draw by round">${view(0)}</div>`), view };
+  const cells = new Map(event.draw.map((d) => [`${d.round}:${d.slot}`, matches.get(d.match_id) || d]));
+  const rounds = Object.keys(ROUNDS).filter((round) => event.draw.some((d) => d.round === round));
+  const n = rounds.length;
+  // Up to 16 slots fit in one view. Bigger draws split into sections of 16, plus the last eight players.
+  const parts = 2 ** Math.max(0, n - 4);
+  const view = (part) => {
+    const last = parts > 1 && part === parts;
+    const [from, to, first] = last ? [n - 3, n, 4] : parts > 1 ? [0, 4, 8] : [0, n, 2 ** (n - 1)];
+    const cols = rounds.slice(from, to).map((round, depth) => {
+      const ties = first / 2 ** depth, span = 2 ** (depth + 1);
+      const boxes = Array.from({ length: ties }, (_, i) => {
+        const slot = (last ? 0 : part * ties) + i, key = `${round}:${slot}`, m = cells.get(key);
+        const pos = `style="grid-row:${i * span + 1} / span ${span}"`;
+        if (m) return `<div class="tie" data-w="${esc(m.winner || key)}" ${pos}>${sides(event, m, [0, 1].map((side) => `${rounds[from + depth - 1]}:${2 * slot + side}`))}</div>`;
+        // No first-round match means a bye.
+        const id = cells.get(`${rounds[1]}:${slot >> 1}`)?.players[slot % 2];
+        return id && `<div class="tie direct" data-w="${esc(id)}" ${pos}><div class="tm win" data-t="${esc(id)}"><span class="nm">${entrant(event, id)}</span><em>Bye</em></div></div>`;
+      });
+      return `<div class="b-col" data-side="l" data-depth="${depth}"><h3>${ROUNDS[round]}</h3><div class="b-ties">${boxes.join("")}</div></div>`;
+    });
+    return `<div class="bracket" id="tn-draw" style="--n:${cols.length};--rows:${2 * first}"><svg class="b-lines" aria-hidden="true"></svg>${cols.join("")}</div>`;
+  };
+  const settled = event.draw.every((d) => rounds.indexOf(d.round) >= n - 3 || matches.get(d.match_id)?.winner);
+  const current = parts > 1 && settled ? parts : 0;
+  const options = [...Array.from({ length: parts }, (_, i) => [i, `Section ${i + 1}`]), [parts, "Last 8"]];
+  const nav = parts > 1 ? `<div class="chips" id="tn-sections" role="group" aria-label="Part of the draw">${chips(options, current, "part")}</div>` : "";
+  return { html: frame("Main draw", `${nav}<div class="scroll" id="tn-bracket" tabindex="0" role="region" aria-label="Main draw">${view(current)}</div>`), view };
 }
 
-function matchRow(event, m, lead) {
-  const round = [m.qualifying && "Qualifying", m.round].filter(Boolean).join(" · ");
-  let verdict = "";
-  if (m.status === "completed" && m.winner && m.p && m.p[0] !== m.p[1] && !m.retired) {
-    const hit = m.players[m.p[0] > m.p[1] ? 0 : 1] === m.winner;
-    verdict = `<b class="${hit ? "tn-hit" : "tn-miss"}">${hit ? "Called" : "Missed"}</b>`;
-  }
-  return `<article class="tn-match">
-    <header>${lead}${round ? `<br>${esc(round)}` : ""}</header>
-    ${pair(event, m)}<div>${esc(m.retired ? "Retirement" : m.status.replace("_", " "))} ${verdict}</div>
-  </article>`;
+// Walkovers, retirements and even chances get no verdict.
+function called(m) {
+  if (m.status !== "completed" || !m.winner || !m.p || m.p[0] === m.p[1]) return null;
+  return m.players[m.p[0] > m.p[1] ? 0 : 1] === m.winner;
+}
+
+function card(event, m, lead) {
+  const hit = called(m);
+  const status = ["completed", "scheduled", "unknown"].includes(m.status) ? "" : m.status.replace("_", " ");
+  return `<article class="tie"><header class="cup-round"><time>${lead.filter(Boolean).map(esc).join(" · ")}</time>
+    ${hit == null ? `<span>${esc(status)}</span>` : `<span class="m-verdict ${hit ? "hit" : "miss"}">${hit ? "Called" : "Missed"}</span>`}</header>${sides(event, m)}</article>`;
+}
+const grid = (cards) => `<div class="tn-grid">${cards.join("")}</div>`;
+
+// One frame per round, latest first.
+function byRound(event, list, lead) {
+  const sorted = [...list].sort((a, b) => (a.scheduled || "").localeCompare(b.scheduled || ""));
+  return [...Object.keys(ROUNDS).reverse(), null].map((round) => {
+    const cards = sorted.filter((m) => m.round === round).map((m) => card(event, m, lead(m)));
+    return cards.length ? frame(ROUNDS[round] || "Matches", grid(cards)) : "";
+  }).join("");
 }
 
 function matches(event, wanted) {
   const days = new Map();
   for (const match of event.matches) {
-    const key = match.scheduled?.slice(0, 10) || "tbd";
+    const key = match.scheduled ? dayKey(new Date(match.scheduled)) : "tbd";
     if (!days.has(key)) days.set(key, []);
     days.get(key).push(match);
   }
-  const dates = [...days.keys()].sort();
-  if (!dates.length) return frame("Matches", '<p class="note">No matches scheduled yet.</p>');
-  const today = event.generated_at.slice(0, 10);
-  const selected = days.has(wanted) ? wanted : dates.find((d) => d >= today && d !== "tbd") || dates.at(-1);
-  const strip = dates.map((key) => {
-    const label = key === "tbd" ? "TBD" : `<span class="wd">${utcDate(key, { weekday: "short" })}</span><b class="dn">${esc(key.slice(8))}</b><span class="mo">${utcDate(key, { month: "short" })}</span>`;
-    return `<a class="day" href="${path("matches", event)}/${encodeURIComponent(key)}" aria-current="${key === selected ? "date" : "false"}">${label}</a>`;
+  const keys = [...days.keys()].sort();
+  if (!keys.length) return frame("Matches", note("No matches scheduled yet."));
+  const today = dayKey(event.mode === "published" ? new Date() : new Date(event.generated_at));
+  const selected = days.has(wanted) ? wanted : keys.find((d) => d >= today && d !== "tbd") || keys.at(-1);
+  const strip = keys.map((key) => {
+    const day = key !== "tbd" && parseDay(key);
+    const label = day ? `<span class="wd">${key === today ? "Today" : dateText(day, { weekday: "short" })}</span><b class="dn">${day.getDate()}</b><span class="mo">${dateText(day, { month: "short" })}</span>` : "No date";
+    return `<a class="day" href="${path("matches", event)}/${key}" aria-current="${key === selected ? "date" : "false"}">${label}</a>`;
   });
-  const fixtures = days.get(selected).sort((a, b) => (a.scheduled || "").localeCompare(b.scheduled || "")).map((m) => {
-    const date = m.scheduled ? `${m.scheduled.slice(11, 16)} UTC` : "Time TBD";
-    return matchRow(event, m, `<b>${esc(date)}</b> · ${esc(m.court || "Court TBD")}`);
-  });
-  return `<div class="day-head"><h1>${esc(event.name)}</h1></div>
-    <nav class="tn-days" aria-label="Match day in UTC">${strip.join("")}</nav>
-    ${frame("Matches · UTC", fixtures.join(""))}`;
+  const calls = days.get(selected).map(called).filter((hit) => hit != null);
+  return `<nav class="tn-days" aria-label="Match day">${strip.join("")}</nav>
+    <div class="day-head"><h1>${selected === "tbd" ? "Date to be decided" : dateText(parseDay(selected), { weekday: "long", day: "numeric", month: "long" })}</h1>
+      ${calls.length ? `<p>Called <b>${calls.filter(Boolean).length} of ${calls.length}</b></p>` : ""}</div>
+    ${byRound(event, days.get(selected), (m) => [m.scheduled && clock(m.scheduled), m.court])}`;
 }
 
 let sortKey = "overall", showAll = false;
@@ -190,7 +241,6 @@ let sortKey = "overall", showAll = false;
 const rated = (p, key) => key === "overall" || p[`n_${key}`] > 0;
 const ranking = (players, key) => players.filter((p) => p.rank !== null && rated(p, key))
   .sort((a, b) => b[key] - a[key] || a.rank - b.rank);
-const stamp = (index, file) => index.sample ? "Sample data" : file.mode === "published" ? "Published" : "Rehearsal";
 
 const tourNav = (tour) => `<nav class="seg" aria-label="Tour">${tours.map((t) =>
   `<a class="chip" href="#tennis/players/${t}" aria-current="${t === tour}">${t.toUpperCase()}</a>`).join("")}</nav>`;
@@ -199,8 +249,8 @@ function playerList(index, board) {
   const [best] = ranking(board.players, "overall");
   const count = ranking(board.players, "overall").length;
   root.innerHTML = `<div class="tn-controls">${tourNav(board.tour)}
-      <span class="tn-stamp">${stamp(index, board)} · ${when(board.generated_at)}</span></div>
-    ${best ? frame(`${board.tour.toUpperCase()} · Players`, `<div class="hero-in">
+      ${stamp(board, index.sample)}</div>
+    ${best ? frame(`${board.tour.toUpperCase()} · Player ratings`, `<div class="hero-in">
       <div class="who"><h1>${linked(best.id, esc(best.name))}</h1><p class="caption">Highest rated of ${count} players${best.country ? ` · ${esc(best.country)}` : ""}</p></div>
       <div class="numeral on" role="img" aria-label="Rating ${Math.round(best.overall)}">${Math.round(best.overall)}</div>
     </div>`, "hero tn-hero tn-rating") : ""}
@@ -210,9 +260,9 @@ function playerList(index, board) {
     <p class="note tn-credit">${CREDIT}</p>`;
   const paint = () => {
     const shown = ranking(board.players, sortKey);
-    const sortable = ([key, label]) => `<th aria-sort="${sortKey === key ? "descending" : "none"}"><button type="button" data-sort="${key}">${label}${sortKey === key ? " ▾" : ""}</button></th>`;
+    const sortable = ([key, label]) => `<th class="sortable${sortKey === key ? " sorted" : ""}" aria-sort="${sortKey === key ? "descending" : "none"}"><button type="button" data-sort="${key}">${label}</button></th>`;
     $("tn-rank").innerHTML = `<thead><tr><th class="rk l">#</th><th class="l">Player</th>${[["overall", "Overall"], ...SURFACES].map(sortable).join("")}</tr></thead>
-      <tbody>${shown.slice(0, showAll ? shown.length : 50).map((p, i) => `<tr><td class="rk l">${i + 1}</td>
+      <tbody>${shown.slice(0, showAll ? shown.length : 50).map((p, i) => `<tr><td class="rk l">${String(i + 1).padStart(2, "0")}</td>
         <td class="l tn-name">${linked(p.id, esc(p.name))} <small>${esc(p.country || "")}</small></td>
         ${["overall", "hard", "clay", "grass"].map((key) => `<td>${rated(p, key) ? Math.round(p[key]) : "–"}</td>`).join("")}</tr>`).join("")}</tbody>`;
     $("tn-all").hidden = showAll || shown.length <= 50;
@@ -258,23 +308,23 @@ function playerPage(board, player, events) {
   const own = events.flatMap((event) => event.matches.filter((m) => m.players.includes(player.id)).map((m) => ({ event, m })));
   // A match that began late yesterday (UTC) can still be on.
   const yesterday = new Date(dayMs(board.generated_at) - 864e5).toISOString().slice(0, 10);
-  const row = ({ event, m }, time) => matchRow(event, m,
-    `<b>${m.scheduled ? fullDay(m.scheduled) : "Date TBD"}${time && m.scheduled ? `, ${esc(m.scheduled.slice(11, 16))} UTC` : ""}</b> · ${esc(event.name)}`);
+  const row = ({ event, m }) => card(event, m, [ROUNDS[m.round]?.replace(/s$/, ""), matchDate(m)]);
   const startsAt = ({ m }) => m.scheduled || "";
   const next = own.filter(({ event, m }) => !RESULTS.includes(m.status) && m.status !== "cancelled"
     && (m.scheduled || event.end || "").slice(0, 10) >= yesterday).sort((a, b) => startsAt(a).localeCompare(startsAt(b)))[0];
   const results = own.filter(({ m }) => RESULTS.includes(m.status)).sort((a, b) => startsAt(b).localeCompare(startsAt(a))).slice(0, 8);
   const chart = player.history.length >= 2;
   root.innerHTML = `${back(board.tour)}
-    ${frame(`${tour} · Player`, `<div class="hero-in">
-      <div class="who"><h1>${esc(player.name)}</h1><p class="caption">${place}${[tour, player.country].filter(Boolean).map(esc).join(" · ")}</p></div>
+    ${frame(`${tour} · Rating`, `<div class="hero-in">
+      <div class="who"><h1>${esc(player.name)}</h1><p class="caption">${place}${esc(player.country || "")}</p></div>
       <div class="numeral on" role="img" aria-label="Rating ${Math.round(player.overall)}">${Math.round(player.overall)}</div>
     </div>`, "hero tn-hero tn-rating")}
     <section class="tiles tn-tiles" aria-label="Surface ratings">${tiles.join("")}</section>
     ${chart ? frame("Overall rating by week", '<div id="tn-chart" class="race-chart"></div>') : ""}
-    ${next ? frame("Next match", row(next, true)) : ""}
-    ${results.length ? frame("Recent results", results.map((r) => row(r)).join("")) : ""}
-    ${next || results.length ? note("Win chances are pre-match. A dash means no forecast.") : frame("Matches", note("No matches on Floodlight yet."))}
+    ${next ? frame(`Next match · ${esc(next.event.name)}`, grid([row(next)])) : ""}
+    ${[...new Set(results.map((r) => r.event))].map((event) => frame(`${esc(event.name)} · ${esc(event.season)}`,
+      grid(results.filter((r) => r.event === event).map(row)))).join("")}
+    ${next || results.length ? "" : frame("Matches", note("No matches on Floodlight yet."))}
     <p class="note tn-credit">${CREDIT}</p>`;
   if (chart) { ratingChart(player); race(); }
 }
@@ -303,12 +353,7 @@ async function showPlayers(tour, number, hash) {
     return;
   }
   const infos = player.events.map((id) => index.tours[tour].find((e) => e.id === id)).filter(Boolean);
-  const events = await Promise.all(infos.map(async (info) => {
-    if (!EVENT_FILE.test(info.file)) throw Error("Invalid tennis path");
-    const event = await getJSON(`tennis/${info.file}`);
-    if (event.schema_version !== 1 || event.id !== info.id || event.tour !== tour) throw Error("Mismatched tennis event");
-    return event;
-  }));
+  const events = await Promise.all(infos.map((info) => loadEvent("tennis", info)));
   if (location.hash !== hash) return;
   // A retained rehearsal event must not show as a live forecast.
   playerPage(board, player, events.filter((event) => !unpublished(event) && (TENNIS !== "live" || event.source === "snapshot")));
@@ -323,14 +368,14 @@ function showModel() {
     ["Work through the draw", "Each player's chance of reaching every round is calculated from the draw, not simulated."],
   ];
   root.innerHTML = `${frame("The model", `<div class="hero-in">
-      <div class="who"><h1>How the tennis forecasts are made</h1><p class="caption">Rate every player from results, adjust for the surface, then work through the draw. In a replay of 2020–25, the favourite won 64% of 38,142 matches.</p></div>
+      <div class="who"><h1>Tennis forecasts</h1><p class="caption">In a replay of 2020–25, the favourite won 64% of 38,142 matches</p></div>
       <div class="numeral" role="img" aria-label="64%">64<sup>%</sup></div>
     </div>`, "hero tn-hero")}
     ${frame("Three steps", `<ol class="steps">${steps.map(([title, text], i) => `<li><h2><span>0${i + 1}</span>${title}</h2><p>${text}</p></li>`).join("")}</ol>`)}
     ${frame("Reading the numbers", terms([
       ["Rating", "Everyone starts at 1500. A player rated 100 points higher, both overall and on the surface, wins about 61% of best-of-three matches and 66% of best-of-five."],
       ["Qualifiers", "Until qualifying ends, the open places in the draw are shared among the players still in it."],
-      ["Published", "A forecast counts as published only if the site showed it before the match started."],
+      ["Win chances", "The percentage beside a name was set before the match and never changes during play. No percentage means no forecast."],
     ]), "method")}
     ${frame("How good it is", terms([
       ["Replay", "Settings were fitted on 2012–19 and tested on completed matches from 2020–25. Log loss was 0.627, against 0.632 for overall Elo alone and 0.693 for a coin toss. Lower is better."],
@@ -344,7 +389,10 @@ function showModel() {
     <p class="note tn-credit">${CREDIT} Closing prices: tennis-data.co.uk.</p>`;
 }
 
-export async function showTennis([section, tour, season, slug, day], { demo = false } = {}) {
+const centre = (el) => { el.parentElement.scrollLeft = el.offsetLeft + (el.offsetWidth - el.parentElement.clientWidth) / 2; };
+
+export async function showTennis([section, tour, season, slug, day], options = {}) {
+  demo = Boolean(options.demo);
   const hash = location.hash;
   if (demo && section === "players") [section, tour] = [];
   const tab = ["matches", "players", "model"].includes(section) ? section : "tournaments";
@@ -367,13 +415,11 @@ export async function showTennis([section, tour, season, slug, day], { demo = fa
   const item = events.find((e) => e.tour === tour && String(e.season) === season && encodeURIComponent(e.slug) === slug)
     || defaultEvent(events);
   if (!item) {
-    root.innerHTML = '<p class="note" role="status">No tournaments in this rehearsal.</p>';
+    root.innerHTML = '<p class="note" role="status">No tournaments yet.</p>';
     return;
   }
-  if (!EVENT_FILE.test(item.file)) throw Error("Invalid tennis path");
-  const event = await getJSON(`${data}/${item.file}`);
+  const event = await loadEvent(data, item);
   if (location.hash !== hash) return;
-  if (event.schema_version !== 1 || event.id !== item.id || event.tour !== item.tour || !tours.includes(event.tour)) throw Error("Mismatched tennis event");
   // A stale deployment or retained rehearsal event must not pass as a live forecast.
   if (!demo && TENNIS === "live" && [index, event].some((file) =>
     file.source !== "snapshot" || file.mode !== "published" || file.sample)) throw Error("Unpublished tennis data");
@@ -381,30 +427,43 @@ export async function showTennis([section, tour, season, slug, day], { demo = fa
   document.title = `${nameplate} · ${event.tour.toUpperCase()} · Floodlight`;
   $("tn-tournaments").href = path("tournaments", event);
   $("tn-matches").href = path("matches", event);
-  const rows = Object.entries(event.reach).sort((a, b) => title(b[1]) - title(a[1]));
-  const draw = tab === "tournaments" && bracket(event);
-  root.innerHTML = (demo ? `<p class="note tn-credit">These forecasts were reconstructed for the ${esc(event.season)} replay, not published before the matches.</p>` : '')
-    + selector(index, event, tab, demo) + (tab === "matches" ? matches(event, day)
-    : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows, demo)}${raceChart(event, rows)}</div>` : "") + (draw?.html || ""))
-    + `<p class="note">Win chances are pre-match. A dash means no forecast. All times UTC. · <a class="more" href="${path(tab === "matches" ? "tournaments" : "matches", event)}">${tab === "matches" ? "See tournament" : "See matches"} ▸</a></p>`
-    + `<p class="note tn-credit">${CREDIT} Closing-price comparison is not part of this view.</p>`;
+  // The best title chance first, then whoever goes further.
+  const rows = Object.entries(event.reach).sort(([, a], [, b]) => {
+    for (let i = a.length - 1; i > 0; i--) if (a[i] !== b[i]) return b[i] - a[i];
+    return b[0] - a[0];
+  });
+  const draw = tab === "tournaments" && event.draw.length ? bracket(event) : null;
+  root.innerHTML = (demo ? note(`These forecasts were reconstructed for the ${esc(event.season)} replay, not published before the matches.`) : "")
+    + selector(index, event, tab) + (tab === "matches" ? matches(event, day)
+    : hero(event, rows) + (rows.length ? `<div class="tn-outlook">${odds(event, rows)}${raceChart(event, rows)}</div>` : "")
+      + (draw?.html || byRound(event, event.matches, (m) => [matchDate(m), m.court])))
+    + `<p class="note tn-credit">${CREDIT}</p>`;
   $("tn-event").onchange = (e) => { location.hash = e.target.value; };
   const more = $("tn-more");
+  const closed = more?.textContent;
   if (more) more.onclick = () => {
     const open = more.getAttribute("aria-expanded") !== "true";
     more.setAttribute("aria-expanded", String(open));
-    more.textContent = open ? "Top 8" : `All ${rows.length} players`;
+    more.textContent = open ? "Show top 8" : closed;
     root.querySelectorAll("#tn-board tbody tr:nth-child(n+9)").forEach((el) => el.hidden = !open);
   };
-  const sections = root.querySelectorAll("#tn-sections button");
-  sections.forEach((el, i) => el.onclick = () => {
-    sections.forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
-    $("tn-draw").innerHTML = draw.view(i);
-    $("tn-draw").scrollLeft = 0;
-  });
+  if (draw) linkBracket($("tn-draw"));
+  const sections = $("tn-sections");
+  if (sections) {
+    centre(sections.querySelector("[aria-pressed=true]"));
+    sections.onclick = (e) => {
+      const button = e.target.closest("button");
+      if (!button) return;
+      sections.querySelector("[aria-pressed=true]").setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", "true");
+      $("tn-bracket").innerHTML = draw.view(Number(button.dataset.part));
+      $("tn-bracket").scrollLeft = 0;
+      linkBracket($("tn-draw"));
+    };
+  }
   if ($("tn-chart")) race();
   const currentDay = root.querySelector(".day[aria-current=date]");
-  currentDay?.scrollIntoView({ block: "nearest", inline: "center" });
+  if (currentDay) centre(currentDay);
   if (active.id === "tn-event") $("tn-event").focus({ preventScroll: true });
   if (active.matches(".day")) currentDay?.focus({ preventScroll: true });
   if (tourLink) root.querySelector(".tn-controls a[aria-current=true]").focus({ preventScroll: true });

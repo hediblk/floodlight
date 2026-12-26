@@ -236,6 +236,11 @@ export function renderBracket(data, el = $("bracket")) {
   const frame = el.closest("fieldset");
   frame.querySelector("legend").textContent = final?.observed ? "Knockout bracket" : "Projected bracket";
   frame.querySelector(".note").hidden = Boolean(final?.observed);
+  linkBracket(el);
+}
+
+// Joins each winner to their next tie, and lights a whole path on hover.
+export function linkBracket(el) {
   el.onpointerover = (e) => traceTeam(el, e.target.closest(".tm, .champ")?.dataset.t);
   el.onpointerleave = (e) => { if (e.pointerType === "mouse") traceTeam(el, null); };
   drawBracketLines(el);
@@ -254,7 +259,8 @@ function drawBracketLines(el) {
     for (const slot of col.querySelectorAll(".tie .tm")) {
       const from = feeders.find((t) => t.dataset.w === slot.dataset.t);
       if (!from) continue;
-      const a = from.querySelector(`.tm[data-t="${CSS.escape(slot.dataset.t)}"]`).getBoundingClientRect();
+      // An undecided tie has no winner's row to start from.
+      const a = (from.querySelector(`.tm[data-t="${CSS.escape(slot.dataset.t)}"]`) || from).getBoundingClientRect();
       const r = from.getBoundingClientRect(), z = slot.getBoundingClientRect(), ltr = r.left < z.left;
       const x1 = (ltr ? r.right : r.left) - box.left, y1 = a.top + a.height / 2 - box.top;
       const x2 = (ltr ? z.left : z.right) - box.left, y2 = z.top + z.height / 2 - box.top, xm = Math.round((x1 + x2) / 2) + 0.5;

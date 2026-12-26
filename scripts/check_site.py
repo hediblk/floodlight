@@ -513,24 +513,24 @@ def check_tennis_ui(context, base, phone):
             page.locator("#sport-tennis").tap()
         else:
             page.locator("#sport-tennis").press("Enter")
-        page.locator("#tn-board tbody tr:first-child .lit", has_text="38%").wait_for()
-        if page.locator("#tn-chart .ln").count() != 3 or page.locator("#tn-draw .tm.win").count() != 1:
-            problems.append("missing title race or winner")
+        page.locator("#tn-board tbody tr:first-child .lit", has_text="38").wait_for()
+        if page.locator("#tn-chart .ln").count() != 3 or page.locator("#tn-draw .tm.win").count() != 1 or page.locator("#tn-draw .b-lines path").count() != 6:
+            problems.append("missing title race, winner or draw line")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("tournament scrolls horizontally")
         activate(page.locator("#tn-matches"), phone)
-        page.locator(".tn-match", has_text="11:00 UTC").wait_for()
+        page.locator(".tie", has_text="11:00").wait_for()
         activate(page.locator(".tn-days a").first, phone)
-        page.locator(".tn-hit", has_text="Called").wait_for()
+        page.locator(".m-verdict.hit", has_text="Called").wait_for()
         activate(page.locator("#theme-toggle"), phone)
         activate(page.locator(".tn-controls a", has_text="WTA"), phone)
-        page.locator(".tn-match", has_text="walkover").wait_for()
-        if page.locator(".tn-match em").all_text_contents() != ["–", "–"] or page.locator(".tn-hit, .tn-miss").count():
+        page.locator(".tie", has_text="walkover").wait_for()
+        if page.locator("#view-tennis :is(.tie em, .m-verdict)").count():
             problems.append("invented a forecast or verdict for a walkover")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("match day scrolls horizontally")
         activate(page.locator("#tn-tournaments"), phone)
-        page.locator(".tn-hero", has_text="Title odds pending").wait_for()
+        page.locator(".tn-hero", has_text="Title odds appear once the draw is complete").wait_for()
         if page.locator("#tn-board").count() or not page.locator(".tn-stamp", has_text="14 Jan").count():
             problems.append("incomplete draw reused odds or lost the event timestamp")
         activate(page.locator("#tn-players"), phone)
@@ -545,13 +545,13 @@ def check_tennis_ui(context, base, phone):
             problems.append("grass sort kept a player without grass matches")
         activate(page.locator("#tn-rank a", has_text="Nico Valenti"), phone)
         page.locator("#view-tennis h1", has_text="Nico Valenti").wait_for()
-        page.locator(".tn-hit", has_text="Called").wait_for()
+        page.locator(".m-verdict.hit", has_text="Called").wait_for()
         if not page.locator("#view-tennis .numeral", has_text="2000").count() or page.locator("#tn-chart .ln").count() != 1:
             problems.append("player page lacks rating or chart")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("player page scrolls horizontally")
         page.goto(base + "?tennis=1#tennis/players/atp/8")
-        page.locator(".tn-match", has_text="23:30 UTC").wait_for()  # On since before midnight UTC.
+        page.locator(".tie", has_text="23:30").wait_for()  # On since before midnight UTC.
         activate(page.locator("#tn-model"), phone)
         page.locator("#view-tennis .steps li").nth(2).wait_for()
         if page.evaluate(HORIZONTAL_OVERFLOW):
@@ -561,6 +561,30 @@ def check_tennis_ui(context, base, phone):
         if not page.url.endswith("#la-liga") or page.locator("#tennis-tabs").is_visible():
             problems.append("did not restore football navigation")
         activate(page.locator("#theme-toggle"), phone)
+
+        # A real Grand Slam draw, less two first-round matches to make byes, and a finished tournament without a draw.
+        demo = ROOT / "tests/fixtures/tennis-demo"
+        slam, done = (json.loads((demo / f"events/2026/{tour}-154.json").read_text()) for tour in ("atp", "wta"))
+        slam["draw"] = [d for d in slam["draw"] if (d["round"], d["slot"]) not in {("R1", 0), ("R1", 7)}]
+        final = next(m for m in done["matches"] if m["status"] == "completed")
+        done.update(draw=[], reach={}, history=[], matches=[{**final, "round": "F"}])
+        page.route("**/data/tennis-demo/index.json", lambda route: route.fulfill(path=demo / "index.json"))
+        page.route("**/data/tennis-demo/events/2026/atp-154.json", lambda route: route.fulfill(json=slam))
+        page.route("**/data/tennis-demo/events/2026/wta-154.json", lambda route: route.fulfill(json=done))
+        page.goto(base + "?tennis=demo#tennis/tournaments/atp/2026/154")
+        page.locator("#tn-sections [aria-pressed=true]", has_text="Last 8").wait_for()
+        if page.locator("#tn-board tbody tr").count() != 6 or page.locator("#tn-board thead th").count() != 5:
+            problems.append("title odds kept a settled round or a beaten player")
+        activate(page.locator("#tn-sections button").first, phone)
+        page.locator("#tn-draw .direct").nth(1).wait_for()
+        if page.locator("#tn-draw .tie").count() != 15 or page.locator("#tn-draw .b-lines path").count() != 14:
+            problems.append("draw section lost a match or a line")
+        activate(page.locator(".tn-controls a", has_text="WTA"), phone)
+        page.locator(".tn-hero", has_text="Champion").wait_for()
+        if page.locator(".tn-hero h1").text_content() != done["players"][final["winner"]]["name"]:
+            problems.append("wrong champion")
+        if page.evaluate(HORIZONTAL_OVERFLOW):
+            problems.append("finished tournament scrolls horizontally")
     except PlaywrightTimeout as exc:
         problems.append(str(exc))
     finally:
@@ -612,7 +636,7 @@ def check_tennis_modes(context, origin):
                 if expected in ("missing", "retained-rehearsal"):
                     page.locator("#view-tennis [role=alert]", has_text="No tennis data available yet").wait_for()
                 else:
-                    page.locator(".tn-match", has_text="walkover").wait_for()
+                    page.locator(".tie", has_text="walkover").wait_for()
                     if page.locator(".tn-days a[aria-current=date]").count() != 1:
                         problems.append("deep link ignored requested match day")
                 if expected == "demo":
@@ -621,7 +645,7 @@ def check_tennis_modes(context, origin):
                     if not any("/data/tennis-demo/index.json" in url for url in requested) or any("/data/tennis/" in url for url in requested):
                         problems.append("demo did not use its isolated historical data namespace")
                 elif expected == "live":
-                    page.locator(".tn-stamp", has_text="Published").wait_for()
+                    page.locator(".tn-stamp", has_text="Updated").wait_for()
                 if page.locator("#tn-players").is_visible() == (expected == "demo"):
                     problems.append("wrong Players tab visibility")
                 if page.locator("#tn-preview").is_visible() != (expected == "demo" or mode == "preview"):
