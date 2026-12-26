@@ -34,10 +34,14 @@ const matchDate = (m) => m.scheduled ? dateText(m.scheduled, { weekday: "short",
 const fullDay = (iso) => utcDate(iso, { day: "numeric", month: "short", year: "numeric" });
 const unpublished = (file) => TENNIS === "live" && (file.mode !== "published" || file.sample);
 
+// Players seen in tournaments: some have no rating, so no page of their own.
+const names = new Map();
+
 async function loadEvent(folder, info) {
   if (!EVENT_FILE.test(info.file)) throw Error("Invalid tennis path");
   const event = await getJSON(`${folder}/${info.file}`);
   if (event.schema_version !== 1 || event.id !== info.id || event.tour !== info.tour) throw Error("Mismatched tennis event");
+  for (const [id, player] of Object.entries(event.players)) names.set(id, player.name);
   event.seeds = new Map(event.draw.flatMap((d) => d.players.map((id, i) => [id, d.seeds?.[i] || d.entries?.[i]])).filter(([id, seed]) => id && seed));
   return event;
 }
@@ -89,7 +93,7 @@ function hero(event, rows) {
     const sets = (final.score || []).map((set) => [set[own], set[1 - own]]);
     const won = [0, 1].map((side) => sets.filter((set) => set[side] > set[1 - side]).length);
     const how = final.status === "completed" ? "" : ` (${esc(final.status)})`;
-    if (final.status === "completed") [number, label] = [won.join("–"), `Won ${won.join("–")} in sets`];
+    if (final.status === "completed" && won[0] > won[1]) [number, label] = [won.join("–"), `Won ${won.join("–")} in sets`];
     caption = `<b>Champion</b>${other ? `Beat <b>${linked(other, esc(event.players[other].name))}</b> <span>${sets.map((set) => set.map(esc).join("–")).join(" ")}</span>${how}<br>` : ""}${about}`;
   } else if (leader) {
     [number, label] = [`${chance(title(reach)).slice(0, -1)}<sup>%</sup>`, `${chance(title(reach))} title chance`];
@@ -148,11 +152,15 @@ function raceChart(event, rows) {
   return frame("Title race", '<div id="tn-chart" data-series></div>');
 }
 
-function sides(event, m, feeders) {
-  return m.players.map((id, i) => {
+// In a draw, `from` holds who leaves the two ties before: a player, or the tie's own key while undecided.
+function sides(event, m, from) {
+  // The scoreboard may list the lower half of the draw first.
+  const order = from && m.players.some((id, i) => id && id === from[1 - i]) ? [1, 0] : [0, 1];
+  return order.map((i, place) => {
+    const before = from?.[place], id = m.players[i] || (event.players[before] && before);
     const won = id && id === m.winner, p = m.p?.[i];
     const sets = (m.score || []).map((set) => `<span>${esc(set[i])}</span>`).join("");
-    return `<div class="tm${won ? " win" : ""}${id ? "" : " tn-pending"}"${feeders ? ` data-t="${esc(id || feeders[i])}"` : ""}>
+    return `<div class="tm${won ? " win" : ""}${id ? "" : " tn-pending"}"${from ? ` data-t="${esc(id || before)}"` : ""}>
       <span class="nm">${id ? entrant(event, id) : "To be decided"}${won ? '<span class="vh"> (winner)</span>' : ""}</span>
       ${sets ? `<span class="tn-sets">${sets}</span>` : ""}
       ${p == null ? "" : `<em class="${p > 0.5 ? "fav" : ""}" ${tipText("Chance before the match")}><i style="background:${bulb(p, 1)}"></i>${pct1(p)}</em>`}</div>`;
@@ -162,28 +170,34 @@ function sides(event, m, feeders) {
 function bracket(event) {
   const matches = new Map(event.matches.map((m) => [m.id, m]));
   const cells = new Map(event.draw.map((d) => [`${d.round}:${d.slot}`, matches.get(d.match_id) || d]));
-  const rounds = Object.keys(ROUNDS).filter((round) => event.draw.some((d) => d.round === round));
-  const n = rounds.length;
+  // ESPN can leave out a row, so the draw's size sets the rounds.
+  const n = Math.ceil(Math.log2(event.draw_size));
+  const rounds = [...Array.from({ length: n - 3 }, (_, i) => `R${i + 1}`), "QF", "SF", "F"].slice(-n);
   // Up to 16 slots fit in one view. Bigger draws split into sections of 16, plus the last eight players.
   const parts = 2 ** Math.max(0, n - 4);
+  // No first-round match means a bye for whoever didn't win the tie beside it.
+  const leaves = (round, slot) => {
+    const key = `${rounds[round]}:${slot}`, m = cells.get(key);
+    if (m || round) return m?.winner || key;
+    const beside = cells.get(`${rounds[0]}:${slot ^ 1}`)?.winner;
+    return cells.get(`${rounds[1]}:${slot >> 1}`)?.players.find((id) => id && id !== beside);
+  };
   const view = (part) => {
     const last = parts > 1 && part === parts;
     const [from, to, first] = last ? [n - 3, n, 4] : parts > 1 ? [0, 4, 8] : [0, n, 2 ** (n - 1)];
-    const cols = rounds.slice(from, to).map((round, depth) => {
-      const ties = first / 2 ** depth, span = 2 ** (depth + 1);
+    const cols = rounds.slice(from, to).map((name, depth) => {
+      const round = from + depth, ties = first / 2 ** depth, span = 2 ** (depth + 1);
       const boxes = Array.from({ length: ties }, (_, i) => {
-        const slot = (last ? 0 : part * ties) + i, key = `${round}:${slot}`, m = cells.get(key);
-        const pos = `style="grid-row:${i * span + 1} / span ${span}"`;
-        if (m) return `<div class="tie" data-w="${esc(m.winner || key)}" ${pos}>${sides(event, m, [0, 1].map((side) => `${rounds[from + depth - 1]}:${2 * slot + side}`))}</div>`;
-        // No first-round match means a bye.
-        const id = cells.get(`${rounds[1]}:${slot >> 1}`)?.players[slot % 2];
-        return id && `<div class="tie direct" data-w="${esc(id)}" ${pos}><div class="tm win" data-t="${esc(id)}"><span class="nm">${entrant(event, id)}</span><em>Bye</em></div></div>`;
+        const slot = (last ? 0 : part * ties) + i, m = cells.get(`${name}:${slot}`), id = leaves(round, slot);
+        const attrs = `data-w="${esc(id)}" style="grid-row:${i * span + 1} / span ${span}"`;
+        if (m || round) return `<div class="tie" ${attrs}>${sides(event, m || { players: [null, null] }, [0, 1].map((side) => leaves(round - 1, 2 * slot + side)))}</div>`;
+        return id && `<div class="tie direct" ${attrs}><div class="tm win" data-t="${esc(id)}"><span class="nm">${entrant(event, id)}</span><em>Bye</em></div></div>`;
       });
-      return `<div class="b-col" data-side="l" data-depth="${depth}"><h3>${ROUNDS[round]}</h3><div class="b-ties">${boxes.join("")}</div></div>`;
+      return `<div class="b-col" data-side="l" data-depth="${depth}"><h3>${ROUNDS[name]}</h3><div class="b-ties">${boxes.join("")}</div></div>`;
     });
     return `<div class="bracket" id="tn-draw" style="--n:${cols.length};--rows:${2 * first}"><svg class="b-lines" aria-hidden="true"></svg>${cols.join("")}</div>`;
   };
-  const settled = event.draw.every((d) => rounds.indexOf(d.round) >= n - 3 || matches.get(d.match_id)?.winner);
+  const settled = Array.from({ length: 8 }, (_, slot) => cells.get(`${rounds[n - 4]}:${slot}`)).every((m) => m?.winner);
   const current = parts > 1 && settled ? parts : 0;
   const options = [...Array.from({ length: parts }, (_, i) => [i, `Section ${i + 1}`]), [parts, "Last 8"]];
   const nav = parts > 1 ? `<div class="chips" id="tn-sections" role="group" aria-label="Part of the draw">${chips(options, current, "part")}</div>` : "";
@@ -347,9 +361,10 @@ async function showPlayers(tour, number, hash) {
     return playerList(index, board);
   }
   const player = board.players.find((p) => p.id === `${tour}:${number}`);
-  document.title = `${player?.name || "Player"} · ${tour.toUpperCase()} · Floodlight`;
+  const name = player?.name || names.get(`${tour}:${number}`);
+  document.title = `${name || "Player"} · ${tour.toUpperCase()} · Floodlight`;
   if (!player) {
-    root.innerHTML = `${back(tour)}<p class="note" role="status">No rating for this player yet.</p>`;
+    root.innerHTML = `${back(tour)}${name ? `<div class="day-head"><h1>${esc(name)}</h1></div>` : ""}<p class="note" role="status">No rating for this player yet.</p>`;
     return;
   }
   const infos = player.events.map((id) => index.tours[tour].find((e) => e.id === id)).filter(Boolean);

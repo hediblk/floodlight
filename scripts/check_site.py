@@ -485,6 +485,28 @@ def check_backtest_ui(context, base, fixture_path):
     return failures
 
 
+def mock_tennis(page):
+    fixture = ROOT / "tests/fixtures/tennis-ui"
+    for path in fixture.rglob("*.json"):
+        page.route(f"**/data/tennis/{path.relative_to(fixture)}", (lambda file: lambda route: route.fulfill(path=file))(path))
+
+
+def check_tennis_abroad(context, base):
+    page = context.new_page()
+    mock_features(page)
+    mock_tennis(page)
+    try:
+        # 23:30 UTC on 14 January is the next morning in Tokyo.
+        page.goto(base + "?tennis=1#tennis/matches/atp/2027/999/2027-01-15")
+        page.locator(".day-head h1", has_text="Friday 15 January").wait_for(timeout=8000)
+        page.locator(".tie", has_text="08:30").wait_for(timeout=8000)
+    except PlaywrightTimeout as exc:
+        return [str(exc)]
+    finally:
+        page.close()
+    return []
+
+
 def check_tennis_ui(context, base, phone):
     page = context.new_page()
     # Pinned off, so this checks the gate the same way whatever ENABLE_TENNIS the deploy sets.
@@ -499,9 +521,7 @@ def check_tennis_ui(context, base, phone):
     if requested or page.locator("#sports").is_visible() or not page.locator("#view-home").is_visible():
         problems.append("off by default: unexpected tennis route, switch or request")
 
-    fixture = ROOT / "tests/fixtures/tennis-ui"
-    for path in fixture.rglob("*.json"):
-        page.route(f"**/data/tennis/{path.relative_to(fixture)}", (lambda file: lambda route: route.fulfill(path=file))(path))
+    mock_tennis(page)
     attach_listeners(page, problems)
     page.goto(base + "?tennis=1#la-liga")
     page.locator("#table tr.row").first.wait_for()
@@ -562,10 +582,13 @@ def check_tennis_ui(context, base, phone):
             problems.append("did not restore football navigation")
         activate(page.locator("#theme-toggle"), phone)
 
-        # A real Grand Slam draw, less two first-round matches to make byes, and a finished tournament without a draw.
+        # A real Grand Slam draw, less two first-round matches to make byes. ESPN can also leave out a later
+        # row or list a pair the other way round. And a finished tournament without a draw.
         demo = ROOT / "tests/fixtures/tennis-demo"
         slam, done = (json.loads((demo / f"events/2026/{tour}-154.json").read_text()) for tour in ("atp", "wta"))
-        slam["draw"] = [d for d in slam["draw"] if (d["round"], d["slot"]) not in {("R1", 0), ("R1", 7)}]
+        first = {m["slot"]: slam["players"][m["winner"]]["name"] for m in slam["matches"] if m["round"] == "R1"}
+        slam["draw"] = [d for d in slam["draw"] if (d["round"], d["slot"]) not in {("R1", 0), ("R1", 7), ("F", 0)}]
+        next(m for m in slam["matches"] if (m["round"], m["slot"]) == ("R2", 0))["players"].reverse()
         final = next(m for m in done["matches"] if m["status"] == "completed")
         done.update(draw=[], reach={}, history=[], matches=[{**final, "round": "F"}])
         page.route("**/data/tennis-demo/index.json", lambda route: route.fulfill(path=demo / "index.json"))
@@ -575,10 +598,14 @@ def check_tennis_ui(context, base, phone):
         page.locator("#tn-sections [aria-pressed=true]", has_text="Last 8").wait_for()
         if page.locator("#tn-board tbody tr").count() != 6 or page.locator("#tn-board thead th").count() != 5:
             problems.append("title odds kept a settled round or a beaten player")
+        if page.locator("#tn-draw .tie").count() != 7 or page.locator("#tn-draw .b-lines path").count() != 6:
+            problems.append("last eight lost a match or a line")
         activate(page.locator("#tn-sections button").first, phone)
         page.locator("#tn-draw .direct").nth(1).wait_for()
         if page.locator("#tn-draw .tie").count() != 15 or page.locator("#tn-draw .b-lines path").count() != 14:
             problems.append("draw section lost a match or a line")
+        if not all(page.locator("#tn-draw .direct", has_text=first[slot]).count() for slot in (0, 7)):
+            problems.append("bye given to the wrong player")
         activate(page.locator(".tn-controls a", has_text="WTA"), phone)
         page.locator(".tn-hero", has_text="Champion").wait_for()
         if page.locator(".tn-hero h1").text_content() != done["players"][final["winner"]]["name"]:
@@ -729,6 +756,10 @@ def check_viewport(width, base, site, origin, pages, backtest_data):
             ctx = browser.new_context(timezone_id="UTC")
             ctx.route(external, lambda r: r.fulfill(status=200, body=""))
             failures += check_backtest(ctx, base, site, backtest_data) + check_matchups(ctx, base, site) + check_bookmakers(ctx, base, site)
+            ctx.close()
+            ctx = browser.new_context(timezone_id="Asia/Tokyo", locale="en-GB")
+            ctx.route(external, lambda r: r.fulfill(status=200, body=""))
+            failures += [f"#tennis in Tokyo: {p}" for p in check_tennis_abroad(ctx, base)]
             ctx.close()
         bt_fixture = ROOT / "tests/fixtures/backtest.json"
         phone = width == "phone"
