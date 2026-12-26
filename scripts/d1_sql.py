@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHUNK = 50  # rows per statement, well under D1's 100 KB statement limit
 
 
 def q(value):
@@ -32,8 +31,10 @@ def dumps(value):
 
 
 def insert(table, columns, rows, conflict):
-    for start in range(0, len(rows), CHUNK):
-        values = ",\n".join("(" + ",".join(q(v) for v in row) + ")" for row in rows[start:start + CHUNK])
+    # Keep wider rows in smaller batches to stay under D1's 100 KB statement limit.
+    chunk = 500 if table in ("football_history", "football_rating_runs") else 50
+    for start in range(0, len(rows), chunk):
+        values = ",\n".join("(" + ",".join(q(v) for v in row) + ")" for row in rows[start:start + chunk])
         print(f"INSERT INTO {table} ({','.join(columns)}) VALUES\n{values}\n{conflict};")
 
 
