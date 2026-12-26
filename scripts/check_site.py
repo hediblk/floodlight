@@ -588,7 +588,9 @@ def check_tennis_ui(context, base, phone):
         slam, done = (json.loads((demo / f"events/2026/{tour}-154.json").read_text()) for tour in ("atp", "wta"))
         first = {m["slot"]: slam["players"][m["winner"]]["name"] for m in slam["matches"] if m["round"] == "R1"}
         slam["draw"] = [d for d in slam["draw"] if (d["round"], d["slot"]) not in {("R1", 0), ("R1", 7), ("F", 0)}]
-        next(m for m in slam["matches"] if (m["round"], m["slot"]) == ("R2", 0))["players"].reverse()
+        pair = next(m for m in slam["matches"] if (m["round"], m["slot"]) == ("R2", 0))
+        pair.update(players=pair["players"][::-1], score=[games[::-1] for games in pair["score"]])
+        won = "".join(str(games[pair["players"].index(pair["winner"])]) for games in pair["score"])
         final = next(m for m in done["matches"] if m["status"] == "completed")
         done.update(draw=[], reach={}, history=[], matches=[{**final, "round": "F"}])
         page.route("**/data/tennis-demo/index.json", lambda route: route.fulfill(path=demo / "index.json"))
@@ -606,6 +608,8 @@ def check_tennis_ui(context, base, phone):
             problems.append("draw section lost a match or a line")
         if not all(page.locator("#tn-draw .direct", has_text=first[slot]).count() for slot in (0, 7)):
             problems.append("bye given to the wrong player")
+        if page.locator("#tn-draw .b-col").nth(1).locator(".tm.win .tn-sets").first.text_content() != won:
+            problems.append("scores given to the wrong player")
         activate(page.locator(".tn-controls a", has_text="WTA"), phone)
         page.locator(".tn-hero", has_text="Champion").wait_for()
         if page.locator(".tn-hero h1").text_content() != done["players"][final["winner"]]["name"]:
