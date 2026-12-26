@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from forecast_calibration.calibrate import feature_code_hash
-from forecast_calibration.replay import _load_content, replay_season
+from forecast_calibration.replay import MARGINS, _load_content, replay_season
 from standing_prediction import defaults
 from standing_prediction.odds import FOOTBALL_DATA_UK_BASE, _football_data_uk_season_code
 from standing_prediction.utils import digest, normalize_team
@@ -30,6 +30,8 @@ BOOKS = {"avg": ("Avg", "BbAv"), "max": ("Max", "BbMx"), "bet365": ("B365",),
          "betfred": ("BFD",), "betvictor": ("BV", "VC"), "bwin": ("BW",),
          "paddypower": ("PP",), "skybet": ("SKB", "SK"), "williamhill": ("WH",),
          "ladbrokes": ("LB",), "interwetten": ("IW",), "1xbet": ("1XB",), "betmgm": ("BMGM",)}
+SIDES = {"1x2": "HDA", "ou25": (">2.5", "<2.5"), "ah": ("AHH", "AHA")}
+GOAL_BOOKS = ("avg", "max", "bet365", "pinnacle", "betfair_exchange")  # The only ones with goals and handicap prices.
 
 
 def _bootstrap_indices(seed, start, count, clusters):
@@ -41,13 +43,43 @@ def _bootstrap_indices(seed, start, count, clusters):
     return ((bits.astype(np.uint64) * clusters) >> 32).astype(np.intp).reshape(count, clusters)
 
 
-def select_bets(frame, book="average", timing="pre", pick="model_favourite"):
-    prices = frame[[f"{book}_{timing}_{side}" for side in "hda"]].to_numpy(float)
-    probs = frame[[f"p_{side}" for side in "hda"]].to_numpy(float)
+def offer(row, market, timing):
+    # Market-average prices, model chances, share of the stake at risk, handicap line.
+    if market == "1x2":
+        return row["prices"].get("avg", {}).get(timing), np.array(row["p"]) / sum(row["p"]), 1, None
+    prices = row.get(f"{market}_avg_{timing}")
+    if market == "ou25":
+        return prices, np.array([row["o25"], 1 - row["o25"]]), 1, None
+    line, home, risk = row[f"ah_line_{timing}"] or [np.nan] * 3
+    return prices, np.array([home, 1 - home]), risk, line
+
+
+def bet_frame(rows, season, market):
+    leagues, recs = {c: lg for lg, c in COMP.items()}, []
+    for row in rows:
+        if row["forecast"] != "replayed":
+            continue
+        blank = [np.nan] * len(SIDES[market])
+        prices, probs, risk, line = offer(row, market, "pre")
+        closing, _, _, closing_line = offer(row, market, "close")
+        prices, (home, away) = prices or blank, row["score"]
+        if market == "1x2":
+            share = [1 if side == np.sign(away - home) + 1 else -1 for side in range(3)]
+        else:
+            over = np.clip(2 * (home - away + line), -1, 1) if market == "ah" else 1 if home + away > 2.5 else -1
+            share = [over, -over]
+        recs.append({"league": leagues[row["comp"]], "season": season, "homeTeam": row["home_key"], "awayTeam": row["away_key"],
+                     "utcDate": row["kickoff"], "day": row["kickoff"][:10], "bet_day": row["at"][:10], "risk": risk,
+                     "favourite": (0 if line < 0 else 1) if market == "ah" and line else int(np.argmin(prices)),
+                     "p": probs, "price": prices, "share": share, "close": closing if closing and line == closing_line else blank})
+    return pd.DataFrame(recs).sort_values(["utcDate", "league", "homeTeam"]).reset_index(drop=True)
+
+
+def select_bets(frame, pick):
+    probs, prices, share, closing = (np.array(frame[name].tolist(), dtype=float) for name in ("p", "price", "share", "close"))
     valid = np.isfinite(prices).all(axis=1) & (prices > 1).all(axis=1)
-    model = probs.argmax(axis=1)
-    market = np.where(np.isfinite(prices), prices, np.inf).argmin(axis=1)
-    edge = probs * prices - 1
+    model, market = probs.argmax(axis=1), frame.favourite.to_numpy()
+    edge = frame[["risk"]].to_numpy(float) * (probs * prices - 1)
     sel = np.where(np.isfinite(edge), edge, -np.inf).argmax(axis=1) if pick.startswith("edge_") else market if pick == "market_favourite" else model
     sel_edge = edge[np.arange(len(frame)), sel]
     if pick.startswith("edge_"):
@@ -55,13 +87,10 @@ def select_bets(frame, book="average", timing="pre", pick="model_favourite"):
     elif pick == "disagreement":
         valid &= model != market
     rows = np.flatnonzero(valid)
-    bets = frame.iloc[rows][KEYS + ["utcDate", "day", "y"]].copy()
-    bets["bet_day"] = pd.to_datetime(frame.iloc[rows].forecast_at, utc=True).dt.strftime("%Y-%m-%d") if timing == "pre" else bets.day
-    bets["selection"], bets["price"], bets["probability"], bets["edge"] = sel[rows], prices[rows, sel[rows]], probs[rows, sel[rows]], sel_edge[rows]
-    closing = frame[[f"{book}_close_{side}" for side in "hda"]].to_numpy(float)
-    bets["closing_price"] = closing[rows, sel[rows]] if timing == "pre" else np.nan
-    bets["won"] = bets.selection == bets.y
-    bets["return"] = np.where(bets.won, bets.price - 1, -1)
+    bets, chosen = frame.iloc[rows][KEYS + ["utcDate", "day", "bet_day"]].copy(), (rows, sel[rows])
+    bets["price"], bets["probability"], bets["edge"] = prices[chosen], probs[chosen], sel_edge[rows]
+    bets["closing_price"], bets["share"] = closing[chosen], share[chosen]
+    bets["return"] = np.where(bets.share > 0, bets.share * (bets.price - 1), bets.share)
     return bets.reset_index(drop=True)
 
 
@@ -69,7 +98,7 @@ def stake_bets(bets, method="flat", bankroll=100, fraction=0.25, cap=0.03):
     bets = bets.sort_values(["utcDate", "league", "homeTeam"]).reset_index(drop=True).copy()
     stakes = np.ones(len(bets))
     if method == "quarter_kelly":
-        fractions = np.clip(fraction * bets.edge.to_numpy() / (bets.price.to_numpy() - 1), 0, cap)
+        fractions = np.clip(fraction * ((bets.probability * bets.price - 1) / (bets.price - 1)).to_numpy(), 0, cap)
         cur_season, balance, settled_at = None, bankroll, None
         returns = bets["return"].to_numpy()
         for (season, day), idx in bets.groupby(["season", "bet_day"], sort=True).indices.items():
@@ -95,19 +124,19 @@ def summarize(bets, *, bootstrap=2000, seed=7):
             sampled = daily[_bootstrap_indices(seed, start, min(200, bootstrap - start), len(daily))].sum(axis=1)
             reps.extend((sampled[:, 1] / sampled[:, 0]).tolist())
         interval = np.quantile(reps, [0.025, 0.975]).tolist()
-    closing = bets.closing_price.notna()
+    closing, decided = bets.closing_price.notna(), bets.share.abs()
     drawdown, losing_run = 0.0, 0
     for _, group in bets.groupby("season", sort=True):
         path = np.r_[0, group.groupby("day", sort=True).profit.sum().cumsum().to_numpy()]
         drawdown = max(drawdown, float((np.maximum.accumulate(path) - path).max()))
         run = 0
-        for won in group.won:
-            run = 0 if won else run + 1
-            losing_run = max(losing_run, run)
+        for share in group.share:
+            run = 0 if share > 0 else run + (share < 0)
+            losing_run = max(losing_run, int(run))
     return {"bets": len(bets), "staked": staked, "profit": profit,
             "roi": profit / staked if staked else None, "roi_low": interval[0], "roi_high": interval[1],
-            "clusters": len(daily), "strike_rate": float(bets.won.mean()) if len(bets) else None,
-            "implied_strike_rate": float((1 / bets.price).mean()) if len(bets) else None,
+            "clusters": len(daily), "strike_rate": float(bets.share.clip(lower=0).sum() / decided.sum()) if decided.any() else None,
+            "implied_strike_rate": float((decided / bets.price).sum() / decided.sum()) if decided.any() else None,
             "average_price": float(bets.price.mean()) if len(bets) else None,
             "mean_edge": float(bets.edge.mean()) if len(bets) else None,
             "clv_bets": int(closing.sum()),
@@ -115,13 +144,25 @@ def summarize(bets, *, bootstrap=2000, seed=7):
             "max_drawdown_units": drawdown, "longest_losing_run": losing_run}
 
 
-def quote(row, prefixes, timing):
-    for prefix in prefixes:
-        names = [f"{prefix}{'C' if timing == 'close' else ''}{side}" for side in "HDA"]
+def quote(row, book, timing, sides="HDA"):
+    # One book's prices imply a little over 100%. Outside this range one of them is a typing error.
+    low, high = 0.9 if book == "max" else 0.97, 1.25
+    for prefix in BOOKS[book]:
+        names = [f"{prefix}{'C' if timing == 'close' else ''}{side}" for side in sides]
         values = pd.to_numeric(pd.Series([row.get(name) for name in names]), errors="coerce").to_numpy(float)
-        if np.isfinite(values).all() and (values > 1).all():
+        if np.isfinite(values).all() and (values > 1).all() and low <= (1 / values).sum() <= high:
             return values.tolist()
     return None
+
+
+def handicap(row, margins, timing):
+    # [home line, chance the home side covers it, share of the stake not returned], leaving returned stakes out of the chance.
+    lines = pd.to_numeric(pd.Series([row.get(name) for name in (["AHCh"] if timing == "close" else ["AHh", "BbAHh"])]), errors="coerce").dropna()
+    if lines.empty or lines.iloc[0] % 0.25 or abs(lines.iloc[0]) > MARGINS[-1] - 0.5:
+        return None
+    share = np.clip(2 * (np.array(MARGINS) + lines.iloc[0]), -1, 1)
+    won, lost = margins @ share.clip(0), margins @ (-share).clip(0)
+    return [float(lines.iloc[0]), round(won / (won + lost), 6), round(won + lost, 6)]
 
 
 def valid_pair(values):
@@ -200,8 +241,10 @@ def enrich(frame, raw, clubs, fixtures, receipts):
         score = [int(match["homeGoals"]), int(match["awayGoals"])]
         if fixture and fixture.get("score") != score:
             fixture = None
-        prices = {book: {t: quote(source, pfx, t) for t in ("pre", "close")}
+        prices = {book: {t: quote(source, book, t) for t in ("pre", "close")}
                   for book, pfx in BOOKS.items() if any(f"{p}H" in raw or f"{p}CH" in raw for p in pfx)}
+        margins = np.array([match[f"margin_{m}"] for m in MARGINS])
+        lines = {t: handicap(source, margins, t) for t in ("pre", "close")}
         row = {"id": fixture["id"] if fixture else None, "comp": COMP[match["league"]],
                "kickoff": kickoff.isoformat(), "home": source["HomeTeam"], "away": source["AwayTeam"],
                "home_key": home, "away_key": away, "home_id": clubs.get(home), "away_id": clubs.get(away),
@@ -211,14 +254,19 @@ def enrich(frame, raw, clubs, fixtures, receipts):
                "p": [float(match[f"p_{s}"]) for s in "hda"],
                "elo": [float(match[f"elo_{s}"]) for s in "hda"],
                "exp": valid_pair([match["exp_home"], match["exp_away"]]),
-               "stakes": None, "rating_gap": None, "prices": prices}
+               "stakes": None, "rating_gap": None, "prices": prices, "o25": round(match["o25"], 6),
+               **{f"ou25_{book}_{t}": quote(source, book, t, SIDES["ou25"]) for book in GOAL_BOOKS for t in lines},
+               **{f"ah_{book}_{t}": lines[t] and quote(source, book, t, SIDES["ah"]) for book in GOAL_BOOKS for t in lines},
+               **{f"ah_line_{t}": line for t, line in lines.items()}}
         rows.append(row)
         receipt = receipts.get((row["comp"], row["id"]))
         if receipt:
             if pd.Timestamp(receipt["kickoff"]) != kickoff or pd.Timestamp(receipt["generated_at"]) >= kickoff:
                 excluded += 1
                 continue
-            rows.append({**row, "forecast": "published", "at": receipt["generated_at"],
+            # Receipts hold no winning margins, so published rows have no handicap chances to bet on.
+            rows.append({**{k: None if k.startswith("ah_") or k.endswith("_pre") else v for k, v in row.items()},
+                         "forecast": "published", "at": receipt["generated_at"], "o25": receipt["o25"],
                          "p": receipt["p"], "elo": receipt.get("elo"), "exp": receipt.get("exp"),
                          "stakes": stakes_tag(receipt),
                          "prices": {b: {"pre": None, "close": v["close"]} for b, v in prices.items()}})
@@ -242,7 +290,7 @@ def add_published(rows, season, fixtures, receipts):
                      "home_key": home, "away_key": away, "home_id": f["home_id"], "away_id": f["away_id"],
                      "matchday": f.get("md"), "forecast": "published", "at": receipt["generated_at"], "score": f["score"],
                      "xg": f.get("xg"), "p": receipt["p"], "elo": receipt.get("elo"), "exp": receipt.get("exp"),
-                     "stakes": stakes_tag(receipt), "rating_gap": None,
+                     "stakes": stakes_tag(receipt), "rating_gap": None, "o25": receipt["o25"],
                      "prices": {book: {"pre": None, "close": None} for book in BOOKS}})
     return excluded
 
@@ -268,36 +316,27 @@ def coverage(rows):
 
 
 def parity(rows, season, bootstrap):
-    reverse = {c: lg for lg, c in COMP.items()}
-    recs = []
-    for row in rows:
-        if row["forecast"] != "replayed":
-            continue
-        probs = np.array(row["p"]) / sum(row["p"])
-        s = row["score"]
-        rec = {"league": reverse[row["comp"]], "season": season, "homeTeam": row["home_key"],
-               "awayTeam": row["away_key"], "utcDate": row["kickoff"], "forecast_at": row["at"],
-               "day": row["kickoff"][:10], "y": 0 if s[0] > s[1] else 1 if s[0] == s[1] else 2,
-               **{f"p_{side}": val for side, val in zip("hda", probs)}}
-        for t in ("pre", "close"):
-            prices = row["prices"].get("avg", {}).get(t) or [np.nan] * 3
-            rec.update({f"average_{t}_{side}": val for side, val in zip("hda", prices)})
-        recs.append(rec)
-    frame = pd.DataFrame(recs).sort_values(["utcDate", "league", "homeTeam"]).reset_index(drop=True)
     results = []
-    for pick in PICKS:
-        for method in ("flat", "quarter_kelly"):
-            strategy = {"v": 1, "universe": {"comps": [], "seasons": [season], "include": [], "exclude": [],
-                                             "venue": "any", "forecast": "replayed"}, "market": "1x2",
-                        "rule": {"pick": "edge" if pick.startswith("edge_") else pick,
-                                 "conditions": [{"field": "edge", "op": ">=", "value": int(pick.split("_")[1]) / 100}]
-                                 if pick.startswith("edge_") else []},
-                        "stake": {"method": "kelly" if method == "quarter_kelly" else "flat", "fraction": 0.25,
-                                  "cap": 0.03, "unit": 1, "daily_cap": 1, "trust": 1, "base": "start_of_day"},
-                        "execution": {"book": "avg", "timing": "pre", "commission": 0}, "bankroll": 100}
-            results.append({"strategy": strategy, "options": {"bootstrap": bootstrap, "seed": 7},
-                            "summary": summarize(stake_bets(select_bets(frame, pick=pick), method), bootstrap=bootstrap)})
+    for market in SIDES:
+        frame = bet_frame(rows, season, market)
+        for pick in PICKS:
+            for method in ("flat", "quarter_kelly"):
+                strategy = {"v": 1, "universe": {"comps": [], "seasons": [season], "include": [], "exclude": [],
+                                                 "venue": "any", "forecast": "replayed"}, "market": market,
+                            "rule": {"pick": "edge" if pick.startswith("edge_") else pick,
+                                     "conditions": [{"field": "edge", "op": ">=", "value": int(pick.split("_")[1]) / 100}]
+                                     if pick.startswith("edge_") else []},
+                            "stake": {"method": "kelly" if method == "quarter_kelly" else "flat", "fraction": 0.25,
+                                      "cap": 0.03, "unit": 1, "daily_cap": 1, "trust": 1, "base": "start_of_day"},
+                            "execution": {"book": "avg", "timing": "pre", "commission": 0}, "bankroll": 100}
+                results.append({"strategy": strategy, "options": {"bootstrap": bootstrap, "seed": 7},
+                                "summary": summarize(stake_bets(select_bets(frame, pick), method), bootstrap=bootstrap)})
     return results
+
+
+def columns(rows):
+    out = {k: [r.get(k) for r in rows] for k in max(rows, key=len)}
+    return {k: v for k, v in out.items() if not k.startswith(("ou25_", "ah_")) or any(x is not None for x in v)}
 
 
 def write_json(path, payload, family):
@@ -318,7 +357,7 @@ def write_index(dest):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Build domestic 1X2 backtest season files and their availability manifest")
+    parser = argparse.ArgumentParser(description="Build domestic backtest season files and their availability manifest")
     parser.add_argument("--dataset", type=Path, default=ROOT / "out/global-calibration/features/dataset.csv")
     parser.add_argument("--cache-dir", type=Path, default=ROOT / ".cache")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "out/backtest-build")
@@ -387,7 +426,7 @@ def main(argv=None):
             raise ValueError(f"No covered matches for {season}")
         payload = {"version": 1, "season": season, "generated_at": datetime.now(timezone.utc).isoformat(),
                    "calibration_version": artifact["version"],
-                   "columns": {k: [r[k] for r in rows] for k in rows[0]}, "coverage": coverage(rows),
+                   "columns": columns(rows), "coverage": coverage(rows),
                    "provenance": {"input_sha256": {**inputs, **id_hashes}, "calibration_sha256": digest(ARTIFACT),
                                   "model_code_sha256": feature_code_hash(), "exporter_sha256": digest(Path(__file__)),
                                   "dataset_sha256": artifact["dataset"]["sha256"] if season in artifact["dataset"]["seasons"] else None,

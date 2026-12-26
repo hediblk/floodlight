@@ -447,7 +447,19 @@ MATCHUP_ENGINE = obj({
 }, {"goal_shape": obj({"shrink": num(gt=0, hi=1), "trials": opt(num(lo=11, integer=True))}, strict=True),
     "goal_calibration": GOAL_CAL}, strict=True)
 
+PRICE2 = tup(num(gt=1), num(gt=1))
 PRICE3 = tup(num(gt=1), num(gt=1), num(gt=1))
+BT_GOAL_QUOTES = [f"{book}_{timing}" for book in ("avg", "max", "bet365", "pinnacle", "betfair_exchange") for timing in ("pre", "close")]
+
+
+def check_bt_cols(v, c):
+    require(len({len(col) for col in v.values()}) == 1, f"{c}: columns differ in length")
+    for name in v:
+        if name.startswith("ah_") and not name.startswith("ah_line_"):
+            lines = v.get(f"ah_line_{name.rsplit('_', 1)[1]}") or [None] * len(v[name])
+            require(not any(quote and not line for quote, line in zip(v[name], lines)), f"{c}.{name}: prices without a handicap")
+
+
 BT_COLS = obj({
     "id": arr(ID), "comp": arr(enum(*COMP_CODES)), "kickoff": arr(ts), "home": arr(STR), "away": arr(STR),
     "home_key": arr(STR), "away_key": arr(STR), "home_id": arr(ID), "away_id": arr(ID), "matchday": arr(ID),
@@ -455,7 +467,9 @@ BT_COLS = obj({
     "xg": arr(opt(GOAL2)), "p": arr(PROB3), "elo": arr(opt(PROB3)), "exp": arr(opt(GOAL2)),
     "stakes": arr(opt(is_bool)), "rating_gap": arr(opt(NUM)),
     "prices": arr(mapping(STR, obj({"pre": opt(PRICE3), "close": opt(PRICE3)}))),
-})
+}, {"o25": arr(PROB), **{f"{market}_{quote}": arr(opt(PRICE2)) for market in ("ou25", "ah") for quote in BT_GOAL_QUOTES},
+    **{f"ah_line_{timing}": arr(opt(tup(num(lo=-4.5, hi=4.5, mul=0.25), PROB, num(gt=0, hi=1)))) for timing in ("pre", "close")}},
+    extra=check_bt_cols)
 
 FAMILIES = {
     "index": arr(obj({"slug": COMP_SLUG, "code": STR, "name": STR, "country": STR, "season": SEASON, "generated_at": ts}), 1),
