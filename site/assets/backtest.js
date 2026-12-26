@@ -416,7 +416,10 @@ async function load() {
   }));
   document.querySelectorAll("[data-add]").forEach((el) => { el.innerHTML = `<option value="">Add a team</option>${[...teams].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join("")}`; });
   if (files.length) await Promise.all(Object.entries(slugs).map(async ([code, slug]) => {
-    try { const r = await fetch(`data/matches/${slug}.json`); if (r.ok) (await r.json()).matches.forEach((m) => { if (Number.isInteger(m.id) && m.id > 0) matchLinks.add(`${code}/${m.id}`); }); } catch {}
+    try {
+      const { matches } = await getJSON(`matches/${slug}.json`);
+      matches.forEach((m) => { if (Number.isInteger(m.id) && m.id > 0) matchLinks.add(`${code}/${m.id}`); });
+    } catch {}
   }));
 }
 
