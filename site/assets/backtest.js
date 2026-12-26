@@ -47,6 +47,7 @@ const options = (map) => Object.entries(map).map(([k, l]) => `<option value="${e
 const select = (id, label, inner) => `<label><span>${label}</span><span class="chip-select"><select id="bt-${id}">${inner}</select></span></label>`;
 const number = (id, label, min, max = "") => `<label><span>${label}</span><input id="bt-${id}" type="number" min="${min}" max="${max}" step="any" required></label>`;
 const row = (label, html) => `<div class="bt-row"><span>${label}</span><div>${html}</div></div>`;
+const focusTip = (text) => `tabindex="0" aria-description="${esc(text)}" ${tipText(text)}`;
 const tipChips = (attr, list) => list.map(([v, label, tip]) => `<button class="chip" type="button" data-${attr}="${v}" aria-pressed="false" ${tipText(tip)}>${label}</button>`).join("");
 const toggles = (id, label, entries = []) => row(label, `<div class="chips" id="bt-${id}" role="group" aria-label="${label}">${chips([["", "All"], ...entries], "", "v")}</div>`);
 // The first `left` columns hold words, the rest numbers.
@@ -54,7 +55,7 @@ const table = (heads, rows, left = 1, cls = "") => `<div class="scroll"><table c
   <thead><tr>${heads.map((h, i) => `<th scope="col"${i < left ? ' class="l"' : ""}>${h}</th>`).join("")}</tr></thead>
   <tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td${i < left ? ' class="l"' : ""}>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 // Phones get the last column as a second line under the one before it.
-const returnsTable = (label, list) => table([label, "Bets", "Profit", 'ROI<small class="bt-phone">95% interval</small>', `<span ${tipText("From 2,000 resamples of the match days")}>95% interval</span>`],
+const returnsTable = (label, list) => table([label, "Bets", "Profit", 'ROI<small class="bt-phone">95% interval</small>', `<span ${focusTip("From 2,000 resamples of the match days")}>95% interval</span>`],
   list.map(([name, s]) => [name, whole(s.bets), s.bets ? `${plus(s.profit)}u` : "–", `${tone(s.roi, gain(s.roi))}<small class="bt-phone">${range(s)}</small>`, range(s)]), 1, " bt-returns");
 
 let files = [], rows = [], manifest, loadPromise, worker, timer, generation = 0, current, output, page = 0, group = "competition";
@@ -108,9 +109,13 @@ function shell() {
   $("bt-load-saved").onclick = loadSavedStrategy;
   $("bt-delete-saved").onclick = deleteSavedStrategy;
   $("bt-compare").onclick = compareSavedStrategies;
-  $("bt-share").onclick = () => navigator.clipboard.writeText(location.href).then(() => {
-    $("bt-share").textContent = "Copied"; setTimeout(() => { $("bt-share").textContent = "Copy link"; }, 1500);
-  }, () => {});
+  $("bt-share").onclick = () => {
+    let link = location.href;
+    try { link = new URL(encodeStrategy(read()), link).href; } catch {}
+    navigator.clipboard.writeText(link).then(() => {
+      $("bt-share").textContent = "Copied"; setTimeout(() => { $("bt-share").textContent = "Copy link"; }, 1500);
+    }, () => {});
+  };
   $("bt-presets").onclick = (e) => { const b = e.target.closest("[data-preset]"); if (b) { fill({ ...presets[b.dataset.preset][1], market: inMarket() }); schedule(); } };
   $("bt-market").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) changeMarket(b.dataset.v); };
   refreshSavedControls();
@@ -259,7 +264,7 @@ function addCondition(c = { field: "edge", op: ">=", value: 0.05 }) {
 }
 
 const fail = (text) => { throw new Error(text); };
-const NUMBER = "[-−]?\\d+(?:\\.\\d+)?";
+const NUMBER = "[-−+]?\\d+(?:\\.\\d+)?";
 const toNumber = (text) => Number(text.replace("−", "-"));
 // "40", or "40–60" (a comma or "to" also works) for a pair.
 function parseValue(text, pair) {
@@ -347,10 +352,10 @@ function schedule(explicit = false, cmps = []) {
   clearTimeout(timer); worker?.terminate(); generation++;
   $("bt-comparison").hidden = true;
   status("loading", "Running…");
-  const ticket = generation, latest = (f) => (x) => { if (ticket === generation) f(x); };
-  timer = setTimeout(() => loadPromise.then(latest(() => run(explicit, cmps)), latest((err) => status("unavailable", err.message))), explicit ? 0 : 300);
+  timer = setTimeout(() => run(explicit, cmps), explicit ? 0 : 300);
 }
 function run(explicit, comparisons = []) {
+  if (!location.hash.startsWith("#backtest")) return; // The visitor has moved to another page.
   let strategy = null, issue = null;
   try { strategy = read(); } catch (err) { issue = ["invalid", err.message]; }
   if (strategy) {
@@ -419,12 +424,16 @@ export async function showBacktest() {
   if (!$("bt-form")) { shell(); fill(normalizeStrategy({})); }
   readSavedStorage();
   clearTimeout(timer); worker?.terminate(); generation++;
-  const ticket = generation; $("bt-results").hidden = $("bt-comparison").hidden = true;
+  const ticket = generation, settings = document.querySelector(".bt-strategy"); $("bt-results").hidden = $("bt-comparison").hidden = true;
+  settings.disabled = true; // Nothing can run yet, and an early change would discard the link’s settings.
   status("loading", "Loading the seasons…");
   try {
-    loadPromise ||= load(); await loadPromise;
+    loadPromise ||= load().catch((err) => { loadPromise = null; throw err; }); await loadPromise;
     if (ticket !== generation) return;
-    fill(location.hash === "#backtest" ? normalizeStrategy({}) : decodeStrategy(location.hash)); run(false);
+    settings.disabled = false;
+    fill(location.hash === "#backtest" ? normalizeStrategy({}) : decodeStrategy(location.hash));
+    if (inMarket() !== "1x2") $("bt-market").closest(".bt-row").hidden = false; // The way back, if no season has odds for it.
+    run(false);
   } catch (err) { if (ticket === generation) status(location.hash.includes("/") ? "invalid" : "unavailable", err.message); }
 }
 
@@ -490,7 +499,7 @@ const longDate = (iso) => utcDate(iso, { day: "numeric", month: "short", year: "
 function renderBets() {
   const { bets } = output.result, last = bets.length - page * PAGE, list = bets.slice(Math.max(0, last - PAGE), last).reverse();
   const balances = new Map(output.result.bankroll.map((p) => [p.day, p.bankroll]));
-  $("bt-bets").innerHTML = table(["Date · UTC", "Match", "Bet", "Odds", current.market === "ah" ? `<span ${tipText("Leaves out returned stakes")}>Chance</span>` : "Chance", "Edge", "Stake", "Score", "Profit", "Day end"], list.map((b) => {
+  $("bt-bets").innerHTML = table(["Date · UTC", "Match", "Bet", "Odds", "Chance", "Edge", "Stake", "Score", "Profit", "Day end"], list.map((b) => {
     const match = `${team(b.home)} v ${team(b.away)}`, linked = matchLinks.has(`${b.comp}/${b.id}`), side = { home: "Home", draw: "Draw", away: "Away", over: "Over 2.5", under: "Under 2.5" }[b.selection] + (b.line == null ? "" : ` ${b.line > 0 ? "+" : ""}${b.line}`.replace("-", "−")), odds = fmt(b.price, 2), score = b.score.join("–");
     const at = utcDate(b.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     return [`${longDate(b.day)}<small>Forecast ${at}</small>`, `${linked ? `<a href="#match/${slugs[b.comp]}/${b.id}">${match}</a>` : match}<small>${leagues[b.comp]}</small>`, side,
@@ -532,14 +541,14 @@ function renderResults() {
     ["Model expected", gain(s.mean_edge), "average edge per bet"],
     s.clv != null && ["Closing-line value", gain(s.clv), `over ${plural(s.clv_bets, "bet")}`, `How much better the odds taken were than the closing odds${handicap ? ", where the handicap stayed the same" : ""}`],
     ["Worst drawdown", `${fmt(s.max_drawdown_units)}u`, `${plural(s.longest_losing_run, "loss", "losses")} in a row`, "The biggest fall and the longest losing run within one season"],
-    !same && ["Market favourite", gain(r.roi), `${current.stake.unit}u, same matches`],
+    !same && ["Market favourite", gain(r.roi), `${current.stake.unit}u on all ${plural(r.bets, "match", "matches")}`],
   ].filter(Boolean);
   const flag = calibration.summary.roi > 0 && !(now.summary.roi > 0) ? `Edge found in-sample: it won on the seasons used to tune the model, ${now.summary.bets ? "but not on 2026/27" : "and has no 2026/27 bets to test it"}.` : "";
   const tried = evaluatedStrategies.size, lowest = Math.min(...result.bankroll.map((b) => b.bankroll));
   const caveats = [
     published ? "Published: what this site showed before kickoff." : "Replayed: today’s model, given only what was known before each match.",
     calibration.universe_matches && "Tuning flatters the older seasons.",
-    handicap && "At a handicap the model is overconfident: the line already allows for most of what it knows.",
+    handicap ? "At a handicap the model is overconfident: the line already allows for most of what it knows." : "The odds have been more accurate than the model.",
     "2026/27 is a fair test only of a strategy chosen before seeing it.",
     `<span id="bt-session-count">${plural(tried, "strategy", "strategies")} tested this session.</span> Intervals exclude the effect of trying several strategies.`,
     { avg: "The market average can’t be bet.", max: "The best price is the highest of many bookmakers, so it may never have been on offer." }[current.execution.book],
@@ -549,7 +558,7 @@ function renderResults() {
     <fieldset class="frame hero bt-hero"><legend>Result</legend><div class="hero-in">
       <div class="who"><h1>Return on stake</h1><p class="caption">${plural(s.bets, "bet")} at average odds of ${fmt(s.average_price, 2)}<br>95% interval ${range(s)}</p></div>
       <div id="bt-roi" class="numeral ${s.roi < 0 ? "bt-lost" : "bt-won"}">${gain(s.roi)}</div></div></fieldset>
-    <section class="tiles" id="bt-summary" aria-label="Summary">${tiles.map(([label, value, sub, tip]) => `<div class="tile"><h2${tip ? ` ${tipText(tip)}` : ""}>${label}</h2><b>${value}</b><span>${sub}</span></div>`).join("")}</section>
+    <section class="tiles" id="bt-summary" aria-label="Summary">${tiles.map(([label, value, sub, tip]) => `<div class="tile"><h2${tip ? ` ${focusTip(tip)}` : ""}>${label}</h2><b>${value}</b><span>${sub}</span></div>`).join("")}</section>
     <fieldset class="frame"><legend>By period</legend>
       <div id="bt-period-table">${returnsTable("Forecasts", periods)}</div>
       <p id="bt-overfit"${flag ? "" : " hidden"}>${flag}</p><p class="note">${caveats}</p></fieldset>
@@ -557,7 +566,7 @@ function renderResults() {
       <p class="note">Every season starts at ${fmt(current.bankroll, 0)}u.${lowest < 0 ? " Stakes don’t follow the balance, so it can fall below zero." : ""}</p>
       <details class="bt-more"><summary>Daily values</summary><div class="bt-daily" id="bt-chart-table"></div></details></fieldset>
     <fieldset class="frame"><legend>Breakdown</legend><div id="bt-breakdown"></div></fieldset>
-    <fieldset class="frame"><legend>Bets · 90 minutes</legend><p class="note">${funnel(result.coverage)} Day end shows the settled balance.</p><div id="bt-bets"></div>
+    <fieldset class="frame"><legend>Bets · 90 minutes</legend><p class="note">${funnel(result.coverage)} Day end shows the settled balance.${handicap ? " Chance leaves out returned stakes." : ""}</p><div id="bt-bets"></div>
       <div class="bt-actions"><button id="bt-prev" class="chip" type="button">Newer</button><span id="bt-page"></span><button id="bt-next" class="chip" type="button">Older</button></div></fieldset>
     <fieldset class="frame"><legend>Data</legend>${renderData()}</fieldset>`;
   renderBankrollCharts($("bt-chart"), $("bt-chart-table"), same

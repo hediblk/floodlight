@@ -463,6 +463,12 @@ def check_backtest_ui(context, base, fixture_path):
     mock_backtest(page, True, {fixture["season"]: fixture, 2026: current})
     attach_listeners(page, failures, prefix="backtest ")
     page.clock.set_fixed_time(datetime(2026, 10, 25))
+
+    def while_loading(route):
+        if page.locator(".bt-strategy button:enabled").count():
+            failures.append("backtest settings can be changed before the seasons and the link's settings are in")
+        route.fallback()
+    page.route("**/data/backtest/2026.json", while_loading)
     page.goto(base + "#backtest")
     page.locator("#bt-status[data-state=results]").wait_for(timeout=30000)
     period_txt = page.locator("#bt-period-table").inner_text()

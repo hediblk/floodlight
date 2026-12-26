@@ -17,7 +17,7 @@ Envelope: `version: 1`, `season`, `generated_at`, `calibration_version`, `column
 | `prices` | Book-keyed `{pre, close}` raw decimal H/D/A triples or null (`avg, max, bet365, pinnacle, betfair, betfair_exchange, betfred, betvictor, bwin, paddypower, skybet, williamhill, ladbrokes, interwetten, 1xbet, betmgm`). No fallback between books or timings. Published rows allow closing prices only. |
 | `o25` | Model chance of three goals or more. |
 | `ou25_<book>_<pre\|close>` | Raw decimal `[over, under]` 2.5 prices or null, for `avg, max, bet365, pinnacle, betfair_exchange`. |
-| `ah_<book>_<pre\|close>` | Raw decimal `[home, away]` handicap prices or null, for the same books. |
+| `ah_<book>_<pre\|close>` | Raw decimal `[home, away]` handicap prices or null, for the same books. Never without a line. |
 | `ah_line_<pre\|close>` | `[line, chance, risk]` or null. `line` is the home side's handicap in quarter goals, negative when it gives goals. `chance` is the home side's expected share won divided by `risk`, the expected share of the stake won or lost rather than returned. |
 
 The over/under and handicap columns are optional, and a season leaves out any with no odds. Handicap columns are null on published rows, because forecast receipts hold no winning margins. A quote is dropped when its prices imply less than 97% (90% for `max`) or more than 125% in total: one of them is a typing error in the source.
