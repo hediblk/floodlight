@@ -54,8 +54,9 @@ const toggles = (id, label, entries = []) => row(label, `<div class="chips" id="
 const table = (heads, rows, left = 1, cls = "") => `<div class="scroll"><table class="board${cls}">
   <thead><tr>${heads.map((h, i) => `<th scope="col"${i < left ? ' class="l"' : ""}>${h}</th>`).join("")}</tr></thead>
   <tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td${i < left ? ' class="l"' : ""}>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const resampled = focusTip("From 2,000 resamples of the match days");
 // Phones get the last column as a second line under the one before it.
-const returnsTable = (label, list) => table([label, "Bets", "Profit", 'ROI<small class="bt-phone">95% interval</small>', `<span ${focusTip("From 2,000 resamples of the match days")}>95% interval</span>`],
+const returnsTable = (label, list) => table([label, "Bets", "Profit", `ROI<small class="bt-phone" ${resampled}>95% interval</small>`, `<span ${resampled}>95% interval</span>`],
   list.map(([name, s]) => [name, whole(s.bets), s.bets ? `${plus(s.profit)}u` : "–", `${tone(s.roi, gain(s.roi))}<small class="bt-phone">${range(s)}</small>`, range(s)]), 1, " bt-returns");
 
 let files = [], rows = [], manifest, loadPromise, worker, timer, generation = 0, current, output, page = 0, group = "competition";
@@ -63,7 +64,7 @@ let savedStrategies = [], evaluatedStrategies = new Set(), savedStorageIssue = "
 
 function shell() {
   const phone = matchMedia("(max-width: 699px)").matches;
-  $("view-backtest").innerHTML = `<fieldset class="frame bt-strategy"><legend>Strategy</legend>
+  $("view-backtest").innerHTML = `<fieldset class="frame bt-strategy" disabled><legend>Strategy</legend>
     ${row("Market", `<div class="chips" id="bt-market" role="group" aria-label="Market">${tipChips("v", Object.entries(markets).map(([k, label]) => [k, label, marketTips[k]]))}</div>`)}
     ${row("Examples", `<div class="chips" id="bt-presets" role="group" aria-label="Example strategies">${tipChips("preset", presets.map(([label, , tip], i) => [i, label, tip]))}</div>`)}
     <details id="bt-editor"${phone ? "" : " open"}><summary id="bt-strategy-summary">Settings<span id="bt-described"></span></summary>
@@ -299,6 +300,7 @@ function read() {
 function fill(s) {
   const u = s.universe, st = s.stake;
   press("bt-market", [s.market]);
+  if (s.market !== "1x2") $("bt-market").closest(".bt-row").hidden = false; // The way back, if no season has odds for it.
   $("bt-pick").innerHTML = options({ ...picks, ...sides[s.market] });
   $("bt-book").innerHTML = `${options(Object.fromEntries(Object.entries(books).filter(([b]) => bookFits(b, s.market))))}<optgroup label="Benchmarks, not offers">${options(benchmarks)}</optgroup>`;
   Object.entries({
@@ -314,8 +316,8 @@ function fill(s) {
 }
 // Keeps every setting that also exists in the new market.
 function changeMarket(market) {
-  let s = current;
-  try { s = read(); } catch {}
+  let s;
+  try { s = read(); } catch (err) { return status("invalid", err.message); }
   const { rule, execution, universe } = s;
   fill(normalizeStrategy({ ...s, market,
     rule: { pick: picks[rule.pick] || sides[market][rule.pick] ? rule.pick : "model_favourite", conditions: rule.conditions.filter((c) => fieldFits(c.field, market)) },
@@ -424,15 +426,14 @@ export async function showBacktest() {
   if (!$("bt-form")) { shell(); fill(normalizeStrategy({})); }
   readSavedStorage();
   clearTimeout(timer); worker?.terminate(); generation++;
-  const ticket = generation, settings = document.querySelector(".bt-strategy"); $("bt-results").hidden = $("bt-comparison").hidden = true;
-  settings.disabled = true; // Nothing can run yet, and an early change would discard the link’s settings.
+  const ticket = generation; $("bt-results").hidden = $("bt-comparison").hidden = true;
   status("loading", "Loading the seasons…");
   try {
     loadPromise ||= load().catch((err) => { loadPromise = null; throw err; }); await loadPromise;
     if (ticket !== generation) return;
-    settings.disabled = false;
+    // Locked until now: nothing could run, and an early change would have discarded the link’s settings.
+    document.querySelector(".bt-strategy").disabled = false;
     fill(location.hash === "#backtest" ? normalizeStrategy({}) : decodeStrategy(location.hash));
-    if (inMarket() !== "1x2") $("bt-market").closest(".bt-row").hidden = false; // The way back, if no season has odds for it.
     run(false);
   } catch (err) { if (ticket === generation) status(location.hash.includes("/") ? "invalid" : "unavailable", err.message); }
 }
