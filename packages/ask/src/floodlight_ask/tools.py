@@ -211,16 +211,26 @@ async def get_match(ctx: RunContextWrapper[Registry], competition: str, fixture_
 
 
 async def match_ratings(r, row, competition, prefix):
-    ko = datetime.fromisoformat(row["kickoff"])
+    ko = datetime.fromisoformat(row["kickoff"]).astimezone(UTC)
     season = season_year((await r.data.competition(competition))["season"])
-    months = {(ko.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"), ko.strftime("%Y-%m")}
+
+    async def load_month(day):
+        return await _rating_runs(r.data, season, {day.strftime("%Y-%m")})
+
+    def before_kickoff(runs):
+        return [x for x in runs if datetime.fromisoformat(x[0]["as_of"]) < ko]
+
+    def includes_result(runs):
+        return [x for x in runs if x[0]["cutoff"] and datetime.fromisoformat(x[0]["cutoff"]) >= ko]
+
+    first = ko.replace(day=1)
+    runs = await load_month(ko)
+    before = before_kickoff(runs) or before_kickoff(await load_month(first - timedelta(days=1)))
+    after = []
     if row.get("score"):
-        months.add((ko.replace(day=1) + timedelta(days=32)).strftime("%Y-%m"))
-    runs = await _rating_runs(r.data, season, months)
-    before = [x for x in runs if datetime.fromisoformat(x[0]["as_of"]) < ko]
-    after = [x for x in runs if x[0]["cutoff"] and datetime.fromisoformat(x[0]["cutoff"]) >= ko]
+        after = includes_result(runs) or includes_result(await load_month(first + timedelta(days=32)))
     result = []
-    for choices, name in ((before[-1:], "before"), (after[:1] if row.get("score") else [], "after")):
+    for choices, name in ((before[-1:], "before"), (after[:1], "after")):
         for run, path, fields in choices:
             out = r.read(f"{prefix}:ratings:{name}", path, "evidence")
             for side in ("home", "away"):
