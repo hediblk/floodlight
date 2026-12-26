@@ -347,7 +347,8 @@ function schedule(explicit = false, cmps = []) {
   clearTimeout(timer); worker?.terminate(); generation++;
   $("bt-comparison").hidden = true;
   status("loading", "Running…");
-  timer = setTimeout(() => run(explicit, cmps), explicit ? 0 : 300);
+  const ticket = generation, latest = (f) => (x) => { if (ticket === generation) f(x); };
+  timer = setTimeout(() => loadPromise.then(latest(() => run(explicit, cmps)), latest((err) => status("unavailable", err.message))), explicit ? 0 : 300);
 }
 function run(explicit, comparisons = []) {
   let strategy = null, issue = null;
