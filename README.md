@@ -1,14 +1,15 @@
 # Floodlight
 
-**[floodlightstats.com](https://floodlightstats.com/)** — daily football forecasts for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1, the Champions League and the Europa League, refreshed at 01:00 UTC.
+**[floodlightstats.com](https://floodlightstats.com/)** — daily football forecasts for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1, the Champions League and the Europa League, refreshed at 01:00 UTC, plus ATP and WTA singles tennis.
 
 - **Home:** weekly recap, biggest upset, race leaders, games that matter, power ranking, strength map, Champions League run-in and track record.
 - **Tables:** projected standings, points vs average opponent strength, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket. **Others** includes the Europa League forecast and bracket, Conference League standings and fixtures, and brackets for six domestic cups, five domestic super cups and the UEFA Super Cup.
 - **Matches:** daily fixtures, 1X2 probabilities, likeliest scores, stakes and match pages with shots, stats, timelines and UEFA activity maps.
 - **Clubs:** European strength ranking with weekly movement, club profiles, playing styles and EA-rated Squad views.
 - **What if:** in-browser matchup simulator for single games, neutral venues, two-leg ties and finals with strength sliders.
-- **Backtest:** optional historical 1X2 strategy evaluator gated by `ENABLE_BACKTEST=1` ([ADR 0004](docs/adr/0004-backtest-deployment-switch.md)).
+- **Backtest:** historical 1X2 strategy evaluator, switched by `ENABLE_BACKTEST` ([ADR 0004](docs/adr/0004-backtest-deployment-switch.md)).
 - **Model & Ask:** methodology, scorecard and an invite-only chat panel ([Ask README](packages/ask/README.md)).
+- **Tennis:** ATP and WTA title odds and round chances from the draw, match chances, player ratings by surface and its own Model page ([ADR 0011](docs/adr/0011-tennis-sources-and-switch.md), [runbook](docs/tennis-refresh.md)).
 
 ## Model
 

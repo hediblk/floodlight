@@ -16,7 +16,8 @@ const isFinished = (m) => m.status === "FINISHED" && Array.isArray(m.score);
 const canForecast = (m, now) => !m.score && m.status !== "IN_PLAY" && !PENDING[m.reported || m.status] && Date.parse(m.kickoff) > now;
 const outcomeOf = ([h, a]) => (h > a ? 0 : h === a ? 1 : 2);
 const sideKey = (id, name) => (id != null ? `id:${id}` : `nm:${(name || "").trim().toLowerCase()}`);
-const ruleSummary = (extra, legs = 1) => `${legs === 2 ? "two legs · " : ""}${extra ? "extra time, then penalties" : "direct penalties"}`;
+const ruleSummary = (extra) => (extra ? "extra time, then penalties" : "direct penalties");
+const levelRule = (extra) => `Level ties go ${extra ? "to extra time, then" : "straight to"} a 50/50 shootout`;
 
 export function tieRule(comp, stage, compMatches = []) {
   if (/league phase|group/i.test(stage || "")) return null;
@@ -122,7 +123,7 @@ function buildTournament(compMeta, compMatches, enrichedById, pairs, byId, europ
       ].sort((a, b) => b.trophy - a.trophy);
       return {
         comp, label: compMeta.label, format: "final", nextKickoff: m.kickoff,
-        rules: `${m.neutral ? "Neutral ground" : `At ${home.name}`} · ${ruleSummary(m.ko.extra)} (50/50 shootout)`,
+        rules: levelRule(m.ko.extra),
         matches: [m], contenders,
       };
     }
@@ -183,10 +184,7 @@ function buildTournament(compMeta, compMatches, enrichedById, pairs, byId, europ
   }))).sort((a, b) => b.trophy - a.trophy);
   if (new Set(contenders.map((c) => c.id)).size !== contenders.length) return null;
 
-  const sameRules = sfRule.extra === finalRule.extra && sfRule.legs === 1;
-  const rules = sameRules
-    ? `${semiMatches.every((m) => m.neutral) ? "Neutral ground" : "Neutral final"} · ${ruleSummary(finalRule.extra)} (50/50 shootout)`
-    : `Semis: ${ruleSummary(sfRule.extra, sfRule.legs)} · Neutral final: ${ruleSummary(finalRule.extra)} (50/50 shootout)`;
+  const rules = levelRule(finalRule.extra) + (sfRule.extra === finalRule.extra ? "" : ", but level semis go straight to it");
 
   return { comp, label: compMeta.label, format: "semis", nextKickoff, rules, branches, matches: upcomingMatches, contenders };
 }

@@ -17,7 +17,7 @@ LEAGUES = {
     "serie-a": "ita.1", "ligue-1": "fra.1", "champions-league": "uefa.champions",
 }
 OVERRIDES = {
-    "gladbach": "borussia monchengladbach", "psv eindhoven": "psv", "sporting cp": "sporting",
+    "psv eindhoven": "psv", "sporting cp": "sporting",
     "lask linz": "lask", "viking fk": "viking", "bod glimt": "bodo glimt", "slavia prague": "slavia praha",
 }
 STATS = {

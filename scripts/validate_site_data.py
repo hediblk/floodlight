@@ -239,7 +239,7 @@ SCORE_REC_FIELDS = {
     "baselines": obj({"frequency": SCORE_BASE, "elo": SCORE_BASE}),
     "called": NONNEG_INT, "exact": NONNEG_INT, "avg_chance_given": OPT_PROB,
     "calibration": arr(CAL_BIN, 10, 10), "weekly": arr(SCORE_WEEK),
-    "market": lambda v, c: require(v is None, f"{c}: expected null"), "misses": MISSES,
+    "market": opt(SCORE_BASE), "misses": MISSES,
 }
 SCORE_REC = obj(SCORE_REC_FIELDS)
 SCORE_ENTRY_FIELDS = {**SCORE_REC_FIELDS, "published": SCORE_REC, "reconstructed": SCORE_REC}

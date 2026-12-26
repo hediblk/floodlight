@@ -114,7 +114,7 @@ _TEAM_ALIASES = {
     "fsv mainz05": "mainz", "1 fsv mainz 05": "mainz", "1 fsv mainz05": "mainz",
     "m gladbach": "borussia monchengladbach", "mgladbach": "borussia monchengladbach",
     "monchengladbach": "borussia monchengladbach", "moenchengladbach": "borussia monchengladbach",
-    "borussia moenchengladbach": "borussia monchengladbach",
+    "borussia moenchengladbach": "borussia monchengladbach", "gladbach": "borussia monchengladbach",
     "hertha": "hertha berlin", "hertha bsc": "hertha berlin",
     "bremen": "werder bremen", "sv werder bremen": "werder bremen",
     "1899 hoffenheim": "hoffenheim", "tsg hoffenheim": "hoffenheim",

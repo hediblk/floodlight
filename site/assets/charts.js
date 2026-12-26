@@ -1,4 +1,4 @@
-import { esc, clubCrest, dayMs, utcDate } from "./core.js";
+import { esc, clubCrest, clubName, dayMs, utcDate } from "./core.js";
 
 export const SERIES = ["var(--amber)", "var(--series-2)", "var(--series-3)"];
 
@@ -89,8 +89,28 @@ addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setT
 addEventListener("floodlight-theme-change", () => watchers.forEach((w) => w.onTheme?.()));
 export function watchChart(onResize, onTheme = onResize) { watchers.push({ onResize, onTheme }); }
 
-export const yGrid = ({ W, pad, y, ticks, fmt, cls = "grid", tickCls = "tick", offset = 8, dy = 4 }) =>
-  ticks.map((v) => `<line class="${cls}" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="${tickCls}" x="${pad.l - offset}" y="${y(v) + dy}" text-anchor="end">${fmt(v)}</text>`).join("");
+// Tick labels are 10px mono, end labels 11px mono.
+const TICK = 6.05, END = 6.65;
+
+export const yGrid = ({ W, pad, y, ticks, fmt }) =>
+  ticks.map((v) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="tick" x="${pad.l - 8}" y="${y(v) + 3.5}" text-anchor="end">${fmt(v)}</text>`).join("");
+
+// Label as many positions as fit. Edge labels stay inside the drawing.
+export function xAxis({ W, H, pad, ticks, line = false }) {
+  let end = -Infinity;
+  return ticks.map(([x, text], i) => {
+    const w = String(text).length * TICK;
+    let x0 = Math.min(W - w, Math.max(0, x - w / 2));
+    // Let a mid-month start date shift a few pixels to keep the first month visible.
+    if (!i && ticks.length > 1) {
+      const room = ticks[1][0] - String(ticks[1][1]).length * TICK / 2 - 6 - w;
+      if (room >= 0 && room > x0 - 10) x0 = Math.min(x0, room);
+    }
+    if (x0 < end + 6) return "";
+    end = x0 + w;
+    return `<line class="grid" x1="${x}" x2="${x}" y1="${line ? pad.t : H - pad.b}" y2="${H - pad.b + 4}"/><text class="tick" x="${x0.toFixed(1)}" y="${H - pad.b + 17}">${esc(text)}</text>`;
+  }).join("");
+}
 
 export function monthTicks(t0, t1) {
   const out = [], d0 = new Date(t0);
@@ -126,126 +146,184 @@ export function placeLabel(boxes, candidates, [x0, y0, x1, y1]) {
   return hit || null;
 }
 
-export function timeSeriesChart({
-  dates, series, W, H, pad, top = 100, ticks = [0, 25, 50, 75, 100], unit = "%", firstLabel = "",
-  baseMs = NaN, endLabels = false, legend = false, crosshair = false, tipRow, formatEnd, aria, showCrest = false, tickMarks = false,
-  colors = clubColors(series.map((s) => s.id)), daily = false,
+/* The one line chart. xs are numbers (times, games); every series has one value
+   per x, null where missing. The hover column, its points and the tooltip come
+   with the markup, so callers only insert the returned HTML. */
+export function lineChart({
+  xs, series, W, H, top, bottom = 0, ticks, fmt = (v) => v, xTicks = [], refs = [], aria,
+  ends = true, legend = false, crest = false, step = false, over, formatEnd = fmt, tipHead, tipValue = formatEnd,
+  colors = clubColors(series.map((s) => s.id)),
 }) {
-  const times = dates.map(dayMs), t0 = times[0], t1 = times.at(-1);
-  const x = (ms) => pad.l + ((ms - t0) / (t1 - t0)) * (W - pad.l - pad.r);
-  const y = (v) => H - pad.b - (v / top) * (H - pad.t - pad.b);
-  const grid = yGrid({ W, pad, y, ticks, fmt: (v) => `${v}${unit}`, offset: tickMarks ? 8 : 6 });
-  const axis = [], months = daily ? [] : monthTicks(t0, t1);
-  if (daily) {
-    const step = Math.max(1, Math.ceil(times.length * 58 / (W - pad.l - pad.r)));
-    for (let i = 0; i < times.length; i += step) {
-      axis.push(`<text class="tick" x="${x(times[i])}" y="${H - 8}" text-anchor="middle">${utcDate(dates[i])}</text>`);
-    }
-  }
-  if (firstLabel && (months.length ? x(months[0]) - pad.l : Infinity) >= 64) {
-    axis.push(`<text class="tick" x="${pad.l}" y="${H - 8}" text-anchor="start">${firstLabel}</text>`);
-  }
-  for (const ms of months) {
-    if (tickMarks) axis.push(`<line class="grid" x1="${x(ms)}" x2="${x(ms)}" y1="${H - pad.b}" y2="${H - pad.b + 4}"/>`);
-    axis.push(`<text class="tick" x="${x(ms)}" y="${H - 8}" text-anchor="middle">${utcDate(new Date(ms).toISOString(), { month: "short" })}</text>`);
-  }
-  const lines = series.map((s, i) => {
-    const [d, dots] = linePath(times, s.values, x, y);
-    return `<g class="ln${i ? "" : " first"}" data-s="${i}" style="--c:${colors[i]}"><path d="${d}"/>${dots}</g>`;
-  }).reverse().join("");
-  const baseLine = Number.isFinite(baseMs) && baseMs > t0 && baseMs <= t1
-    ? `<line class="base-ln" x1="${x(baseMs)}" x2="${x(baseMs)}" y1="${pad.t}" y2="${H - pad.b}"/>` : "";
-  let ends = "";
-  if (endLabels) {
-    const xe = W - pad.r;
-    const L = spreadLabels(series.map((s, i) => ({ s, i, y0: y(s.now) })), 14, null, H - pad.b);
-    ends = L.map(({ s, i, y0, y: ly }) => {
-      const name = s.label.length > 12 ? `${s.label.slice(0, 11)}…` : s.label;
-      const mover = Math.abs(ly - y0) > 1 ? `<line class="lead-ln" x1="${xe + 2}" y1="${y0}" x2="${xe + 8}" y2="${ly}"/>` : "";
-      return `<g class="end-lbl${i ? "" : " first"}" data-s="${i}">${mover}<circle cx="${xe + 15}" cy="${ly}" r="4" fill="${colors[i]}"/><text x="${xe + 23}" y="${ly + 4}">${esc(name)} ${formatEnd(s.now)}</text></g>`;
-    }).join("");
-  }
-  const hits = dates.map((iso, i) => {
-    const x0 = i ? (x(times[i - 1]) + x(times[i])) / 2 : pad.l;
-    const x1 = i < times.length - 1 ? (x(times[i]) + x(times[i + 1])) / 2 : W - pad.r;
-    const rows = series.map((s, n) => [s, n]).filter(([s]) => s.values[i] != null).sort(([a], [b]) => b.values[i] - a.values[i]);
-    const tip = `<b>${utcDate(iso, { weekday: "short", day: "numeric", month: "short" })}</b>${rows.map(([s, n]) => `<br><i class="tip-sw" style="background:${colors[n]}"></i>${tipRow(s, s.values[i])}`).join("")}`;
-    return `<rect class="hit" data-i="${i}" x="${x0.toFixed(1)}" y="${pad.t}" width="${(x1 - x0).toFixed(1)}" height="${H - pad.t - pad.b}" data-tip="${esc(tip)}"/>`;
-  }).join("");
-  const xhair = crosshair ? `<line class="xhair" y1="${pad.t}" y2="${H - pad.b}" hidden/><g class="hov"></g>` : "";
-  const leg = legend ? `<ul class="race-legend">${series.map((s, i) =>
-    `<li class="${i ? "" : "first"}" data-s="${i}" tabindex="0"><i class="sw" style="background:${colors[i]}"></i>${showCrest ? clubCrest(s.id, "inline") : ""}<span>${esc(s.label)}</span> <b>${formatEnd(s.now)}</b></li>`).join("")}</ul>` : "";
-  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${grid}${axis.join("")}${baseLine}${lines}${ends}${xhair}${hits}</svg>`;
-  return {
-    html: svg + leg,
-    bind: (root) => {
-      if (!crosshair) return;
-      const el = root.querySelector("svg"), line = el.querySelector(".xhair"), hov = el.querySelector(".hov");
-      const clear = () => { line.setAttribute("hidden", ""); hov.innerHTML = ""; };
-      const track = (e) => {
-        const i = e.target.dataset?.i;
-        if (i == null) return clear();
-        const cx = x(times[i]);
-        line.setAttribute("x1", cx); line.setAttribute("x2", cx); line.removeAttribute("hidden");
-        hov.innerHTML = series.map((s, n) => s.values[i] == null ? "" : `<circle cx="${cx}" cy="${y(s.values[i])}" r="3.5" fill="${colors[n]}"/>`).join("");
-      };
-      el.addEventListener("pointermove", track);
-      el.addEventListener("pointerdown", track);
-      el.addEventListener("pointerleave", clear);
-    },
+  const now = series.map((s) => s.now ?? s.values.findLast((v) => v != null));
+  const wide = Math.max(0, ...series.map((s, i) => `${s.label} ${formatEnd(now[i])}`.length));
+  const cut = Math.max(8, Math.floor((W * 0.34 - 25) / END) - 5);
+  const pad = {
+    t: 12, b: 26, l: Math.ceil(Math.max(...ticks.map((v) => String(fmt(v)).length)) * TICK) + 10,
+    r: ends ? Math.ceil(Math.min(wide, cut + 5) * END) + 25 : 8,
   };
+  const x0 = xs[0], x1 = xs.at(-1);
+  const x = (v) => pad.l + ((v - x0) / (x1 - x0 || 1)) * (W - pad.l - pad.r);
+  const y = (v) => H - pad.b - ((v - bottom) / (top - bottom)) * (H - pad.t - pad.b);
+  const lines = series.map((s, i) => {
+    const [d, lone] = step ? [s.values.map((v, j) => (j ? `H${x(xs[j]).toFixed(1)}V${y(v).toFixed(1)}` : `M${x(x0)} ${y(v).toFixed(1)}`)).join(""), ""] : linePath(xs, s.values, x, y);
+    return `<g class="ln${i ? "" : " first"}" data-s="${i}" style="--c:${colors[i]}"><path d="${d}"/>${lone}</g>`;
+  }).reverse().join("");
+  const marks = refs.map((r) => (r.x != null
+    ? `<line class="ref" x1="${x(r.x)}" x2="${x(r.x)}" y1="${pad.t}" y2="${H - pad.b}"/>${r.label ? `<text class="tick" x="${x(r.x) - 5}" y="${pad.t + 8}" text-anchor="end">${esc(r.label)}</text>` : ""}`
+    : `<line class="ref" x1="${pad.l}" x2="${W - pad.r}" y1="${y(r.y)}" y2="${y(r.y)}"/>${r.label ? `<text class="tick" x="${pad.l + 5}" y="${y(r.y) - 5}">${esc(r.label)}</text>` : ""}`)).join("");
+  const xe = W - pad.r;
+  const endLabels = !ends ? "" : spreadLabels(series.map((s, i) => ({ s, i, y0: y(now[i]) })), 15, pad.t + 4, H - pad.b).map(({ s, i, y0, y: ly }) => {
+    const name = s.label.length > cut ? `${s.label.slice(0, cut - 1)}…` : s.label;
+    const lead = Math.abs(ly - y0) > 1 ? `<line class="lead" x1="${xe + 2}" y1="${y0}" x2="${xe + 9}" y2="${ly}"/>` : "";
+    return `<g class="end-lbl${i ? "" : " first"}" data-s="${i}" tabindex="0"${name !== s.label ? ` data-tip="${esc(esc(s.label))}"` : ""}>${lead}<circle cx="${xe + 13}" cy="${ly}" r="4" fill="${colors[i]}"/><text x="${xe + 21}" y="${ly + 4}">${esc(name)} <tspan>${formatEnd(now[i])}</tspan></text></g>`;
+  }).join("");
+  const hits = xs.map((v, i) => {
+    const l = i ? (x(xs[i - 1]) + x(v)) / 2 : pad.l, r = i < xs.length - 1 ? (x(v) + x(xs[i + 1])) / 2 : xe;
+    const rows = series.map((s, n) => [s, n]).filter(([s]) => s.values[i] != null).sort(([a], [b]) => b.values[i] - a.values[i]);
+    const tip = `<b>${tipHead(i)}</b>${rows.map(([s, n]) => `<span class="tip-row"><i style="background:${colors[n]}"></i><span>${crest ? clubName(s.id, s.label, "inline") : esc(s.label)}</span><b>${tipValue(s.values[i])}</b></span>`).join("")}`;
+    const at = rows.map(([s, n]) => `${y(s.values[i]).toFixed(1)},${colors[n]}`).join(";");
+    return `<rect class="hit"${i === xs.length - 1 ? ' tabindex="0"' : ""} x="${l.toFixed(1)}" y="${pad.t}" width="${Math.max(0, r - l).toFixed(1)}" height="${H - pad.t - pad.b}" data-x="${x(v).toFixed(1)}" data-at="${at}" data-tip="${esc(tip)}"/>`;
+  }).join("");
+  const key = legend ? `<ul class="race-legend">${series.map((s, i) =>
+    `<li class="${i ? "" : "first"}" data-s="${i}" tabindex="0"><i class="sw" style="background:${colors[i]}"></i>${crest ? clubCrest(s.id, "inline") : ""}<span>${esc(s.label)}</span> <b>${formatEnd(now[i])}</b></li>`).join("")}</ul>` : "";
+  return `<svg class="lc" viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(aria)}">${yGrid({ W, pad, y, ticks, fmt })}${xAxis({ W, H, pad, ticks: xTicks.map(([v, t]) => [x(v), t]) })}${marks}${lines}${endLabels}<g class="hov"></g><g>${hits}</g>${over ? over({ x, y, right: xe }) : ""}</svg>${key}`;
 }
 
-export function opponentChart(rows, w) {
-  const size = w < 480 ? 18 : 26, h = w < 480 ? 410 : 480, font = Math.min(12, w / 30);
-  let grid = "";
-  const line = (x1, y1, x2, y2, kind = "") => {
-    if (kind === "leader") grid += `<circle cx="${x1}" cy="${y1}" r="2.5"/>`;
-    grid += `<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  };
-  const label = (text, x, y, align) => {
-    grid += `<text x="${x}" y="${y}" text-anchor="${align}">${text}</text>`;
-  };
-  const left = 2.4 * font, right = w - 1.5 * font, top = 3 * font, bottom = h - 4 * font;
-  const ratings = rows.map(t => t.rating), points = rows.map(t => t.points);
-  const lo = Math.floor(Math.min(...ratings)) - 1, hi = Math.ceil(Math.max(...ratings)) + 1;
-  const step = Math.max(1, Math.ceil(Math.max(...points) / 6));
-  const max = Math.max(step, Math.ceil(Math.max(...points) / step) * step);
-  const x = v => left + (v - lo) / (hi - lo) * (right - left);
-  const y = v => bottom - v / max * (bottom - top);
-  const mean = a => a.reduce((sum, v) => sum + v, 0) / a.length;
-  label("POINTS", left, font, "start");
-  label("EASIER", left, h - 3, "start");
-  label("HARDER", right, h - 3, "end");
-  label("AVG OPPONENT RATING", (left + right) / 2, h - 3, "middle");
-  for (let v = 0; v <= max; v += step) {
-    line(left, y(v), right, y(v));
-    label(v, left - font, y(v) + font / 3, "end");
-  }
-  const tick = Math.max(1, Math.ceil((hi - lo) * 4 * font / (right - left)));
-  for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) {
-    line(x(v), top, x(v), bottom);
-    label(v, x(v), bottom + 2.3 * font, "middle");
-  }
-  line(left, y(mean(points)), right, y(mean(points)), "average");
-  line(x(mean(ratings)), top, x(mean(ratings)), bottom, "average");
+// Keep one tab stop per chart, starting with the latest value.
+document.addEventListener("keydown", (e) => {
+  const hit = e.target;
+  if (!hit.matches?.(".lc .hit") || e.altKey || e.ctrlKey || e.metaKey) return;
+  const next = { ArrowLeft: hit.previousElementSibling, ArrowRight: hit.nextElementSibling,
+    Home: hit.parentElement.firstElementChild, End: hit.parentElement.lastElementChild }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  if (!next || next === hit) return;
+  hit.removeAttribute("tabindex");
+  next.setAttribute("tabindex", "0");
+  next.focus({ preventScroll: true });
+});
 
-  // Keep a leader to the exact result when nearby crests would overlap.
-  const anchors = rows.map(t => ({ ...t, cx: x(t.rating), cy: y(t.points) }));
-  const placed = [];
-  for (const t of anchors) {
-    const { cx, cy } = t;
-    let px = cx, py = cy;
-    for (let i = 1; i < 500; i++) {
-      const nearDot = anchors.some(a => a !== t && Math.hypot(px - a.cx, py - a.cy) < size / 2 + 4);
-      if (!nearDot && !placed.some(p => Math.hypot(px - p.x, py - p.y) < size + 2)) break;
-      const r = size * Math.sqrt(i + 3) / 2;
-      px = Math.max(left, Math.min(right, cx + r * Math.cos(i * 2.4)));
-      py = Math.max(top, Math.min(bottom, cy + r * Math.sin(i * 2.4)));
+document.addEventListener("tip-change", ({ detail: el }) => {
+  document.querySelectorAll(".lc .hov:not(:empty)").forEach((g) => { g.innerHTML = ""; });
+  if (!el?.matches(".lc .hit")) return;
+  if (el === document.activeElement) el.setAttribute("aria-label", document.getElementById("tip").innerText.replaceAll("\n", " "));
+  const { x, at } = el.dataset, top = Number(el.getAttribute("y")), h = Number(el.getAttribute("height"));
+  el.ownerSVGElement.querySelector(".hov").innerHTML = `<line x1="${x}" x2="${x}" y1="${top}" y2="${top + h}"/>${at.split(";").filter(Boolean).map((p) => {
+    const [cy, fill] = p.split(/,(.*)/s);
+    return `<circle cx="${x}" cy="${cy}" r="4" fill="${fill}"/>`;
+  }).join("")}`;
+});
+
+/* Round, even steps that hold every value. */
+export function niceAxis(lo, hi, parts = 4) {
+  if (hi === lo) hi = lo + 1;
+  const raw = (hi - lo) / parts, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw * 0.999);
+  const from = Math.floor(lo / step + 1e-6), to = Math.ceil(hi / step - 1e-6);
+  const ticks = Array.from({ length: to - from + 1 }, (_, i) => Number(((from + i) * step).toPrecision(8)));
+  return { bottom: ticks[0], top: ticks.at(-1), ticks };
+}
+export function percentAxis(max) {
+  const top = [10, 20, 40, 60, 80, 100].find((t) => t >= max) || 100;
+  return { top, ticks: top === 10 ? [0, 5, 10] : [0, 1, 2, 3, 4].map((i) => (i * top) / 4) };
+}
+
+export function timeSeriesChart({ dates, daily = false, since = "", ...rest }) {
+  const xs = dates.map(dayMs), [t0, t1] = [xs[0], xs.at(-1)];
+  const day = (ms) => utcDate(new Date(ms).toISOString());
+  const months = daily ? [] : monthTicks(t0, t1).map((ms) => [ms, utcDate(new Date(ms).toISOString(), { month: "short" })]);
+  const gap = (months[0]?.[0] ?? t1) - t0, every = Math.ceil((xs.length * 64) / rest.W);
+  const xTicks = months.length > 1 ? [...(gap > 12 * 864e5 ? [[t0, day(t0)]] : []), ...months] : xs.filter((_, i) => i % every === 0).map((ms) => [ms, day(ms)]);
+  const refs = since && dayMs(since) > t0 && dayMs(since) <= t1 ? [{ x: dayMs(since), label: day(dayMs(since)) }] : [];
+  return lineChart({
+    xs, xTicks, refs, fmt: (v) => `${v}%`,
+    tipHead: (i) => utcDate(dates[i], { weekday: "short", day: "numeric", month: "short" }), ...rest,
+  });
+}
+
+/* Attack against defence: lit clubs get their crest, the rest a dot. */
+export function strengthMap(clubs, lit, W, H, average = clubs) {
+  const axis = (k, label) => {
+    const v = clubs.map((c) => c[k]), step = Math.max(...v) - Math.min(...v) > 45 ? 10 : 5;
+    return { lo: Math.floor(Math.min(...v) / step) * step, hi: Math.ceil(Math.max(...v) / step) * step, step, label };
+  };
+  const mean = (k) => average.reduce((s, c) => s + c[k], 0) / average.length;
+  return crestPlot({
+    rows: clubs.map((c) => ({ ...c, x: c.attack, y: c.defense, href: `#clubs/${c.slug}`, dot: !lit.has(c.id) })),
+    W, H, x: axis("attack", "Attack"), y: axis("defense", "Defence"),
+    refs: [{ x: mean("attack"), label: "average" }, { y: mean("defense"), label: "average" }],
+    corners: ["Built on defence", "Complete", "", "Built on attack"],
+    tip: (c) => `<b>${clubName(c.id, c.name, "inline")}</b>${[["Rating", "rating"], ["Attack", "attack"], ["Defence", "defense"]].map(([l, k]) => `<span class="tip-row"><span>${l}</span><b>${c[k].toFixed(1)}</b></span>`).join("")}`,
+    aria: "Attack rating against defence rating; the ranking table lists the same values",
+  });
+}
+
+/* Clubs on two axes: crests with names where they fit, plain dots for the rest.
+   Every mark carries its tooltip, so callers only insert the returned HTML. */
+export function crestPlot({ rows, W, H, x: ax, y: ay, refs = [], corners = [], tip, aria }) {
+  const phone = W < 560, size = phone ? 18 : 24;
+  const steps = ({ lo, hi, step }) => Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step);
+  const pad = { t: 24, r: 10, b: 40, l: Math.ceil(Math.max(...steps(ay).map((v) => String(v).length)) * TICK) + 10 };
+  const right = W - pad.r, bottom = H - pad.b;
+  const x = (v) => pad.l + ((v - ax.lo) / (ax.hi - ax.lo)) * (right - pad.l);
+  const y = (v) => bottom - ((v - ay.lo) / (ay.hi - ay.lo)) * (bottom - pad.t);
+  const lines = refs.map((r) => (r.x != null
+    ? `<line class="ref" x1="${x(r.x)}" x2="${x(r.x)}" y1="${pad.t}" y2="${bottom}"/><text class="tick" x="${x(r.x)}" y="${pad.t - 6}" text-anchor="middle">${esc(r.label)}</text>`
+    : `<line class="ref" x1="${pad.l}" x2="${right}" y1="${y(r.y)}" y2="${y(r.y)}"/><text class="tick" x="${right}" y="${y(r.y) - 5}" text-anchor="end">${esc(r.label)}</text>`)).join("");
+  const boxes = refs.filter((r) => r.y != null).map((r) => [right - r.label.length * TICK - 8, y(r.y) - 14, right, y(r.y) - 3]);
+
+  // Crowded crests spiral outward and keep a leader to their exact point.
+  const dots = rows.filter((r) => r.dot), clubs = rows.filter((r) => !r.dot).map((r) => ({ ...r, cx: x(r.x), cy: y(r.y) }));
+  const half = size / 2, placed = [];
+  let leaders = "";
+  for (const c of clubs) {
+    let px = Math.max(pad.l + half, Math.min(right - half, c.cx)), py = Math.max(pad.t + half, Math.min(bottom - half, c.cy));
+    for (let i = 1; i < 500 && (placed.some((p) => Math.hypot(px - p.px, py - p.py) < size + 1) || clubs.some((o) => o !== c && Math.hypot(px - o.cx, py - o.cy) < half + 3)); i++) {
+      const r = (size * Math.sqrt(i + 3)) / 2;
+      px = Math.max(pad.l + half, Math.min(right - half, c.cx + r * Math.cos(i * 2.4)));
+      py = Math.max(pad.t + half, Math.min(bottom - half, c.cy + r * Math.sin(i * 2.4)));
     }
-    if (px !== cx || py !== cy) line(cx, cy, px, py, "leader");
-    placed.push({ ...t, x: px, y: py });
+    if (px !== c.cx || py !== c.cy) {
+      leaders += `<line class="lead" x1="${c.cx}" y1="${c.cy}" x2="${px}" y2="${py}"/><circle class="spot" cx="${c.cx}" cy="${c.cy}" r="2.5"/>`;
+      boxes.push([c.cx - 3, c.cy - 3, c.cx + 3, c.cy + 3]);
+    }
+    placed.push({ ...c, px, py });
   }
-  return `<svg width="100%" height="${h}" font-size="${font}" aria-hidden="true">${grid}</svg>` + placed.map(t =>
-    `<button type="button" style="left:${t.x}px;top:${t.y}px;width:${size}px;height:${size}px" aria-label="${esc(t.name)} · ${t.points} pts in ${t.played} games · Avg opponent rating ${t.rating.toFixed(1)}">${clubCrest(t.id) || esc(t.name.slice(0, 3))}</button>`).join("");
+  // Crests are round or tapered, so a name may cut 2px into the corner of their box.
+  placed.forEach((c) => boxes.push([c.px - half + 2, c.py - half + 2, c.px + half - 2, c.py + half - 2]));
+  // A crest beats a corner label, and a corner label beats a name.
+  const zones = corners.map((text, i) => {
+    const w = text.length * 7.2, end = i % 2, cx = end ? right - 8 : pad.l + 8, cy = i < 2 ? pad.t + 16 : bottom - 8;
+    return text && placeLabel(boxes, [{ box: [end ? cx - w : cx, cy - 11, end ? cx : cx + w, cy + 3] }], [0, 0, W, H])
+      ? `<text class="zone" x="${cx}" y="${cy}" text-anchor="${end ? "end" : "start"}">${esc(text)}</text>` : "";
+  }).join("");
+  const names = phone ? "" : placed.map((c) => {
+    const w = c.name.length * 5.3 + 2, { px, py } = c, gap = half + 4;
+    const hit = placeLabel(boxes, [
+      { x: px + gap, y: py + 4, a: "start", box: [px + gap, py - 7, px + gap + w, py + 6] },
+      { x: px - gap, y: py + 4, a: "end", box: [px - gap - w, py - 7, px - gap, py + 6] },
+      { x: px, y: py + gap + 9, a: "middle", box: [px - w / 2, py + gap - 2, px + w / 2, py + gap + 11] },
+      { x: px, y: py - gap - 1, a: "middle", box: [px - w / 2, py - gap - 12, px + w / 2, py - gap + 1] },
+    ], [pad.l, pad.t, right, bottom]);
+    return hit ? `<text class="name" x="${hit.x.toFixed(1)}" y="${hit.y.toFixed(1)}" text-anchor="${hit.a}">${esc(c.name)}</text>` : "";
+  }).join("");
+  const spots = dots.map((r) => `<a href="${r.href}" tabindex="-1" data-tip="${esc(tip(r))}"><circle class="hit" cx="${x(r.x)}" cy="${y(r.y)}" r="11"/><circle class="dot" cx="${x(r.x)}" cy="${y(r.y)}" r="3.5"/></a>`).join("");
+  const marks = placed.map((c) => {
+    const at = `class="cp-club" style="left:${c.px.toFixed(1)}px;top:${c.py.toFixed(1)}px;width:${size}px;height:${size}px" aria-label="${esc(c.name)}" data-tip="${esc(tip(c))}"`;
+    const crest = clubCrest(c.id) || `<b>${esc(c.name.slice(0, 3))}</b>`;
+    return c.href ? `<a href="${c.href}" ${at}>${crest}</a>` : `<button type="button" ${at}>${crest}</button>`;
+  }).join("");
+  return `<div class="cp" style="height:${H}px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${yGrid({ W, pad, y, ticks: steps(ay), fmt: (v) => v })}${xAxis({ W, H, pad, ticks: steps(ax).map((v) => [x(v), v]), line: true })}
+    <text class="axis" x="0" y="10">${esc(ay.label)} <tspan>↑</tspan></text><text class="axis" x="${right}" y="${H - 4}" text-anchor="end">${esc(ax.label)} <tspan>→</tspan></text>${lines}${zones}${spots}${leaders}${names}</svg>${marks}</div>`;
+}
+
+/* Chance given against how often it happened. */
+export function calibrationChart(bins, W, H) {
+  const pad = { l: 42, r: 12, t: 24, b: 40 }, right = W - pad.r, bottom = H - pad.b, most = Math.max(1, ...bins.map((b) => b.n));
+  const x = (p) => pad.l + p * (right - pad.l), y = (p) => bottom - p * (bottom - pad.t), ticks = W < 360 ? [0, 0.5, 1] : [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const pc = (p, d = 0) => `${(100 * p).toFixed(d)}%`, row = (l, v) => `<span class="tip-row"><span>${l}</span><b>${v}</b></span>`;
+  const dots = bins.filter((b) => b.n).map((b) => `<circle class="bin" tabindex="0" cx="${x(b.probability).toFixed(1)}" cy="${y(b.observed).toFixed(1)}" r="${(3 + 7 * Math.sqrt(b.n / most)).toFixed(1)}" data-tip="${esc(row("Chance given", pc(b.probability, 1)) + row("Happened", pc(b.observed, 1)) + row("Forecasts", b.n.toLocaleString("en-GB")))}"/>`).join("");
+  return `<svg class="lc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Chance given against how often it happened: ${bins.filter((b) => b.n).map((b) => `${pc(b.probability)}, ${pc(b.observed)}`).join("; ")}`)}">${yGrid({ W, pad, y, ticks, fmt: pc })}${xAxis({ W, H, pad, ticks: ticks.map((p) => [x(p), pc(p)]), line: true })}
+    <text class="axis" x="0" y="10">Happened <tspan>↑</tspan></text><text class="axis" x="${right}" y="${H - 4}" text-anchor="end">Chance given <tspan>→</tspan></text>
+    <line class="ref" x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}"/>${dots}</svg>`;
 }

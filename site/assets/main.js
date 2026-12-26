@@ -35,7 +35,7 @@ function setTheme(theme, save = false) {
   themeColor();
   const action = resolved === "light" ? "Switch to dark mode" : "Switch to light mode";
   $("theme-toggle").setAttribute("aria-label", action);
-  $("theme-toggle").title = action;
+  $("theme-toggle").dataset.tip = action;
   if (save) try { localStorage.setItem(THEME_KEY, resolved); } catch {}
   dispatchEvent(new CustomEvent("floodlight-theme-change", { detail: { theme: resolved } }));
 }
@@ -54,6 +54,7 @@ function switchSport(tennis) {
   document.documentElement.dataset.sport = tennis ? "tennis" : "football";
   $("tabs").hidden = tennis;
   $("tennis-tabs").hidden = !tennis;
+  $("tn-players").hidden = tennisDemo;
   $("tn-preview").hidden = !tennis || (!tennisDemo && TENNIS === "live");
   $("tn-preview").textContent = tennisDemo ? "Design demo · not live" : "Preview";
   $("sport-football").setAttribute("aria-current", String(!tennis));
@@ -138,7 +139,7 @@ function route() {
     revealTab($("nav"));
   }
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
-  if (changedComp || view !== lastView || (["clubs", "model", "match", "backtest"].includes(view) && key !== lastArg)) scrollTo(0, 0);
+  if (changedComp || view !== lastView || ((["clubs", "model", "match", "backtest"].includes(view) || view === "tennis" && arg === "players") && key !== lastArg)) scrollTo(0, 0);
   lastView = view; lastArg = key;
   if (view === "tennis") {
     const hash = location.hash;

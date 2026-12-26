@@ -1,4 +1,4 @@
-import { COMPS, compBySlug, $, esc, dec, dayKey, parseDay, shiftDay, played, chips, getJSON } from "./core.js";
+import { COMPS, compBySlug, $, esc, dec, pct1, dayKey, parseDay, shiftDay, played, getJSON, dateText, tipText } from "./core.js";
 import { PENDING, BIG_STAKE, matchRow, stakeLines, spread } from "./matches.js";
 
 const WINDOW = 5;
@@ -23,7 +23,7 @@ const FORM = [
 const SORT_BY = { btts: (m) => m.btts, o25: (m) => m.o25, exp: (m) => m.exp[0] + m.exp[1], fav: favP,
   stakes: (m, slug) => Math.max(0, ...stakeLines(m, slug).map((l) => spread(l.values) / BIG_STAKE[l.key])) };
 const norm = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const dayLabel = (k, o = { weekday: "short", day: "numeric" }) => parseDay(k).toLocaleDateString("en-GB", o);
+const dayLabel = (k, o = { weekday: "short", day: "numeric" }) => dateText(parseDay(k), o);
 
 let data = null, full = new Map(), st = null, pool = [], ranges = {};
 
@@ -67,7 +67,7 @@ const plus = (key) => ({ ...st, f: new Set([...st.f, key]) });
 
 function tags(x) {
   const tile = (label, value) => `<span class="s-tag">${esc(label)} <b>${value}</b> <small>model</small></span>`, out = [];
-  for (const f of MODEL) if (f.tag && (st.f.has(f.key) || st.sort === f.key)) { const [label, v] = f.tag(x.m); out.push(tile(label, `${Math.round(v * 100)}%`)); }
+  for (const f of MODEL) if (f.tag && (st.f.has(f.key) || st.sort === f.key)) { const [label, v] = f.tag(x.m); out.push(tile(label, pct1(v))); }
   if (st.sort === "exp") out.push(tile("Exp goals", dec(x.m.exp[0] + x.m.exp[1])));
   for (const f of FORM) if (st.f.has(f.key)) for (const s of sides(x, f, st.venue)) {
     const venue = st.venue ? (s ? " away" : " home") : "";
@@ -79,16 +79,17 @@ function tags(x) {
 function renderControls() {
   const key = document.activeElement?.closest?.("#m-scan button")?.dataset.key;
   const offsets = Array.from($("s-chips").children, (row) => row.scrollLeft);
-  const toggle = (f) => { const on = st.f.has(f.key), n = count(plus(f.key)); return `<button type="button" class="chip" data-key="f:${f.key}" aria-pressed="${on}"${on || n ? "" : " disabled"}>${esc(f.label)}<span>${n}</span></button>`; };
+  const chip = (key, label, on, n, tip) => `<button type="button" class="chip" data-key="${key}" aria-pressed="${on}"${!on && n === 0 ? " disabled" : ""}${tip ? ` ${tipText(tip)}` : ""}>${esc(label)}${n == null ? "" : `<span>${n}</span>`}</button>`;
+  const toggle = (f) => chip(`f:${f.key}`, f.label, st.f.has(f.key), count(plus(f.key)));
   const row = (label, html) => `<div class="chips s-row" role="group" aria-label="${label}"><span class="m-lens-label">${label}</span>${html}</div>`;
-  const keyed = (list, cur, prefix, at) => chips(list.map(([v, l]) => [v, l, count({ ...st, [at]: v })]), cur, "key").replace(/data-key="/g, `data-key="${prefix}:`);
-  $("s-chips").innerHTML = row("When", keyed(RANGES, st.range, "r", "range"))
+  const venueCount = FORM.some((f) => st.f.has(f.key)) ? count({ ...st, venue: true }) : null;
+  $("s-chips").innerHTML = row("When", RANGES.map(([v, l]) => chip(`r:${v}`, l, st.range === v, count({ ...st, range: v }))).join(""))
     + row("Model", MODEL.map(toggle).join(""))
-    + row("Form · last 5", FORM.map(toggle).join("")
-      + `<button type="button" class="chip" data-key="venue" aria-pressed="${st.venue}" title="Home side's home games, away side's away games">Home/away only<span>${count({ ...st, venue: true })}</span></button>`)
+    + row("Last 5", FORM.map(toggle).join("")
+      + chip("venue", "Home/away only", st.venue, venueCount, "Home side’s home games, away side’s away games"))
     + row("League", [["all", "All"], ...COMPS.map((c) => [c.slug, c.label])].map(([v, l]) => {
       const on = v === "all" ? !st.leagues.size : st.leagues.has(v), n = count({ ...st, leagues: new Set(v === "all" ? [] : [v]) });
-      return `<button type="button" class="chip" data-key="l:${v}" aria-pressed="${on}">${esc(l)}<span>${n}</span></button>`;
+      return chip(`l:${v}`, l, on, n);
     }).join(""));
   // Safari doesn't focus tapped buttons, so replacing the rows loses the scrolled position.
   offsets.forEach((left, i) => { $("s-chips").children[i].scrollLeft = left; });
@@ -109,7 +110,7 @@ function renderList() {
   const when = (x) => (status) => `<b>${compBySlug[x.comp].short}</b><br>${by ? `${esc(dayLabel(x.day))}<br>` : ""}${status}`;
   const rows = (xs) => `<div class="mlist by-team">${xs.map((x) => matchRow(x.m, x.comp, when(x), tags(x))).join("")}</div>`;
   let body;
-  if (!list.length) body = `<p class="note">${total ? "No fixtures match every filter. Remove one or widen the range." : "No upcoming fixtures in this range."}</p>`;
+  if (!list.length) body = `<p class="note">${total ? "No games match these filters." : "No upcoming games in this period."}</p>`;
   else if (by) body = `<fieldset class="frame comp-day"><legend>By ${esc(SORTS.find(([v]) => v === st.sort)[1].toLowerCase())}</legend>${rows(list)}</fieldset>`;
   else body = `<fieldset class="frame comp-day"><legend>Fixtures</legend>${[...new Set(list.map((x) => x.day))].map((d) =>
     `<h3 class="dgroup">${esc(dayLabel(d, { weekday: "long", day: "numeric", month: "short" }))}</h3>${rows(list.filter((x) => x.day === d))}`).join("")}</fieldset>`;

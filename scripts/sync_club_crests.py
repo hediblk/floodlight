@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import struct
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -33,7 +34,8 @@ def prepare(content):
     view_box = list(map(float, root.get("viewBox").replace(",", " ").split()))
     if len(view_box) != 4 or min(view_box[2:]) <= 0:
         raise ValueError("Invalid SVG viewBox")
-    return content, "svg", {}
+    # Traced sources keep a near-invisible white backdrop that shows as a grey square on dark.
+    return re.sub(rb"(fill:#(?:fff|fefeff);fill-opacity:)\.0\d+", rb"\g<1>0", content), "svg", {}
 
 
 def main():

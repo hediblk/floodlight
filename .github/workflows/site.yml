@@ -12,6 +12,8 @@ on:
     paths: ["site/**", "wrangler.jsonc", ".github/workflows/site.yml", ".github/workflows/deploy.yml", ".github/actions/**", "tests/fixtures/tennis-demo/**"]
 
 env:
+  # Refreshes the current Backtest season too (ADR 0004).
+  ENABLE_BACKTEST: ${{ vars.ENABLE_BACKTEST }}
   PYTHONDONTWRITEBYTECODE: "1"
   PYTHONHASHSEED: "0"
   OPENBLAS_NUM_THREADS: "1"
