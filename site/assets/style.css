@@ -103,7 +103,7 @@ summary:hover { color: var(--amber-t); }
 .who h1 a { color: inherit; text-decoration: none; }
 .who h1 a:hover { color: var(--amber-t); }
 .who .caption { margin: 18px 0 0; color: var(--ink-2); font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; max-width: 62ch; line-height: 1.7; }
-#p-hero .caption { text-wrap: balance; }
+:is(#p-hero, .tn-hero) .caption { text-wrap: balance; }
 .who .caption b { color: var(--ink); font-weight: 700; }
 .caption .fdots { margin-left: 4px; }
 .numeral { font: 900 clamp(190px, 29vw, 370px)/.74 var(--sign); color: var(--amber); margin: 0 0 .03em; white-space: nowrap; letter-spacing: -.01em; -webkit-mask-image: radial-gradient(circle at center, #000 57%, transparent 63%); -webkit-mask-size: 9px 9px; mask-image: radial-gradient(circle at center, #000 57%, transparent 63%); mask-size: 9px 9px; }
@@ -1815,45 +1815,44 @@ p.h-when { margin: 0 0 8px; }
 .tn-stamp { margin-left: auto; }
 .tn-hero { background-color: var(--panel); }
 .tn-hero legend { color: var(--amber-t); }
-.tn-hero .caption b { display: block; color: var(--amber); }
+.tn-hero .caption b:first-child { display: block; color: var(--amber); }
 .tn-hero .caption span { white-space: nowrap; }
 .tn-hero .hero-in { min-height: 185px; gap: 16px; }
 .tn-hero h1 { font-size: clamp(48px, 7vw, 95px); }
 .tn-hero .numeral { font-size: clamp(144px, 22vw, 300px); line-height: .8; margin: 0 0 .04em; }
-.tn-name a, .tn-rating h1 a { color: inherit; text-decoration: none; }
-.tn-name a:hover, .tn-rating h1 a:hover { color: var(--amber); }
+.tn-hero .caption a, .tn-name a, #view-tennis .tm a { color: inherit; text-decoration: none; }
+:is(.tn-hero .caption, .tn-name, #view-tennis .tm) a:hover { color: var(--amber); }
 .tn-rating .numeral { font-size: clamp(120px, 17vw, 230px); }
 #tn-rank { min-width: 0; }
-#tn-rank .tn-name { font: 700 17px/1.1 var(--sign); letter-spacing: .04em; text-transform: uppercase; white-space: normal; }
 .tn-tiles { margin-top: 24px; border-top: 1px solid var(--rule); }
-.tn-outlook:has(#tn-chart) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
-.tn-odds .board .tn-name { min-width: 90px; font: 700 17px/1.1 var(--sign); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.board .tn-name { min-width: 90px; padding-block: 6px; font: 700 17px/1.1 var(--sign); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .tn-name small { font: 500 10px/1 var(--mono); color: var(--dim); }
-#tn-board td i { display: block; margin-top: 3px; width: 100%; min-width: 36px; height: 2px; background: var(--bulb-off); }
-#tn-board td i::before { content: ""; display: block; background: currentColor; height: 100%; width: var(--w); }
-#tn-board td.tn-round i::before { background: var(--amber-t); }
-#tn-sections { margin: 0 0 16px; }
-#tn-draw { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(236px, 1fr); gap: 20px; overflow-x: auto; }
-.tn-pairs { flex: 1; display: grid; grid-auto-rows: 1fr; gap: 12px; }
-#view-tennis .tn-pending { color: var(--dim); }
-#view-tennis .tm { padding: 7px 8px; gap: 7px; color: var(--ink); font-size: 15px; }
-#view-tennis .tm.win { outline: 1px solid var(--amber); outline-offset: -1px; }
-#view-tennis .tm em { margin-left: 0; min-width: 4ch; text-align: right; color: var(--amber); font-size: 12px; }
+#tn-board th:nth-child(n + 3) { width: auto; }
+#tn-sections { position: relative; margin: 0 0 16px; }
+#tn-draw { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0 28px; min-width: calc(var(--n) * 270px); max-width: calc(var(--n) * 440px); }
+#tn-draw .b-ties { grid-template-rows: repeat(var(--rows), minmax(34px, 1fr)); }
+.tn-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+#view-tennis .tm { gap: 8px; padding: 6px 12px; font-size: 16px; cursor: inherit; }
+.tn-grid .tm { min-height: 40px; }
+/* Both names stay bright until there is a winner. */
+#view-tennis .tie:not(:has(.win)) .tm:not(.tn-pending) { color: var(--ink); }
+.tm.tn-pending { pointer-events: none; }
 #view-tennis .nm { white-space: normal; overflow-wrap: anywhere; }
-.tn-bulb { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.tn-sets { display: flex; gap: 8px; margin-left: auto; font: 500 12px var(--mono); color: var(--ink-2); }
-.tn-days { display: flex; margin-top: 24px; overflow-x: auto; border-block: 1px solid var(--rule); }
-.tn-days .day { flex: 1; min-width: 58px; outline-offset: -2px; }
-.tn-match { display: grid; align-items: center; grid-template-columns: 1fr 2fr 1fr; gap: 16px; padding: 12px 0; }
-.tn-match + .tn-match { border-top: 1px solid var(--rule-2); }
-.tn-match > :not(.tie) { color: var(--dim); text-transform: uppercase; font-size: 11px; }
-.tn-match > :last-child { text-align: right; }
-.tn-match header b { color: var(--ink); }
-.tn-hit { color: var(--green-t); }
-.tn-miss { color: var(--red); }
+#view-tennis .tm small { margin-left: 3px; font: 500 10px/1 var(--mono); letter-spacing: 0; color: var(--dim); }
+#view-tennis .tm em { flex: none; min-width: 6ch; text-align: right; font-size: 12px; color: var(--dim); }
+#view-tennis .tm em.fav { color: var(--amber); }
+.tm em i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; }
+.tn-sets { display: flex; gap: 8px; margin-left: auto; font: 500 13px var(--mono); letter-spacing: 0; }
+#view-tennis .tn-sets + em { margin-left: 4px; }
+#view-tennis .cup-round .m-verdict { min-width: 0; }
+.tn-days { position: relative; display: flex; margin-top: 24px; overflow-x: auto; border-block: 1px solid var(--rule); }
+.tn-days .day { flex: 1; min-width: 58px; max-width: 120px; outline-offset: -2px; }
 @media (max-width: 1160px) {
   .top-in:has(.sports:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "brand sports utility" "tabs tabs tabs"; }
-  .tn-outlook:has(#tn-chart) { display: block; }
+}
+@media (min-width: 1161px) {
+  /* Six or more rounds need the full width. */
+  .tn-outlook:has(#tn-chart):has(#tn-board):not(:has(th:nth-child(8))) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
 }
 @media (max-width: 700px) {
   .top-in:has(.sports:not([hidden])) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand sports utility" "tabs tabs tabs"; column-gap: 6px; }
@@ -1872,14 +1871,13 @@ p.h-when { margin: 0 0 8px; }
   .tn-hero .caption { font-size: 11px; margin-top: 12px; }
   .tn-rating .hero-in { grid-template-columns: minmax(0, 1fr); }
   .tn-rating .numeral { font-size: 130px; }
-  #tn-rank :is(th, td) { padding-inline: 4px; }
-  #tn-rank th { letter-spacing: .08em; }
-  #tn-rank .tn-name { padding-block: 6px; font-size: 14px; }
+  :where(#view-tennis) .board :is(th, td) { padding-inline: 4px; }
+  :where(#view-tennis) .board th { letter-spacing: .08em; }
+  .board .tn-name { font-size: 15px; }
+  #tn-board small { display: none; }
   #tn-rank .tn-name small { display: block; }
-  .tn-odds .tn-round { display: none; }
-  .tn-odds .lit { width: 28%; }
-  .tn-match { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-  .tn-match .tie { grid-row: 2; grid-column: 1 / -1; }
+  #tn-board :is(th, td):nth-child(n + 3):nth-last-child(n + 4) { display: none; }
+  .tn-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 420px) {
