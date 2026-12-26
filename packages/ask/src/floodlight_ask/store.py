@@ -136,10 +136,12 @@ class D1Store(D1Client):
 
     async def save(self, chat, question, subject, answer, revision, items, registry):
         cid, n, user = str(chat.id), answer["turn"], chat.user
+        # Even at quota, duplicates must hit the primary key constraint.
+        # Otherwise the later EXISTS checks mistake another request's turn for ours.
         *_, [row] = await self.query(
             ("INSERT INTO ask_turns (conversation_id, n, question, subject, answer, revision) "
-             f"SELECT ?, ?, ?, ?, ?, ? WHERE ({DAY}) < ?",
-             [cid, n, question, json.dumps(subject), json.dumps(answer), revision, user, self.day_limit]),
+             f"SELECT ?, ?, ?, ?, ?, ? WHERE ({DAY}) < ? OR {SAVED}",
+             [cid, n, question, json.dumps(subject), json.dumps(answer), revision, user, self.day_limit, cid, n]),
             (f"INSERT INTO ask_conversations (id, user_id, revision, items, registry) SELECT ?, ?, ?, ?, ? WHERE {SAVED} "
              "ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, items = excluded.items, registry = excluded.registry",
              [cid, user, revision, json.dumps(items), json.dumps(registry), cid, n]),
