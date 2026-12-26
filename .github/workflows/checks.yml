@@ -22,6 +22,7 @@ env:
 
 jobs:
   data:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -60,5 +61,6 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           profile: browser
+      - run: python scripts/validate_site_data.py --data site/data
       - run: python scripts/stamp_assets.py site
       - run: python scripts/check_site.py --site site
