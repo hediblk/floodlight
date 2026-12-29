@@ -60,6 +60,7 @@ const returnsTable = (label, list) => table([label, "Bets", "Profit", `ROI<small
   list.map(([name, s]) => [name, whole(s.bets), s.bets ? `${plus(s.profit)}u` : "–", `${tone(s.roi, gain(s.roi))}<small class="bt-phone">${range(s)}</small>`, range(s)]), 1, " bt-returns");
 
 let files = [], rows = [], manifest, loadPromise, worker, timer, generation = 0, current, output, page = 0, group = "competition";
+const availableSeasons = { replayed: new Set(), published: new Set() };
 let savedStrategies = [], evaluatedStrategies = new Set(), savedStorageIssue = "", matchLinks = new Set(), teams = new Map(), siteNames = new Map();
 
 function shell() {
@@ -72,7 +73,7 @@ function shell() {
         <div class="bt-controls">${select("pick", "Bet on", "")}${select("method", "Stake", options(methods))}${select("book", "Prices", "")}${select("timing", "Price taken", options(timings))}</div>
         <details id="bt-advanced"><summary>More settings<span id="bt-extras"></span></summary>
           ${toggles("comp", "Leagues", Object.entries(leagues))}${toggles("season", "Seasons")}${toggles("months", "Months", months)}${toggles("weekdays", "Days", weekdays)}
-          ${row("Rounds", '<input id="bt-rounds" placeholder="All, or 10–38" aria-label="Rounds" inputmode="numeric"><span class="note">2026/27 only</span>')}
+          ${row("Rounds", '<input id="bt-rounds" placeholder="All, or 10–38" aria-label="Rounds" inputmode="numeric"><span class="note" id="bt-rounds-note"></span>')}
           ${row("Only teams", `<div class="chips" id="bt-include"></div>${addTeam("include")}<span class="bt-team-rules"><span class="chip-select"><select id="bt-venue" aria-label="Venue">${options({ any: "Home or away", home: "At home", away: "Away" })}</select></span><button type="button" class="chip" id="bt-team-side" aria-pressed="false">Bet only on them</button></span>`)}
           ${row("Without teams", `<div class="chips" id="bt-exclude"></div>${addTeam("exclude")}`)}
           ${row("Conditions", '<div id="bt-conditions"></div><button id="bt-add-condition" class="chip" type="button">Add condition</button>')}
@@ -332,7 +333,10 @@ function syncControls() {
   $("bt-timing").querySelector('[value="pre"]').disabled = published;
   const handicap = inMarket() === "ah";
   $("bt-forecast").querySelector('[value="published"]').disabled = handicap;
-  $("bt-forecast-note").textContent = published ? "What this site published before kickoff. 2026/27 only, at closing prices." : `Today’s model, given only what was known before each match.${handicap ? " Published forecasts don’t cover handicaps." : ""}`;
+  const receipts = spans([...availableSeasons.published]);
+  $("bt-forecast-note").textContent = published
+    ? (receipts ? `What this site published before kickoff in ${receipts}, at closing prices.` : "No published receipts available.")
+    : `Today’s model, given only what was known before each match.${handicap ? " Published forecasts don’t cover handicaps." : ""}`;
   const team = pressed("bt-include").length > 0;
   document.querySelector(".bt-team-rules").hidden = !team;
   $("bt-team-side").hidden = inMarket() === "ou25";
@@ -402,9 +406,16 @@ async function load() {
     const r = await fetch(`/data/backtest/${y}.json`);
     if (!r.ok) throw new Error(`${seasonName(y)} could not be loaded.`);
     const f = await r.json(); if (f.season !== y) throw new Error(`${seasonName(y)} could not be read.`);
-    decodeSeason(f); return f;
+    return f;
   }));
   rows = files.flatMap(decodeSeason);
+  const rounds = new Set();
+  for (const years of Object.values(availableSeasons)) years.clear();
+  for (const r of rows) {
+    availableSeasons[r.forecast].add(r.season);
+    if (r.matchday != null) rounds.add(r.season);
+  }
+  $("bt-rounds-note").textContent = rounds.size ? `Round numbers available in ${spans([...rounds])}` : "No round numbers available.";
   $("bt-market").closest(".bt-row").hidden = !files.some((f) => f.columns.o25);
   $("bt-season").insertAdjacentHTML("beforeend", chips(manifest.seasons.map((y) => [y, seasonName(y)]), "", "v"));
   // A match without a measure never passes a condition on it, so say where one is missing.
@@ -531,13 +542,13 @@ function renderResults() {
     return;
   }
   const handicap = current.market === "ah", published = current.universe.forecast === "published", now = published ? current_published : current_replayed, same = current.rule.pick === "market_favourite" && !current.rule.conditions.length && !current.universe.team_side && current.stake.method === "flat";
-  const periods = [
-    ["2015/16–2025/26 · replayed", calibration, !published, (y) => y <= 2025],
-    ["2026/27 · replayed", current_replayed, !published, (y) => y === 2026],
-    ["2026/27 · published receipts", current_published, published, (y) => y === 2026],
-  ].map(([label, p, source, includes]) => {
+  const periods = Object.values(result.periods).filter((p) => p.first != null).map((p) => {
+    const years = p.first === p.last ? seasonName(p.first) : `${seasonName(p.first)}–${seasonName(p.last)}`;
+    const label = `${years} · ${p.forecast === "published" ? "published receipts" : "replayed"}`;
+    const includes = (y) => y >= p.first && y <= p.last;
     const seasons = current.universe.seasons;
-    const sub = !source || (seasons.length && !seasons.some(includes)) ? "Not selected" : !files.some((f) => includes(f.season)) ? "Unavailable"
+    const sub = p.forecast !== current.universe.forecast || (seasons.length && !seasons.some(includes)) ? "Not selected"
+      : ![...availableSeasons[p.forecast]].some(includes) ? "Unavailable"
       : p.universe_matches ? `${plural(p.universe_matches, "match", "matches")} · ${fmt(p.summary.staked, p.summary.staked % 1 ? 1 : 0)}u staked` : "No matching games";
     return [`${label}<small>${sub}</small>`, p.summary];
   });
@@ -549,13 +560,17 @@ function renderResults() {
     ["Worst drawdown", `${fmt(s.max_drawdown_units)}u`, `${plural(s.longest_losing_run, "loss", "losses")} in a row`, "The biggest fall and the longest losing run within one season"],
     !same && ["Market favourite", gain(r.roi), `${current.stake.unit}u on all ${plural(r.bets, "match", "matches")}`],
   ].filter(Boolean);
-  const flag = calibration.summary.roi > 0 && !(now.summary.roi > 0) ? `Edge found in-sample: it won on the seasons used to tune the model, ${now.summary.bets ? "but not on 2026/27" : "and has no 2026/27 bets to test it"}.` : "";
+  const latest = now.first != null && seasonName(now.first);
+  const selected = latest && availableSeasons[now.forecast].has(now.first)
+    && (!current.universe.seasons.length || current.universe.seasons.includes(now.first));
+  const flag = selected && calibration.summary.roi > 0 && !(now.summary.roi > 0)
+    ? `Edge found in-sample. The strategy made a profit in the tuning seasons. ${now.summary.bets ? `It made no profit in ${latest}.` : `It has no bets in ${latest}.`}` : "";
   const tried = evaluatedStrategies.size, lowest = Math.min(...result.bankroll.map((b) => b.bankroll));
   const caveats = [
     published ? "Published: what this site showed before kickoff." : "Replayed: today’s model, given only what was known before each match.",
     calibration.universe_matches && "Tuning flatters the older seasons.",
     handicap ? "At a handicap the model is overconfident: the line already allows for most of what it knows." : "The odds have been more accurate than the model.",
-    "2026/27 is a fair test only of a strategy chosen before seeing it.",
+    selected && `${latest} is a fair test only of a strategy chosen before seeing it.`,
     `<span id="bt-session-count">${plural(tried, "strategy", "strategies")} tested this session.</span> Intervals exclude the effect of trying several strategies.`,
     { avg: "The market average can’t be bet.", max: "The best price is the highest of many bookmakers, so it may never have been on offer." }[current.execution.book],
     "Excludes bookmaker limits, slippage and tax. No betting advice.",
