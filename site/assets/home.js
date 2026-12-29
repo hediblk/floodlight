@@ -1,5 +1,5 @@
 import {
-  COMPS, compBySlug, $, esc, num, pct, pct1, getJSON, setStatus, outcome, pick, clubName, clubCrest, clock,
+  COMPS, compBySlug, $, forecastHref, esc, num, pct, pct1, getJSON, setStatus, outcome, pick, clubName, clubCrest, clock,
   bulb, baseWeek, utcDate, moveBadge, ordinal, signed, share, dateText, shortDate, tipText,
 } from "./core.js";
 import { calibrationChart, strengthMap, watchChart } from "./charts.js";
@@ -9,13 +9,17 @@ const DAY = 864e5, UCL = "champions-league", LN3 = Math.log(3);
 let D = null, loading = null;
 
 export async function showHome() {
-  document.title = "Floodlight · Football forecasts";
   const el = $("view-home");
   if (!D) {
     loading ||= load();
     try { D = await loading; }
-    catch (err) { loading = null; console.error(err); el.innerHTML = '<fieldset class="frame"><legend>This week</legend><p class="note">The summary could not be loaded. Try again shortly.</p></fieldset>'; return; }
-    el.innerHTML = `<h1 class="vh">Floodlight: this week in European football</h1>${page()}`;
+    catch (err) {
+      loading = null;
+      console.error(err);
+      if (!el.hasChildNodes()) el.innerHTML = '<fieldset class="frame"><legend>This week</legend><p class="note">The summary could not be loaded. Try again shortly.</p></fieldset>';
+      return;
+    }
+    el.innerHTML = `<h1 class="vh">European football forecasts and projected tables</h1>${page()}`;
     drawCharts();
   }
   setStatus(D.run);
@@ -117,7 +121,7 @@ function races() {
     const t = D.tables[c.slug]; if (!t?.teams?.length) return "";
     const [lead, second] = [...t.teams].sort((a, b) => b.title - a.title), h = D.hist[c.slug], past = h?.teams.find((x) => x.id === lead.id)?.title;
     const i = D.base && h ? h.dates.findLastIndex((d) => d < D.base) : -1, d = i >= 0 && past?.[i] != null ? Math.round(lead.title) - Math.round(past[i]) : null;
-    return `<li><a class="h-comp" href="#${c.slug}" ${tipText(c.label)}>${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second?.title > 0 ? `<small>${esc(nameOf(second.id, second.name))} ${pct(second.title)}</small>` : ""}</span>${past?.length ? spark([...past, lead.title], tips("", [[utcDate(h.dates[0]), pct(past[0])], ["Lowest", pct(Math.min(...past, lead.title))], ["Highest", pct(Math.max(...past, lead.title))]])) : "<span></span>"}<span class="h-pc">${pct(lead.title)}</span>${mv(d, 0, d == null ? "" : pct(past[i])) || "<span></span>"}</li>`;
+    return `<li><a class="h-comp" href="${forecastHref(c.slug)}" aria-label="${c.label} forecast" ${tipText(c.label)}>${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second?.title > 0 ? `<small>${esc(nameOf(second.id, second.name))} ${pct(second.title)}</small>` : ""}</span>${past?.length ? spark([...past, lead.title], tips("", [[utcDate(h.dates[0]), pct(past[0])], ["Lowest", pct(Math.min(...past, lead.title))], ["Highest", pct(Math.max(...past, lead.title))]])) : "<span></span>"}<span class="h-pc">${pct(lead.title)}</span>${mv(d, 0, d == null ? "" : pct(past[i])) || "<span></span>"}</li>`;
   }).join("");
   return frame(`Who wins it${sinceBase()}`, `<ol class="h-races-list">${rows}</ol>`, "s5", "h-races");
 }
@@ -214,7 +218,7 @@ function power() {
     <td class="h-mvc">${!prev ? "" : prev.has(c.id) ? mv(prev.get(c.id) - c.rating_rank, 0, ordinal(prev.get(c.id))) : '<span class="mv new">new</span>'}</td>
     <td class="l club">${club(c.id, c.name, "row")}</td><td class="l h-dim">${compBySlug[c.league]?.short ?? ""}</td>
     <td class="b">${c.rating.toFixed(1)}</td><td>${c.attack.toFixed(1)}</td><td>${c.defense.toFixed(1)}</td></tr>`).join("");
-  return frame(`Power ranking${sinceBase()}`, `${wide("Power ranking", `<table class="board h-power"><thead><tr><th class="rk l">#</th><th></th><th class="l club">Club</th><th class="l"></th><th>Rating</th><th>Attack</th><th>Defence</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Full ranking", "#clubs")}`, "s5");
+  return frame(`Power ranking${sinceBase()}`, `${wide("Power ranking", `<table class="board h-power"><thead><tr><th class="rk l">#</th><th></th><th class="l club">Club</th><th class="l"></th><th>Rating</th><th>Attack</th><th>Defence</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Full ranking", forecastHref("clubs"))}`, "s5");
 }
 
 function map() {
@@ -275,7 +279,7 @@ function road() {
   const st = [["round16", "Last 16"], ["quarterfinal", "QF"], ["semifinal", "SF"], ["final", "Final"]];
   const cell = (v, lit) => `<td${lit ? ' class="lit"' : ""}><i class="h-bulb" style="background:${bulb(v, 100)}"></i>${pct(v)}</td>`;
   const rows = [...t.teams].sort((a, b) => b.title - a.title).slice(0, 10).map((x) => `<tr><td class="l club">${club(x.id, x.name, "row")}</td>${st.map(([k]) => cell(x.stages?.[k] ?? 0)).join("")}${cell(x.title, true)}</tr>`).join("");
-  return frame("Road to the final", `${wide("Road to the final", `<table class="board h-road"><thead><tr><th class="l club">Club</th>${st.map(([, h]) => `<th>${h}</th>`).join("")}<th>Winner</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Projected bracket", `#${UCL}`)}`, "s7");
+  return frame("Road to the final", `${wide("Road to the final", `<table class="board h-road"><thead><tr><th class="l club">Club</th>${st.map(([, h]) => `<th>${h}</th>`).join("")}<th>Winner</th></tr></thead><tbody>${rows}</tbody></table>`)}${more("Projected bracket", forecastHref(UCL))}`, "s7");
 }
 
 function bubble() {

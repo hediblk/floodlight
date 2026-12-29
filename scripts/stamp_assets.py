@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 STAMP = r"(?:\?v=\w+)?"
-PAGE = re.compile(rf'((?:href|src)="assets/[\w.-]+\.(?:css|js)){STAMP}"')
+PAGE = re.compile(rf'((?:href|src)="/?assets/[\w.-]+\.(?:css|js)){STAMP}"')
 IMPORT = re.compile(rf'((?:from|import)\s*\(?\s*"\./[\w.-]+\.js){STAMP}"')
 
 

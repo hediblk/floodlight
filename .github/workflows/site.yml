@@ -9,7 +9,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ["site/**", "wrangler.jsonc", ".github/workflows/site.yml", ".github/workflows/deploy.yml", ".github/actions/**", "tests/fixtures/tennis-demo/**"]
+    paths: ["site/**", "scripts/build_forecast_pages.py", "wrangler.jsonc", ".github/workflows/site.yml", ".github/workflows/deploy.yml", ".github/actions/**", "tests/fixtures/tennis-demo/**"]
 
 env:
   # Refreshes the current Backtest season too (ADR 0004).

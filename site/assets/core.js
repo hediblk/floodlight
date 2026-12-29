@@ -14,6 +14,10 @@ export const REFRESH_UTC = { hour: 1, minute: 0 };
 const STALE_HOURS = 30;
 
 export const $ = (id) => document.getElementById(id);
+// The published site has static competition pages. A plain checkout uses hash links.
+export const forecastPages = JSON.parse($("forecast-pages")?.textContent || "{}");
+export const forecastHref = (slug) => slug === "home" ? "/" : Object.hasOwn(forecastPages, slug) ? `/${slug}/` : `#${slug}`;
+export const currentRoute = () => location.hash.slice(1) || location.pathname.split("/")[1];
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const ordinal = (n) => {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
@@ -83,7 +87,7 @@ export function boardTable(headers, rows, { cls = "", leftFirst = false, wrap = 
 const cache = new Map();
 export function getJSON(path) {
   if (!cache.has(path)) {
-    const req = fetch(`data/${path}`, { cache: "no-cache" }).then((res) => {
+    const req = fetch(`/data/${path}`, { cache: "no-cache" }).then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     });
@@ -99,9 +103,9 @@ export const loadScheduleRaw = () => getJSON("schedule.json").catch(() => null);
 let crests = {};
 export async function loadCrests() { crests = await getJSON("crests.json"); }
 export function crestPath(id, name) {
-  if (id != null) return crests[id]?.path || null;
+  if (id != null) return crests[id]?.path ? `/${crests[id].path}` : null;
   const key = extraCrests.get(name);
-  return key ? `assets/crests/extra/${key}.png` : null;
+  return key ? `/assets/crests/extra/${key}.png` : null;
 }
 const crestSizes = { inline: 18, row: 24, card: 36, hero: 80 };
 export function clubCrest(id, size = "row", name) {
@@ -252,7 +256,7 @@ document.addEventListener("focusin", (e) => {
   showTip(el, r.left + r.width / 2, r.top);
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") setTipTarget(null); });
-addEventListener("hashchange", () => setTipTarget(null));
+export const clearTip = () => setTipTarget(null);
 addEventListener("scroll", () => setTipTarget(null), { passive: true, capture: true });
 
 let seriesRoot = null;

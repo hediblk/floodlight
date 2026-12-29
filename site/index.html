@@ -3,8 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Floodlight · Football and tennis forecasts</title>
-<meta name="description" content="Floodlight: simulated final tables, match-by-match forecasts and club strength ratings for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1 and the Champions League, plus ATP and WTA tennis.">
+<title>Football and tennis forecasts | Floodlight</title>
+<meta name="description" content="See projected league tables, title chances and match forecasts for European football. Follow ATP and WTA tennis draws and compare player ratings by surface.">
+<link rel="canonical" href="https://floodlightstats.com/">
+<meta property="og:site_name" content="Floodlight">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://floodlightstats.com/">
+<meta property="og:title" content="Football and tennis forecasts | Floodlight">
+<meta property="og:description" content="See projected league tables, title chances and match forecasts for European football. Follow ATP and WTA tennis draws and compare player ratings by surface.">
+<meta property="og:image" content="https://floodlightstats.com/logo.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="Floodlight">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"Floodlight","url":"https://floodlightstats.com/"}
+</script>
 <meta name="theme-color" content="#131312">
 <script>
 (() => {
@@ -27,18 +41,23 @@ if (location.hostname === "floodlightstats.com") {
 posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "https://eu.i.posthog.com", defaults: "2026-08-30", persistence: "memory" });
 }
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23131312'/%3E%3Cg fill='%23eaa85e'%3E%3Ccircle cx='4' cy='4' r='1.6'/%3E%3Ccircle cx='8' cy='4' r='1.6'/%3E%3Ccircle cx='12' cy='4' r='1.6'/%3E%3Ccircle cx='12' cy='8' r='1.6'/%3E%3Ccircle cx='8' cy='12' r='1.6'/%3E%3C/g%3E%3Cg fill='%233f3b36'%3E%3Ccircle cx='4' cy='8' r='1.6'/%3E%3Ccircle cx='8' cy='8' r='1.6'/%3E%3Ccircle cx='4' cy='12' r='1.6'/%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="/logo.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/logo.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="/assets/style.css">
+<noscript><style>
+  .utility, .tabs, #others, .ask-tag, #c-more, .frame:has(#c-scatter), .more-link:has(a[href^="#"]), .foot a[href^="#"] { display: none !important; }
+</style></noscript>
 </head>
 <body>
 <header class="top">
   <div class="top-in">
-    <a class="logo" href="#" aria-label="Floodlight, home"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g id="logo-mark"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></g></svg>Floodlight</a>
+    <a class="logo" href="/" aria-label="Floodlight, home"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><g id="logo-mark"><g class="on"><circle cx="4" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="8" r="1.6"/><circle cx="8" cy="12" r="1.6"/></g><g class="off"><circle cx="4" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/></g></g></svg>Floodlight</a>
     <nav class="sports" id="sports" aria-label="Sport" hidden>
-      <a href="#home" id="sport-football"><span>Football</span></a>
+      <a href="/" id="sport-football"><span>Football</span></a>
       <a href="#tennis" id="sport-tennis"><span>Tennis</span></a>
     </nav>
     <nav class="tabs" id="tennis-tabs" aria-label="Tennis sections" hidden>
@@ -48,7 +67,7 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <a href="#tennis/model" id="tn-model">Model</a>
     </nav>
     <nav class="tabs" id="tabs" aria-label="Sections">
-      <a href="#home" data-view="home">Home</a>
+      <a href="/" data-view="home">Home</a>
       <a href="#la-liga" data-view="tables">Tables</a>
       <a href="#matches" data-view="matches">Matches</a>
       <a href="#clubs" data-view="clubs">Clubs</a>
@@ -82,13 +101,15 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 
 <main class="page">
   <div id="view-tennis" hidden></div>
+  <!-- forecast pages -->
   <div id="view-home" hidden></div>
+  <!-- /forecast pages -->
 
   <div id="europe" hidden></div>
   <div id="cup-view" hidden></div>
   <div id="view-tables" hidden>
     <fieldset class="frame hero" id="hero">
-      <legend id="hero-legend">Title</legend>
+      <legend id="hero-legend"></legend>
       <div class="hero-in" id="hero-in"></div>
     </fieldset>
 
@@ -224,10 +245,10 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 
   <div id="view-model" hidden>
     <fieldset class="frame hero">
-      <legend>The model</legend>
+      <legend id="model-legend">The model</legend>
       <div class="hero-in">
         <div class="who">
-          <h1>Season forecasts</h1>
+          <h2>Football forecasts</h2>
           <p class="caption">Each season percentage is the share of <b>10,000 simulations</b> with that outcome.</p>
         </div>
         <div class="numeral" role="img" aria-label="10,000 simulations">10K</div>
@@ -388,12 +409,23 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 <footer class="foot">
   <div class="foot-in">
     <div class="foot-brand">
-      <a class="logo" href="#"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#logo-mark"/></svg>Floodlight</a>
+      <a class="logo" href="/"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#logo-mark"/></svg>Floodlight</a>
       <p>Updated daily at 01:00&nbsp;UTC</p>
       <p id="foot-updated"></p>
     </div>
+    <nav class="foot-col" aria-label="Football forecasts">
+      <h2>Football forecasts</h2>
+      <a href="#premier-league">Premier League</a>
+      <a href="#la-liga">La Liga</a>
+      <a href="#bundesliga">Bundesliga</a>
+      <a href="#serie-a">Serie A</a>
+      <a href="#ligue-1">Ligue 1</a>
+      <a href="#champions-league">Champions League</a>
+    </nav>
     <nav class="foot-col" aria-label="Project">
       <h2>Project</h2>
+      <a href="#clubs">Club power rankings</a>
+      <!-- tennis link -->
       <a href="#model">The model</a>
       <a href="https://github.com/hediblk/floodlight">Source on GitHub</a>
       <a href="https://github.com/hediblk/floodlight/blob/main/ROADMAP.md">Roadmap</a>
@@ -411,6 +443,6 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
 </footer>
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
-<script type="module" src="assets/main.js"></script>
+<script type="module" src="/assets/main.js"></script>
 </body>
 </html>

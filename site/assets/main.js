@@ -1,4 +1,4 @@
-import { COMPS, $, loadCrests, loadRun } from "./core.js";
+import { COMPS, $, clearTip, currentRoute, forecastHref, forecastPages, loadCrests, loadRun } from "./core.js";
 import { BACKTEST_ENABLED, TENNIS } from "./features.js";
 import { showHome } from "./home.js";
 import { showTables } from "./tables.js";
@@ -17,10 +17,8 @@ const query = new URLSearchParams(location.search);
 // rehearsal) and a local checkout show it only with ?tennis=1.
 const tennisDemo = query.get("tennis") === "demo";
 const tennisOn = tennisDemo || TENNIS === "live" || (query.get("tennis") === "1" && (local || TENNIS === "preview"));
-if (tennisOn) {
-  VIEWS.push("tennis");
-  $("sports").hidden = false;
-}
+if (tennisOn) VIEWS.push("tennis");
+$("sports").hidden = !tennisOn;
 const THEME_KEY = "floodlight-theme";
 let lastComp = COMPS[0].slug, lastView = null, lastArg = null;
 
@@ -59,10 +57,9 @@ function switchSport(tennis) {
   $("tn-preview").textContent = tennisDemo ? "Design demo · not live" : "Preview";
   $("sport-football").setAttribute("aria-current", String(!tennis));
   $("sport-tennis").setAttribute("aria-current", String(tennis));
-  $(tennis ? "sport-tennis" : "sport-football").href = location.hash || "#home";
-  document.querySelector(".top .logo").href = tennis ? "#tennis" : "#home";
+  $(tennis ? "sport-tennis" : "sport-football").href = location.hash || location.pathname;
+  document.querySelector(".top .logo").href = tennis ? forecastHref("tennis") : "/";
   if (tennis && $("ask-launch").getAttribute("aria-expanded") === "true") $("ask-launch").click();
-  if (!tennis && lastView === "tennis") document.title = "Floodlight · Football forecasts";
   themeColor();
 }
 
@@ -111,8 +108,31 @@ for (const event of ["pointerdown", "focusin"]) document.addEventListener(event,
   if (!list.hidden && !others.contains(e.target)) openOthers(false);
 });
 
+const homeTitle = forecastPages.home?.title || document.title;
+function pageInfo(slug) {
+  const page = Object.hasOwn(forecastPages, slug) ? forecastPages[slug] : forecastPages.home;
+  document.title = page?.title || homeTitle;
+  if (!page) return;
+  const url = page === forecastPages.home ? "/" : forecastHref(slug);
+  const canonical = document.querySelector('link[rel="canonical"]');
+  canonical.href = new URL(url, canonical.href);
+  document.querySelector('meta[property="og:url"]').content = canonical.href;
+  document.querySelector('meta[property="og:title"]').content = page.title;
+  document.querySelector('meta[property="og:description"]').content = page.description;
+  document.querySelector('meta[name="description"]').content = page.description;
+}
+
+let lastURL;
 function route() {
-  const parts = location.hash.slice(1).split("/");
+  clearTip();
+  // Upgrade old bookmarks in place and keep deeper links at /#… from any page.
+  if (location.hash) {
+    const href = forecastHref(location.hash.slice(1));
+    const url = href.startsWith("/") ? href + location.search : "/" + location.search + href;
+    history.replaceState(history.state, "", url);
+  }
+  lastURL = location.href;
+  const parts = currentRoute().split("/");
   const [head = "", arg = "", sub = "", extra = ""] = parts;
   if (head === "backtest" && !BACKTEST_ENABLED) { history.replaceState(null, "", `#${lastComp}`); return route(); }
   const isComp = [...COMPS, ...EUROPE, ...cups].some((c) => c.slug === head);
@@ -120,6 +140,7 @@ function route() {
   if (tennisOn) switchSport(view === "tennis");
   const changedComp = isComp && lastComp !== head;
   if (isComp) lastComp = head;
+  pageInfo(view === "tables" ? lastComp : view);
   const european = view === "tables" && EUROPE.find((c) => c.slug === lastComp);
   const cup = view === "tables" && cups.find((c) => c.slug === lastComp);
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
@@ -129,24 +150,24 @@ function route() {
   const tab = view === "match" ? "matches" : view;
   $("tabs").querySelectorAll("a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.view === tab)));
   revealTab($("tabs"));
-  $("tabs").querySelector('[data-view="tables"]').href = `#${lastComp}`;
+  $("tabs").querySelector('[data-view="tables"]').href = forecastHref(lastComp);
   $("subnav").hidden = view !== "tables";
   openOthers(false);
   if (view === "tables") {
     toggle.textContent = european?.label || cup?.label || "Others";
     for (const a of list.querySelectorAll("a")) a.setAttribute("aria-current", String(a.hash === `#${lastComp}`));
-    $("nav").innerHTML = COMPS.map((c) => `<a href="#${c.slug}" aria-current="${c.slug === lastComp}">${c.label}</a>`).join("");
+    $("nav").innerHTML = COMPS.map((c) => `<a href="${forecastHref(c.slug)}" aria-current="${c.slug === lastComp}">${c.label}</a>`).join("");
     revealTab($("nav"));
   }
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
   if (changedComp || view !== lastView || ((["clubs", "model", "match", "backtest"].includes(view) || view === "tennis" && arg === "players") && key !== lastArg)) scrollTo(0, 0);
   lastView = view; lastArg = key;
   if (view === "tennis") {
-    const hash = location.hash;
+    const url = location.href;
     import("./tennis.js").then(({ showTennis }) => {
-      if (location.hash === hash) return showTennis(parts.slice(1), { demo: tennisDemo });
+      if (location.href === url) return showTennis(parts.slice(1), { demo: tennisDemo });
     }).catch(() => {
-      if (location.hash === hash) $("view-tennis").innerHTML = '<p class="note" role="alert">No tennis data available yet. <a href="#home">Return to Football</a>.</p>';
+      if (location.href === url) $("view-tennis").innerHTML = '<p class="note" role="alert">No tennis data available yet. <a href="/">Return to Football</a>.</p>';
     });
   } else if (view === "home") showHome();
   else if (european) showEurope(european);
@@ -161,6 +182,19 @@ function route() {
 }
 
 Promise.all([loadCrests().catch(() => {}), loadRun().catch(() => {})]).finally(() => {
-  addEventListener("hashchange", route);
+  // A regular click keeps the current session and cached data. New tabs use the static HTML.
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest('a[href^="/"]');
+    if (!link || link.origin !== location.origin || link.target || link.hasAttribute("download")) return;
+    if (link.pathname !== "/" && !Object.keys(forecastPages).some((slug) => link.pathname === forecastHref(slug))) return;
+    e.preventDefault();
+    if (location.pathname === link.pathname && !location.hash) return;
+    history.pushState(null, "", link.pathname + location.search);
+    route();
+  });
+  addEventListener("popstate", route);
+  // Fragment navigation can fire both events for a single history entry.
+  addEventListener("hashchange", () => { if (lastURL !== location.href) route(); });
   route();
 });

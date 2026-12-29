@@ -15,7 +15,7 @@ from validate_site_data import DOMESTIC_CUPS
 
 COMPETITIONS = ["la-liga", "premier-league", "bundesliga", "ligue-1", "serie-a", "champions-league"]
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ["#hero-in h1", "#table tbody tr.row", "#table th.vsm", "#table tbody tr.row td.vsm",
+TABLE = ["#hero-legend h1", "#hero-in h2 .club-name", "#table tbody tr.row", "#table th.vsm", "#table tbody tr.row td.vsm",
          "#race-moves li, #race-moves[hidden]", "#race-card [data-card=race], #race-frame[hidden]"]
 CARD = "#view-match .mp-hero [data-card=match]"
 MATCH = ["#view-match .mp-hero h1", "#view-match .mp-hero .mp-split .pc:nth-child(3)", "#view-match .mp-fc .scores li", "#view-match .mp-sides tbody tr", CARD]
@@ -110,12 +110,15 @@ def routes(data):
 
     index, clubs_data = load("index.json"), load("clubs.json")
     clubs, season, origin = clubs_data["clubs"], clubs_data["season"][:4], max(e["generated_at"] for e in index)
-    found = [("#home", ["#view-home .h-races-list li", "#view-home .h-power tbody tr", "#h-map .cp-club"], [], None)]
+    static_pages = (data.parent / "sitemap.xml").exists()
+    found = [("", ["#view-home .h-races-list li", "#view-home .h-power tbody tr", "#h-map .cp-club"], [], None)]
+    if (data.parent / "tennis/index.html").exists():
+        found.append(("tennis/", [".tn-hero legend h1", ".tn-hero h2", "#tn-event"], [], None))
     for slug in COMPETITIONS:
         sels = TABLE + (["#rounds .mrow", "#bracket .tie", "#ko-table tbody tr"] if slug == "champions-league" else [])
         if has_finished(slug):
             sels.append('#table tbody tr.row td.vsm[data-tip*="finished games with a forecast"]')
-        found.append((f"#{slug}", sels, ["#table tr.row"], "#table tr.detail"))
+        found.append((f"{slug}/" if static_pages else f"#{slug}", sels, ["#table tr.row"], "#table tr.detail"))
     for slug, label in (("europa-league", "Europa League"), ("conference-league", "Conference League")):
         table = load(f"standings/{slug}.json")
         current = table and table["season"] == clubs_data["season"]
@@ -167,8 +170,8 @@ def routes(data):
                ["#m-matter:not([hidden]) .mrow"], "#m-matter .panel a[href^='#match/']"),
               ("#matches/scan", ["#s-chips .chip", "#m-day .day-head"], ["#s-chips [data-key=venue]"],
                "#s-chips [data-key=venue][aria-pressed=true]"),
-              ("#clubs", ["#c-hero h1", "#c-rank tbody tr", "#c-scatter svg"], [], None),
-              ("#model/ratings", ["#c-factors b"], [], None)]
+              ("clubs/" if static_pages else "#clubs", ["#c-hero h1", "#c-rank tbody tr", "#c-scatter svg"], [], None),
+              ("model/" if static_pages else "#model/ratings", ["#c-factors b"], [], None)]
     fixtures = [(slug, m) for slug in COMPETITIONS if (mf := load(f"matches/{slug}.json")) for m in mf["matches"]]
     days = sorted({m["kickoff"][:10] for _, m in fixtures})
     if days:
@@ -599,7 +602,7 @@ def check_tennis_ui(context, base, phone):
             problems.append("tennis model scrolls horizontally")
         activate(page.locator("#sport-football"), phone)
         page.locator('html[data-sport="football"][data-theme="light"] #view-tables').wait_for()
-        if not page.url.endswith("#la-liga") or page.locator("#tennis-tabs").is_visible():
+        if page.url not in (base + "?tennis=1#la-liga", base + "la-liga/?tennis=1") or page.locator("#tennis-tabs").is_visible():
             problems.append("did not restore football navigation")
         activate(page.locator("#theme-toggle"), phone)
 
@@ -633,7 +636,7 @@ def check_tennis_ui(context, base, phone):
             problems.append("scores given to the wrong player")
         activate(page.locator(".tn-controls a", has_text="WTA"), phone)
         page.locator(".tn-hero", has_text="Champion").wait_for()
-        if page.locator(".tn-hero h1").text_content() != done["players"][final["winner"]]["name"]:
+        if page.locator(".tn-hero h2").text_content() != done["players"][final["winner"]]["name"]:
             problems.append("wrong champion")
         if page.evaluate(HORIZONTAL_OVERFLOW):
             problems.append("finished tournament scrolls horizontally")

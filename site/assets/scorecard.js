@@ -1,4 +1,4 @@
-import { COMPS, LEAGUES, $, dec, esc, getJSON, setStatus, shortDate, sidePair, signed, share, chips, boardTable, utcDate, tipText } from "./core.js";
+import { COMPS, LEAGUES, $, dec, esc, forecastPages, getJSON, setStatus, shortDate, sidePair, signed, share, chips, boardTable, utcDate, tipText } from "./core.js";
 import { SERIES, calibrationChart, lineChart, niceAxis, timeSeriesChart, watchChart } from "./charts.js";
 
 const OUTCOMES = ["Home win", "Draw", "Away win"];
@@ -148,7 +148,8 @@ export async function showTrackRecord() {
 }
 
 export async function showModel(section) {
-  document.title = "The model · Floodlight";
+  document.title = forecastPages.model?.title || "How Floodlight forecasts football matches and tables";
+  $("model-legend").innerHTML = "<h1>How the model works</h1>";
   try {
     const clubs = await getJSON("clubs.json");
     setStatus(clubs.generated_at);
