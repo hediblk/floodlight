@@ -18,32 +18,58 @@ const MOVE = 3;
 // Chance cells: a dash for none, amber for a live chance, red once the danger is real.
 export const chanceCell = (v, tone = "") => `<td class="${v <= 0 ? "off" : tone === "warn" ? (v >= 10 ? "warn" : "") : tone === "lit" ? (v >= 1 ? "lit" : "") : tone}">${num(v)}</td>`;
 
-let slugMap = new Map(), current = null, sort = null;
+let slugMap = new Map(), sort = null;
 let rounds = [], rTeams = [], rMode = "round", rChosen = null, rTeam = null;
 const raceChoice = {};
-let raceToken = 0, raceState = null, redrawTable = () => {};
+let tableToken = 0, raceState = null, formReady = false, redrawTable = () => {};
 
 const sortValue = (t, key) => (key === "form" ? formPoints(t.id) : key === "projected" ? t.xpts : t[key]);
 const liveOf = (t, key) => (RACE_STAGES[key] ? t.stages[RACE_STAGES[key]] : stakeNow(t, key));
 const nowOf = (t, key) => Math.round(liveOf(t, key));
 
-export async function showTables(slug) {
-  current = slug;
-  let data, matches, clubs;
+export async function showTables(slug, refresh = false) {
+  const mine = ++tableToken, view = $("view-tables"), state = $("table-state");
+  // Keep the matching static forecast visible while loading, never another league's rows.
+  const saved = view.dataset.slug === slug;
+  state.hidden = saved;
+  state.classList.toggle("blocking", !saved);
+  $("table-message").textContent = "Loading forecast…";
+  $("table-retry").hidden = true;
+  let data, matches, clubs, form;
   try {
-    [data, matches, clubs] = await Promise.all([
-      getJSON(`${slug}.json`),
+    const files = Promise.all([
+      getJSON(`${slug}.json`, { refresh }),
       getJSON(`matches/${slug}.json`).catch(() => null),
       getJSON("clubs.json").then(c => c.clubs, () => []),
-      loadForm().catch(() => {}),
     ]);
+    formReady = false;
+    form = loadForm().catch(() => {}).then(() => { if (mine === tableToken) formReady = true; });
+    [data, matches, clubs] = await files;
+    if (data?.slug !== slug) throw new Error("competition mismatch");
+    if (!Array.isArray(data.teams) || !data.teams.length) throw new Error("no teams");
   } catch (err) {
-    if (current !== slug || $("view-tables").hidden) return;
-    $("hero-in").innerHTML = `<div class="who"><h2>No signal</h2><p class="caption">This forecast could not be loaded (${esc(err.message)}).</p></div>`;
-    $("status-text").textContent = "Offline";
+    if (mine !== tableToken || view.hidden) return;
+    setStatus(null);
+    state.hidden = false;
+    $("table-message").textContent = saved ? "Showing the saved forecast. The interactive table could not be loaded." : `This forecast could not be loaded (${err.message}).`;
+    $("table-retry").hidden = false;
+    // A valid JSON response can still belong to a different competition.
+    $("table-retry").onclick = () => showTables(slug, true);
     return;
   }
-  if (current === slug && !$("view-tables").hidden) render(data, matches, clubs);
+  if (mine !== tableToken || view.hidden) return;
+  state.hidden = true;
+  view.dataset.slug = slug;
+  render(data, matches, clubs);
+  // Other leagues' fixtures only affect the form dots. Keep open rows intact as they arrive.
+  if (formReady) return;
+  await form;
+  if (mine !== tableToken || view.hidden) return;
+  if (sort?.slug === slug && sort.key === "form") return renderTable(data, matches);
+  for (const cell of $("table").querySelectorAll("td[aria-busy]")) {
+    cell.innerHTML = formDots(data.teams[cell.parentElement.dataset.i].id);
+    cell.removeAttribute("aria-busy");
+  }
 }
 
 function render(data, matches, clubs) {
@@ -126,7 +152,7 @@ function renderTable(data, matches) {
   };
   const bulbs = (t) => t.probs.map((p, j) => `<i class="${gaps.has(j + 1) ? "gap" : ""}" style="background:${bulb(p, top, 1)}" data-tip="${esc(`${clubName(t.id, t.name, "inline")} ${ordinal(j + 1)}: <b>${pct(p)}</b>`)}"></i>`).join("");
   const cols = {
-    form: [th("form", "Form", "l"), (t) => `<td class="l">${formDots(t.id)}</td>`],
+    form: [th("form", "Form", "l"), (t) => formReady ? `<td class="l">${formDots(t.id)}</td>` : '<td class="l" aria-busy="true">…</td>'],
     played: ["<th>P</th>", (t) => `<td>${t.played}</td>`],
     points: [th("points", "Pts"), (t) => `<td class="b">${t.points}</td>`],
     versus: [`<th class="vsm" ${tipText("Points won minus the points the model expected")}>vs model</th>`, versus],
@@ -174,8 +200,9 @@ function renderTable(data, matches) {
   table.onkeydown = (e) => { if (!["Enter", " "].includes(e.key)) return; const h = e.target.closest("th.sortable"), tr = e.target.closest("tr.row"); if (h) { e.preventDefault(); resort(h); } else if (tr && e.target === tr) { e.preventDefault(); toggle(tr); } };
   $("table-legend").textContent = ucl ? "League phase · projected" : "Projected table";
   $("table-key").innerHTML = `<span><i class="k-range"></i>80% range</span><span><i class="k-proj"></i>Projected</span><span><i class="k-now"></i>Now</span><span><span class="k-bulbs">${[1, 5, 20, 50].map((p) => `<i style="background:${bulb(p, top)}"></i>`).join("")}</span>Chance of each place</span>`;
-  $("table-note").textContent = (data.fixture_notes || []).map((f) => `${f.home} v ${f.away}${f.kickoff ? ` (${utcDate(f.kickoff)})` : ""} was reported ${f.reported_status.toLowerCase()} and ${f.used_status === "FINISHED" ? `is counted as ${f.score} (${f.reason.replace(/^override: /, "")})` : "is simulated as if it will be replayed"}.`).join(" ");
-  $("table-note").hidden = !$("table-note").textContent;
+  const updated = utcDate(data.generated_at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const notes = (data.fixture_notes || []).map((f) => `${f.home} v ${f.away}${f.kickoff ? ` (${utcDate(f.kickoff)})` : ""} was reported ${f.reported_status.toLowerCase()} and ${f.used_status === "FINISHED" ? `is counted as ${f.score} (${f.reason.replace(/^override: /, "")})` : "is simulated as if it will be replayed"}.`);
+  $("table-note").textContent = [`${data.n_sim.toLocaleString("en-GB")} simulations · Updated ${updated} UTC`, ...notes].join(" · ");
 }
 
 export function spreadPanel(t, dropFrom, extra = "") {
@@ -285,7 +312,7 @@ function traceTeam(el, t) {
 /* ---------- Champions League rounds ---------- */
 async function showRounds(table) {
   try {
-    const file = await getJSON("matches/champions-league.json");
+    const [file] = await Promise.all([getJSON("matches/champions-league.json"), loadForm().catch(() => {})]);
     const byKey = new Map();
     for (const m of file.matches) {
       const ko = KNOCKOUTS.find(([s]) => s === m.stage), k = ko ? ko[0] : `md${m.md}`;
@@ -380,25 +407,38 @@ watchChart(() => redrawTable(), null);
 
 /* ---------- Title race chart & movers ---------- */
 async function showRace(data) {
-  const mine = ++raceToken, frame = $("race-frame"), season = data.season.split("/")[0];
+  const mine = tableToken, frame = $("race-frame"), season = data.season.split("/")[0];
+  frame.hidden = true;
+  raceState = null;
   let hist, weeks;
   try { [hist, weeks] = await Promise.all([getJSON(`history/${season}/${data.slug}.json`), getJSON(`history/${season}/clubs.json`).catch(() => null)]); }
-  catch { if (mine === raceToken) { frame.hidden = true; raceState = null; } return; }
-  if (mine !== raceToken) return;
-  if (!hist.dates || hist.dates.length < 2) { frame.hidden = true; raceState = null; return; }
+  catch { return; }
+  if (mine !== tableToken || !hist || hist.slug !== data.slug || hist.season !== data.season) return;
+  if (!hist.dates || hist.dates.length < 2 || hist.dates.at(-1) > data.as_of.slice(0, 10)) return;
   const monday = baseWeek(weeks, data.generated_at)?.date;
   const bi = monday ? hist.dates.findLastIndex((d) => d < monday) : -1;
-  raceState = { data, hist, base: bi < 0 ? null : { monday, i: bi } };
+  const domestic = [["title", "Title"], ["ucl", `Top ${data.zones.find((z) => z.key === "ucl")?.to ?? 4}`], ["releg", "Relegation"]];
+  const metrics = (data.kind === "ucl" ? UCL_METRICS : domestic).filter(([k]) => hist.metrics.includes(k));
+  if (!metrics.length) return;
+  const labels = new Map(metrics);
+  const key = labels.has(raceChoice[data.kind]) ? raceChoice[data.kind] : labels.has("title") ? "title" : metrics[0][0];
+  $("race-chips").innerHTML = chips(metrics, key, "metric");
+  const past = new Map(hist.teams.map((h) => [h.id, h]));
+  raceState = { data, hist, past, key, labels, base: bi < 0 ? null : { monday, i: bi } };
+  // The latest point changes on refresh even when its date stays the same.
+  const dates = hist.dates.slice(0, -1).reverse();
+  $("race-compare").open = false;
+  $("race-date").innerHTML = dates.map((d) => `<option value="${esc(d)}">${utcDate(d, { day: "numeric", month: "short", year: "numeric" })}</option>`).join("");
+  $("race-date").value = dates.includes(hist.dates[bi]) ? hist.dates[bi] : dates[0];
   frame.hidden = false;
   $("race-card").innerHTML = cardChips("race", "race");
   offerCard("race", () => {
-    const ucl = data.kind === "ucl", top = ucl ? 0 : data.zones.find((z) => z.key === "ucl")?.to ?? 4;
-    const kinds = ucl ? [["title", "Winner"], ["top8", "Top 8"], ["top24", "Top 24"]] : [["title", "Title"], ["ucl", `Top ${top}`], ["releg", "Relegation"]];
-    const past = new Map(hist.teams.map((h) => [h.id, h]));
+    const ucl = data.kind === "ucl";
+    const kinds = ucl ? [["title", "Winner"], ["top8", "Top 8"], ["top24", "Top 24"]] : domestic;
     const races = kinds.map(([key, label]) => {
       const place = key !== "title" && key !== "releg";
       const rows = data.teams.map((t) => {
-        const was = raceState.base ? past.get(t.id)?.[key]?.[raceState.base.i] : null;
+        const was = raceState.base ? past.get(t.id ?? t.slug)?.[key]?.[raceState.base.i] : null;
         return { id: t.id, name: t.name, now: nowOf(t, key), d: was == null ? null : nowOf(t, key) - Math.round(was) };
       }).filter((r) => (place ? r.now >= 3 && r.now <= 97 : r.now >= (key === "title" ? 1 : 3)))
         .sort((a, b) => (place ? Math.abs(a.now - 50) - Math.abs(b.now - 50) : b.now - a.now)).slice(0, 4).sort((a, b) => b.now - a.now);
@@ -411,27 +451,46 @@ async function showRace(data) {
   drawRace();
 }
 
+function changesSince(i) {
+  const { data, past, key } = raceState;
+  const size = (d) => d == null ? -1 : Math.abs(d);
+  return data.teams.map((t) => {
+    const before = past.get(t.id ?? t.slug)?.[key]?.[i], now = liveOf(t, key);
+    return { t, before, now, d: before == null ? null : Math.round(now) - Math.round(before) };
+  }).sort((a, b) => size(b.d) - size(a.d) || b.now - a.now);
+}
+
+function raceClub(t) {
+  const name = clubName(t.id, t.name);
+  return slugMap.get(t.id) === t.slug ? `<a href="#clubs/${t.slug}">${name}</a>` : name;
+}
+
+function drawComparison() {
+  if (!raceState || !$("race-compare").open) return;
+  const { key, hist, labels } = raceState;
+  const date = $("race-date").value;
+  const rows = changesSince(hist.dates.indexOf(date)).map(({ t, before, now, d }) => {
+    const change = d == null ? "–" : d === 0 ? "0" : moveBadge(d, {
+      good: (d > 0) !== (key === "releg"), label: `${signed(d, 0)} percentage points`,
+    });
+    return `<tr><td class="club l">${raceClub(t)}</td><td>${before == null ? "–" : pct(before)}</td><td class="b">${pct(now)}</td><td>${change}</td></tr>`;
+  });
+  $("race-changes").setAttribute("aria-label", `${labels.get(key)} chances since ${date}, largest changes first`);
+  $("race-changes").innerHTML = `<thead><tr><th class="club l">Club</th><th>${utcDate(date)}</th><th>Now</th><th>Change</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+}
+
 function drawRace() {
   if (!raceState || $("race-frame").hidden || $("view-tables").hidden) return;
-  const { data, hist, base } = raceState;
-  const metrics = (data.kind === "ucl" ? UCL_METRICS : [["title", "Title"], ["ucl", `Top ${data.zones.find((z) => z.key === "ucl")?.to ?? 4}`], ["releg", "Relegation"]]).filter(([k]) => hist.metrics.includes(k));
-  if (!metrics.length) { $("race-frame").hidden = true; return; }
-  const key = metrics.some(([k]) => k === raceChoice[data.kind]) ? raceChoice[data.kind] : "title";
-  const label = metrics.find(([k]) => k === key)[1];
-  $("race-chips").innerHTML = chips(metrics, key, "metric");
-
+  const { data, hist, base, key, labels } = raceState;
+  const label = labels.get(key);
+  $("race-compare").querySelector("summary").textContent = `Compare all clubs · ${label}`;
   const mvEl = $("race-moves"), byId = new Map(data.teams.map((t) => [t.id ?? t.slug, t]));
   let moved = false;
   if (base) {
-    const movers = hist.teams.flatMap((h) => {
-      const t = byId.get(h.id), was = h[key]?.[base.i];
-      if (!t || was == null) return [];
-      const before = Math.round(was), now = nowOf(t, key);
-      return Math.abs(now - before) >= MOVE ? [{ t, before, now, d: now - before }] : [];
-    }).sort((a, b) => Math.abs(b.d) - Math.abs(a.d) || b.now - a.now).slice(0, 5);
+    const movers = changesSince(base.i).filter(({ d }) => Math.abs(d) >= MOVE).slice(0, 5);
     moved = movers.length > 0;
     const items = movers.map(({ t, before, now, d }) =>
-      `<li>${t.slug ? `<a href="#clubs/${t.slug}">${clubName(t.id, t.name)}</a>` : clubName(t.id, t.name)}<small>${pct(before)} → ${pct(now)}</small>${moveBadge(d, { good: (d > 0) !== (key === "releg") })}</li>`).join("");
+      `<li>${raceClub(t)}<small>${pct(before)} → ${pct(now)}</small>${moveBadge(d, { good: (d > 0) !== (key === "releg") })}</li>`).join("");
     mvEl.innerHTML = `<section><h3>Movers since ${utcDate(base.monday, { weekday: "short", day: "numeric", month: "short" })}</h3><ol>${items}</ol></section>`;
   }
   mvEl.hidden = !moved;
@@ -450,5 +509,14 @@ function drawRace() {
   });
 }
 
-$("race-chips").addEventListener("click", (e) => { const b = e.target.closest("button[data-metric]"); if (b && raceState) { raceChoice[raceState.data.kind] = b.dataset.metric; drawRace(); } });
+$("race-compare").addEventListener("toggle", drawComparison);
+$("race-date").addEventListener("change", drawComparison);
+$("race-chips").addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-metric]");
+  if (!button || !raceState) return;
+  raceChoice[raceState.data.kind] = raceState.key = button.dataset.metric;
+  for (const chip of $("race-chips").children) chip.setAttribute("aria-pressed", String(chip === button));
+  drawRace();
+  drawComparison();
+});
 watchChart(drawRace, () => { if (raceState && !$("view-tables").hidden) drawRace(); });

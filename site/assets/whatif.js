@@ -20,7 +20,12 @@ const venueChoices = (m, h, a) => (m === "final" ? [] : m === "legs" ? [["first"
 export async function showWhatIf(parts) {
   document.title = "What if · Floodlight";
   const view = $("view-whatif");
-  try { await load(); } catch { view.innerHTML = '<fieldset class="frame"><legend>What if</legend><p class="note top-note">The what-if model could not be loaded. <a href="#model">The model →</a></p></fieldset>'; return; }
+  try { await load(); } catch {
+    if (!view.hidden) setStatus(null);
+    view.innerHTML = '<fieldset class="frame"><legend>What if</legend><p class="note top-note">The what-if model could not be loaded. <a href="#model">The model →</a></p></fieldset>';
+    return;
+  }
+  if (view.hidden) return;
   setStatus(data.generated_at);
   const [home, away, mode = "single", played] = parts;
   const results = bySlug[home] && bySlug[away] && home !== away && MODES.includes(mode);

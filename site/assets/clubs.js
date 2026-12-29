@@ -51,10 +51,12 @@ const move = (d, since) => moveBadge(d, { label: d === "new" ? "new this week" :
 export async function showClubs(slug, compareSlug = "", squad = false) {
   try { clubs = await getJSON("clubs.json"); }
   catch (err) {
+    if (!$("view-clubs").hidden) setStatus(null);
     $("clubs-index").hidden = false; $("club-profile").hidden = true;
     $("c-hero").innerHTML = `<div class="who"><h1>No signal</h1><p class="caption">Club ratings could not be loaded (${esc(err.message)}).</p></div>`;
     return;
   }
+  if ($("view-clubs").hidden) return;
   setStatus(clubs.generated_at);
   const club = slug && clubs.clubs.find((c) => c.slug === slug);
   const comparison = club && compareSlug && clubs.clubs.find((c) => c.slug === compareSlug && c.id !== club.id);

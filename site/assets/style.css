@@ -96,6 +96,8 @@ summary:hover { color: var(--amber-t); }
 .top-note { margin: 0 0 14px; }
 
 /* ---------- hero & races ---------- */
+#table-state { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+#table-state.blocking:not([hidden]) ~ * { display: none; }
 .hero { overflow: hidden; padding-bottom: 0; }
 .hero-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; min-height: 230px; }
 .who { padding-bottom: 22px; min-width: 0; position: relative; z-index: 1; }
@@ -696,6 +698,19 @@ a.cs { color: inherit; text-decoration: none; }
 .race-legend li { display: inline-flex; align-items: center; gap: 7px; cursor: default; }
 .race-legend li.first b { color: var(--ink); }
 #race-chips { margin-bottom: 18px; }
+#race-compare { margin-top: 16px; border-top: 1px solid var(--rule-2); }
+#race-compare summary { padding: 12px 0; color: var(--ink-2); }
+#race-compare summary:is(:hover, :focus-visible), #race-compare[open] summary { color: var(--amber-t); }
+.race-control { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--dim); font-size: 12px; }
+#race-changes .club { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#race-changes .club a { text-decoration: none; }
+#race-changes .club a:hover { color: var(--amber-t); }
+@media (max-width: 520px) {
+  #race-changes :is(td, th) { padding-inline: 4px; }
+  #race-changes .club { font-size: 15px; }
+  #race-changes .club-name { gap: 5px; }
+  #race-changes .club-label { white-space: normal; }
+}
 .race-moves { grid-template-columns: minmax(0, 1fr); margin: 0 0 18px; }
 .race-moves ol { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 6px 48px; }
 .race-moves li { display: grid; grid-template-columns: minmax(0, 1fr) auto 40px; gap: 10px; }

@@ -85,13 +85,13 @@ export function boardTable(headers, rows, { cls = "", leftFirst = false, wrap = 
 }
 
 const cache = new Map();
-export function getJSON(path) {
-  if (!cache.has(path)) {
+export function getJSON(path, { refresh = false } = {}) {
+  if (refresh || !cache.has(path)) {
     const req = fetch(`/data/${path}`, { cache: "no-cache" }).then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     });
-    req.catch(() => cache.delete(path));
+    req.catch(() => { if (cache.get(path) === req) cache.delete(path); });
     cache.set(path, req);
   }
   return cache.get(path);
@@ -148,6 +148,9 @@ let formLoaded = null;
 export function loadForm() {
   return formLoaded ||= Promise.all([...COMPS.map((c) => getJSON(`matches/${c.slug}.json`).catch(() => null)), loadScheduleRaw(), getJSON("index.json").catch(() => null)]).then((res) => {
     const index = res.pop(), sched = res.pop(), season = index?.[0]?.season;
+    // Retain partial results for this view, but rebuild on the next visit.
+    // getJSON reuses successful files. The extra schedule is optional.
+    if (!index || res.includes(null)) formLoaded = null;
     const files = [...res, sched && season && sched.season === season ? sched : null];
     results.clear();
     const add = (id, m, h) => {
@@ -179,17 +182,16 @@ export function streak(id, before) {
 }
 export const meetings = (a, b, before, n = 5) => (a == null || b == null ? [] : played(a, before).filter((x) => x.o === b).slice(-n).reverse());
 
-let siteRun = null, statusSource = null;
-export async function loadRun() {
-  const index = await getJSON("index.json");
-  siteRun = index.reduce((a, b) => (a.generated_at > b.generated_at ? a : b)).generated_at;
+let statusSource = null;
+export function clearStatus(label = "Offline") {
+  statusSource = null;
+  $("lamp").classList.add("stale");
+  $("status-text").textContent = label;
+  delete $("status-text").dataset.tip;
+  $("foot-updated").textContent = "";
 }
-export function setStatus(pageRun, cutoff) {
-  const generatedAt = siteRun || pageRun;
-  if (!generatedAt) {
-    $("status-text").textContent = "Offline";
-    return;
-  }
+export function setStatus(generatedAt, cutoff) {
+  if (!generatedAt) return clearStatus();
   statusSource = { generatedAt, cutoff };
   $("lamp").classList.toggle("stale", (Date.now() - new Date(generatedAt)) / 3.6e6 > STALE_HOURS);
   $("status-text").textContent = `Updated ${ago(generatedAt)}`;

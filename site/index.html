@@ -108,6 +108,10 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
   <div id="europe" hidden></div>
   <div id="cup-view" hidden></div>
   <div id="view-tables" hidden>
+    <div id="table-state" class="note" role="status" hidden>
+      <span id="table-message"></span>
+      <button class="chip" type="button" id="table-retry" hidden>Try again</button>
+    </div>
     <fieldset class="frame hero" id="hero">
       <legend id="hero-legend"></legend>
       <div class="hero-in" id="hero-in"></div>
@@ -134,7 +138,22 @@ posthog.init("phc_yWd2nL7qiQrVY2uBMsZvPZZ2hsfmdPr2R8BbUHFWLERn", { api_host: "ht
       <div id="opponent-chart"></div>
     </fieldset>
 
-    <fieldset class="frame" id="race-frame" hidden><legend>The race so far</legend><div class="chips" id="race-chips" role="group" aria-label="Race"></div><div class="moves race-moves" id="race-moves" hidden></div><div class="race-chart" id="race-chart" data-series></div><div id="race-card"></div></fieldset>
+    <fieldset class="frame" id="race-frame" hidden>
+      <legend>The race so far</legend>
+      <div class="chips" id="race-chips" role="group" aria-label="Race"></div>
+      <div class="moves race-moves" id="race-moves" hidden></div>
+      <div class="race-chart" id="race-chart" data-series></div>
+      <details id="race-compare">
+        <summary>Compare all clubs</summary>
+        <div class="race-control">
+          <label for="race-date">Earlier forecast</label>
+          <span class="chip-select"><select id="race-date"></select></span>
+        </div>
+        <p class="note top-note">Change in percentage points, using rounded chances. Early forecasts may be reconstructed.</p>
+        <div class="scroll"><table class="board" id="race-changes"></table></div>
+      </details>
+      <div id="race-card"></div>
+    </fieldset>
 
     <fieldset class="frame" id="bracket-frame" hidden>
       <legend>Projected bracket</legend>

@@ -45,11 +45,12 @@ export async function showEurope(comp) {
     getJSON(`standings/${comp.slug}.json`).catch(() => null), getJSON("clubs.json").catch(() => null),
   ]);
   if (root.hidden || root.dataset.slug !== comp.slug) return;
-  setStatus(data?.generated_at || clubs?.generated_at);
   if (!data || (clubs && clubs.season !== data.season)) {
+    setStatus(null);
     root.innerHTML = `<p class="note" role="status">${comp.label} standings are unavailable for this season. See <a href="https://www.uefa.com/${comp.path}/standings/">UEFA standings</a>.</p>`;
     return;
   }
+  setStatus(data.generated_at);
   const byId = new Map(data.teams.map((t) => [t.uefa_id, t]));
   const games = data.teams.map((t) => fixtures(t, data.matches, byId));
   const played = data.matches.filter((m) => m.score).length, final = played === data.matches.length;

@@ -425,7 +425,9 @@ async function load() {
 
 export async function showBacktest() {
   document.title = "Backtest · Floodlight";
-  getJSON("index.json").then((idx) => { if (location.hash.startsWith("#backtest")) setStatus(idx.map((r) => r.generated_at).sort().at(-1)); }).catch(() => { $("status-text").textContent = "Historical simulation"; });
+  getJSON("index.json").then((idx) => { if (location.hash.startsWith("#backtest")) setStatus(idx.map((r) => r.generated_at).sort().at(-1)); }).catch(() => {
+    if (location.hash.startsWith("#backtest")) $("status-text").textContent = "Historical simulation";
+  });
   if (!$("bt-form")) { shell(); fill(normalizeStrategy({})); }
   readSavedStorage();
   clearTimeout(timer); worker?.terminate(); generation++;

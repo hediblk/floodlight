@@ -50,10 +50,11 @@ def home(tables):
     for slug, table in tables.items():
         team = favourite(table)
         rows.append(f'<tr><td class="l"><a href="/{slug}/">{escape(table["name"])}</a></td>'
-                    f'<td class="l">{escape(team["name"])}</td><td class="lit">{percent(team["title"])}</td></tr>')
+                    f'<td class="l">{escape(team["name"])}</td><td class="lit">{percent(team["title"])}</td>'
+                    f'<td>{table["generated_at"][:10]}</td></tr>')
     return f"""<fieldset class="frame"><legend><h1>European football forecasts</h1></legend>
     <p>Floodlight simulates the remaining fixtures to estimate each club's chance of winning the title.</p>
-    <div class="scroll"><table class="board"><thead><tr><th class="l">Competition</th><th class="l">Favourite</th><th>Title</th></tr></thead>
+    <div class="scroll"><table class="board"><thead><tr><th class="l">Competition</th><th class="l">Favourite</th><th>Title</th><th>Updated (UTC)</th></tr></thead>
     <tbody>{''.join(rows)}</tbody></table></div></fieldset>"""
 
 
@@ -119,7 +120,7 @@ def competition_page(page, table, tables, crests, site):
     links = "".join(f'<a href="/{slug}/" aria-current="{str(slug == table["slug"]).lower()}">{escape(tables[slug]["name"])}</a>'
                     for slug in NAV)
     page = page.replace('id="nav"></div>', f'id="nav">{links}</div>')
-    page = page.replace('id="view-tables" hidden', 'id="view-tables"').replace('id="subnav" hidden', 'id="subnav"')
+    page = page.replace('id="view-tables" hidden', f'id="view-tables" data-slug="{table["slug"]}"').replace('id="subnav" hidden', 'id="subnav"')
     heading = f'{escape(table["name"])} {escape(table["season"])} · Title forecast'
     page = page.replace('id="hero-legend">', f'id="hero-legend"><h1>{heading}</h1>')
     team = favourite(table)

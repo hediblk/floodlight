@@ -1,14 +1,10 @@
-import { COMPS, $, clearTip, currentRoute, forecastHref, forecastPages, loadCrests, loadRun } from "./core.js";
+import { COMPS, $, clearStatus, clearTip, currentRoute, forecastHref, forecastPages, loadCrests } from "./core.js";
 import { BACKTEST_ENABLED, TENNIS } from "./features.js";
-import { showHome } from "./home.js";
 import { showTables } from "./tables.js";
 import { EUROPE, showEurope } from "./europe.js";
 import { CUPS, SUPER_CUPS, showCup } from "./cup-pages.js";
 import { showMatches } from "./matches.js";
-import { showClubs } from "./clubs.js";
 import { showModel } from "./scorecard.js";
-import { showMatch } from "./match.js";
-import { showWhatIf } from "./whatif.js";
 
 const VIEWS = ["home", "tables", "matches", "clubs", "model", "match", "backtest", "whatif"];
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
@@ -125,6 +121,8 @@ function pageInfo(slug) {
 let lastURL;
 function route() {
   clearTip();
+  clearStatus("Loading");
+  $("route-error")?.remove();
   // Upgrade old bookmarks in place and keep deeper links at /#… from any page.
   if (location.hash) {
     const href = forecastHref(location.hash.slice(1));
@@ -162,26 +160,33 @@ function route() {
   const key = view === "clubs" ? arg : `${arg}/${sub}/${extra}`;
   if (changedComp || view !== lastView || ((["clubs", "model", "match", "backtest"].includes(view) || view === "tennis" && arg === "players") && key !== lastArg)) scrollTo(0, 0);
   lastView = view; lastArg = key;
+  const url = location.href;
+  const loadView = (module, render) => module.then((loaded) => {
+    if (location.href === url) return render(loaded);
+  }, () => {
+    if (location.href !== url) return;
+    clearStatus();
+    $("view-" + view).insertAdjacentHTML("afterbegin", '<p id="route-error" class="note" role="alert">This page could not be loaded. Reload to try again.</p>');
+  });
   if (view === "tennis") {
-    const url = location.href;
     import("./tennis.js").then(({ showTennis }) => {
       if (location.href === url) return showTennis(parts.slice(1), { demo: tennisDemo });
     }).catch(() => {
       if (location.href === url) $("view-tennis").innerHTML = '<p class="note" role="alert">No tennis data available yet. <a href="/">Return to Football</a>.</p>';
     });
-  } else if (view === "home") showHome();
+  } else if (view === "home") loadView(import("./home.js"), ({ showHome }) => showHome());
   else if (european) showEurope(european);
   else if (cup) showCup(cup);
   else if (view === "tables") showTables(lastComp);
   else if (view === "matches") showMatches(arg);
-  else if (view === "match") showMatch(arg, sub);
-  else if (view === "clubs") showClubs(arg, sub === "vs" ? extra : "", sub === "squad");
-  else if (view === "whatif") showWhatIf(parts.slice(1));
-  else if (view === "backtest") import("./backtest.js").then(({ showBacktest }) => { if (location.hash.split("/")[0] === "#backtest") showBacktest(); });
+  else if (view === "match") loadView(import("./match.js"), ({ showMatch }) => showMatch(arg, sub));
+  else if (view === "clubs") loadView(import("./clubs.js"), ({ showClubs }) => showClubs(arg, sub === "vs" ? extra : "", sub === "squad"));
+  else if (view === "whatif") loadView(import("./whatif.js"), ({ showWhatIf }) => showWhatIf(parts.slice(1)));
+  else if (view === "backtest") loadView(import("./backtest.js"), ({ showBacktest }) => showBacktest());
   else showModel(arg);
 }
 
-Promise.all([loadCrests().catch(() => {}), loadRun().catch(() => {})]).finally(() => {
+loadCrests().catch(() => {}).finally(() => {
   // A regular click keeps the current session and cached data. New tabs use the static HTML.
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
