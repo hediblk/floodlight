@@ -1,5 +1,5 @@
 import {
-  $, esc, ordinal, num, pct, bulb, getJSON, setStatus, clubName, clubCrest, loadForm, formDots, formPoints,
+  $, esc, ordinal, num, pct, bulb, forecastPages, getJSON, setStatus, clubName, clubCrest, loadForm, formDots, formPoints,
   askData, askTag, dayKey, parseDay, shortDate, verdict, expandable, baseWeek, utcDate, moveBadge, chips, signed, tipText, dateText,
 } from "./core.js";
 import { crestPlot, percentAxis, timeSeriesChart, watchChart } from "./charts.js";
@@ -39,7 +39,7 @@ export async function showTables(slug) {
     ]);
   } catch (err) {
     if (current !== slug || $("view-tables").hidden) return;
-    $("hero-in").innerHTML = `<div class="who"><h1>No signal</h1><p class="caption">This forecast could not be loaded (${esc(err.message)}).</p></div>`;
+    $("hero-in").innerHTML = `<div class="who"><h2>No signal</h2><p class="caption">This forecast could not be loaded (${esc(err.message)}).</p></div>`;
     $("status-text").textContent = "Offline";
     return;
   }
@@ -49,11 +49,11 @@ export async function showTables(slug) {
 function render(data, matches, clubs) {
   slugMap = new Map(clubs.map(t => [t.id, t.slug]));
   const ucl = data.kind === "ucl";
-  document.title = `${data.name} forecast ${data.season} · Floodlight`;
+  if (!forecastPages[data.slug]) document.title = `${data.name} forecast ${data.season} | Floodlight`;
   setStatus(data.generated_at, data.data_cutoff);
   const [fav] = [...data.teams].sort((a, b) => b.title - a.title);
-  $("hero-legend").textContent = `${data.name} · ${data.season} · ${ucl ? "Winner" : "Title"}`;
-  $("hero-in").innerHTML = `<div class="who"><h1>${clubName(fav.id, fav.name, "hero")}</h1>
+  $("hero-legend").innerHTML = `<h1>${esc(data.name)} ${esc(data.season)} · Title forecast</h1>`;
+  $("hero-in").innerHTML = `<div class="who"><h2>${clubName(fav.id, fav.name, "hero")}</h2>
     <p class="caption">${ucl ? `<b>${pct(fav.stages.final)}</b> to reach the final` : `Projected <b>${Math.round(fav.xpts)}</b> pts (${fav.p10}–${fav.p90})`}</p></div>
     <div class="numeral on" role="img" aria-label="${esc(`${fav.name}: ${pct(fav.title)} chance of ${ucl ? "winning it" : "the title"}`)}">${num(fav.title)}<sup>%</sup></div>`;
   const hero = $("hero");

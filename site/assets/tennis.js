@@ -1,4 +1,4 @@
-import { $, esc, getJSON, ago, bulb, chips, clock, dateText, dayKey, dayMs, num, parseDay, pct1, tipText, utcDate, when } from "./core.js";
+import { $, esc, forecastPages, getJSON, ago, bulb, chips, clock, dateText, dayKey, dayMs, num, parseDay, pct1, tipText, utcDate, when } from "./core.js";
 import { SERIES, niceAxis, percentAxis, timeSeriesChart, watchChart } from "./charts.js";
 import { linkBracket } from "./tables.js";
 import { TENNIS } from "./features.js";
@@ -102,9 +102,9 @@ function hero(event, rows) {
     caption += `<br>${event.surface && event.best_of && event.draw_size
       ? "Title odds appear once the draw is complete." : "No forecasts for this tournament."}`;
   }
-  return frame(`${tour}${leader ? ` · ${esc(event.name)}` : ""}`,
+  return frame(`<h1><span class="vh">ATP and WTA tennis forecasts · </span>${tour} · ${esc(event.name)}</h1>`,
     `<div class="hero-in">
-      <div class="who"><h1>${leader ? linked(leader, esc(event.players[leader].name)) : esc(event.name)}</h1><p class="caption">${caption}</p></div>
+      <div class="who"><h2>${leader ? linked(leader, esc(event.players[leader].name)) : esc(event.name)}</h2><p class="caption">${caption}</p></div>
       ${number ? `<div class="numeral on" role="img" aria-label="${esc(label)}">${number}</div>` : ""}
     </div>`, "hero tn-hero");
 }
@@ -345,10 +345,10 @@ function playerPage(board, player, events) {
 
 const back = (tour) => `<p class="crumbs"><a href="#tennis/players/${tour}">← All players</a></p>`;
 
-async function showPlayers(tour, number, hash) {
+async function showPlayers(tour, number, url) {
   tour = tours.includes(tour) ? tour : tours[0];
   const [index, board] = await Promise.all([getJSON("tennis/index.json"), getJSON(`tennis/players-${tour}.json`)]);
-  if (location.hash !== hash) return;
+  if (location.href !== url) return;
   if (index.schema_version !== 1 || board.schema_version !== 1 || board.tour !== tour) throw Error("Mismatched tennis players");
   if (unpublished(index) || unpublished(board) || (TENNIS === "live" && index.source !== "snapshot")) throw Error("Unpublished tennis data");
   // Files saved before players had events also rank retired players.
@@ -369,7 +369,7 @@ async function showPlayers(tour, number, hash) {
   }
   const infos = player.events.map((id) => index.tours[tour].find((e) => e.id === id)).filter(Boolean);
   const events = await Promise.all(infos.map((info) => loadEvent("tennis", info)));
-  if (location.hash !== hash) return;
+  if (location.href !== url) return;
   // A retained rehearsal event must not show as a live forecast.
   playerPage(board, player, events.filter((event) => !unpublished(event) && (TENNIS !== "live" || event.source === "snapshot")));
 }
@@ -408,23 +408,24 @@ const centre = (el) => { el.parentElement.scrollLeft = el.offsetLeft + (el.offse
 
 export async function showTennis([section, tour, season, slug, day], options = {}) {
   demo = Boolean(options.demo);
-  const hash = location.hash;
+  const url = location.href;
   if (demo && section === "players") [section, tour] = [];
   const tab = ["matches", "players", "model"].includes(section) ? section : "tournaments";
   for (const id of ["tournaments", "matches", "players", "model"]) $(`tn-${id}`).setAttribute("aria-current", String(id === tab));
-  document.title = "Floodlight · Tennis";
+  const landing = !demo && !section && forecastPages.tennis;
+  document.title = landing?.title || "Floodlight · Tennis";
   const active = document.activeElement;
   const tourLink = active.matches(".tn-controls a");
-  root.innerHTML = '<p class="note" role="status">Loading tennis…</p>';
+  if (!landing || !root.querySelector(".tn-summary")) root.innerHTML = '<p class="note" role="status">Loading tennis…</p>';
   if (tab === "model") return showModel();
   if (tab === "players") {
-    await showPlayers(tour, season, hash);
+    await showPlayers(tour, season, url);
     if (tourLink) root.querySelector(".tn-controls a[aria-current=true]")?.focus({ preventScroll: true });
     return;
   }
   const data = demo ? "tennis-demo" : "tennis";
   const index = await getJSON(`${data}/index.json`);
-  if (location.hash !== hash) return;
+  if (location.href !== url) return;
   if (index.schema_version !== 1) throw Error("Unsupported tennis index");
   const events = tours.flatMap((t) => index.tours[t]);
   const item = events.find((e) => e.tour === tour && String(e.season) === season && encodeURIComponent(e.slug) === slug)
@@ -434,12 +435,12 @@ export async function showTennis([section, tour, season, slug, day], options = {
     return;
   }
   const event = await loadEvent(data, item);
-  if (location.hash !== hash) return;
+  if (location.href !== url) return;
   // A stale deployment or retained rehearsal event must not pass as a live forecast.
   if (!demo && TENNIS === "live" && [index, event].some((file) =>
     file.source !== "snapshot" || file.mode !== "published" || file.sample)) throw Error("Unpublished tennis data");
   const nameplate = demo ? `${event.name} ${event.season} replay` : event.name;
-  document.title = `${nameplate} · ${event.tour.toUpperCase()} · Floodlight`;
+  if (!landing) document.title = `${nameplate} · ${event.tour.toUpperCase()} · Floodlight`;
   $("tn-tournaments").href = path("tournaments", event);
   $("tn-matches").href = path("matches", event);
   // The best title chance first, then whoever goes further.

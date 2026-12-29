@@ -394,12 +394,12 @@ function run(explicit, comparisons = []) {
 }
 
 async function load() {
-  const res = await fetch("data/backtest/index.json");
+  const res = await fetch("/data/backtest/index.json");
   if (!res.ok) throw new Error("The seasons could not be loaded.");
   manifest = await res.json();
   if (manifest.version !== 1 || !Array.isArray(manifest.seasons) || manifest.seasons.some((v) => !Number.isInteger(v))) throw new Error("The seasons could not be read.");
   files = await Promise.all([...new Set(manifest.seasons)].map(async (y) => {
-    const r = await fetch(`data/backtest/${y}.json`);
+    const r = await fetch(`/data/backtest/${y}.json`);
     if (!r.ok) throw new Error(`${seasonName(y)} could not be loaded.`);
     const f = await r.json(); if (f.season !== y) throw new Error(`${seasonName(y)} could not be read.`);
     decodeSeason(f); return f;
@@ -518,7 +518,7 @@ function renderData() {
   return `<p class="note">Odds and results: football-data.co.uk. Replays start from each Tuesday and Friday, 00:00 UTC. The time each price was taken is approximate.</p>
     <details class="bt-more"><summary>Seasons and files</summary>${table(["Season", "Replayed", "Published", "First match", "Last match", "Built"], files.map((f) => {
       const days = f.columns.kickoff.toSorted();
-      return [`<a href="data/backtest/${f.season}.json">${seasonName(f.season)}</a>`, whole(count(f, "replayed") ?? null), whole(count(f, "published")), longDate(days[0]), longDate(days.at(-1)), longDate(f.generated_at)];
+      return [`<a href="/data/backtest/${f.season}.json">${seasonName(f.season)}</a>`, whole(count(f, "replayed") ?? null), whole(count(f, "published")), longDate(days[0]), longDate(days.at(-1)), longDate(f.generated_at)];
     }))}<p class="note">95% intervals resample UTC match days 2,000 times with fixed stakes and seed 7. Files include sources and hashes. Calibration ${esc(calibration)}.</p></details>`;
 }
 

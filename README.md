@@ -96,14 +96,26 @@ The offline browser check runs desktop and 375 × 844 phone viewports in paralle
 
 ## Site and daily refresh
 
-`site/` is plain HTML, CSS and ES modules with no build step. To redeploy the latest stored forecasts after a feature flag change, run `gh workflow run site.yml --ref main -f deploy_only=true`. A site push to `main` takes the same path. Both skip provider calls and simulations, then validate, stamp and browser-check the site before deploying.
+`site/` is plain HTML, CSS and ES modules. Local development needs no build step. On deployment, [build_forecast_pages.py](scripts/build_forecast_pages.py) adds the title favourites to the homepage and writes the six core competition tables, the club rankings at `/clubs/` and the methodology at `/model/`. A live tennis snapshot adds a tournament summary at `/tennis/`. These pages work without JavaScript. The interactive tables use the same data. Both `/premier-league/` and bookmarks such as `/#premier-league` open the Premier League table. Each competition's sitemap date comes from its own forecast.
+
+To check the published URLs locally, run these commands after pulling the data. Both scripts modify the copy in place.
+
+```bash
+preview=$(mktemp -d)
+cp -R site/. "$preview/"
+PYTHONDONTWRITEBYTECODE=1 python scripts/stamp_assets.py "$preview"
+PYTHONDONTWRITEBYTECODE=1 python scripts/build_forecast_pages.py "$preview"
+PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site "$preview"
+```
+
+To redeploy the latest stored forecasts after a feature flag change, run `gh workflow run site.yml --ref main -f deploy_only=true`. A site push to `main` takes the same path. Both skip provider calls and simulations.
 
 At 01:00 UTC the [cron Worker](workers/cron/) starts the [site workflow](.github/workflows/site.yml) with a full refresh ([ADR 0007](docs/adr/0007-r2-state-and-cron-dispatch.md)).
 
 1. Pull R2 state with `scripts/state.sh pull` and archive daily odds with `scripts/archive_odds.py`.
 2. Run `scripts/refresh_site.sh` alongside `scripts/archive_results.py` for the Europa and Conference League results. Failed competitions retain their published JSON and timestamps. The [refresh pipeline](docs/site-data-contract.md#refresh-pipeline-and-compatibility) validates the combined dataset before publishing it.
 3. Store the data with `scripts/state.sh push`, then update the D1 query tables with `scripts/state.sh d1`. If forecasts fail, validate the retained files and store the archived observations. A failed D1 load leaves the deploy free to proceed.
-4. Run the shared [deploy workflow](.github/workflows/deploy.yml) to pull the latest state, validate it, stamp assets, check every view in Chromium and deploy to [Cloudflare](docs/adr/0006-cloudflare-hosting.md).
+4. Run the shared [deploy workflow](.github/workflows/deploy.yml) to pull the latest state, validate it, stamp assets, generate forecast pages and the sitemap, check every view in Chromium and deploy to [Cloudflare](docs/adr/0006-cloudflare-hosting.md).
 
 Football refreshes queue separately from deploys. Both sports share the `site-deploy` lock and read their latest stored data after acquiring it. [Tennis](docs/tennis-refresh.md) uses its own R2 archive (`scripts/state.sh pull tennis`) when `ENABLE_TENNIS` is `preview` or `live`.
 

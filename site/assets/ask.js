@@ -1,4 +1,4 @@
-import { $, clubCrest, esc, utcDate } from "./core.js";
+import { $, clubCrest, currentRoute, esc, utcDate } from "./core.js";
 import { niceAxis, percentAxis, timeSeriesChart, watchChart } from "./charts.js";
 
 const API = "https://floodlight-ask.onrender.com";
@@ -170,7 +170,7 @@ const focusPanel = () => { const f = authShown ? $("ask-credential") : session ?
 function markPage() {
   if (panel.hidden || !session) return;
   if (autoAttach && !restoring && !chosen) {
-    const [view, c, f] = location.hash.slice(1).split("/");
+    const [view, c, f] = currentRoute().split("/");
     const t = readSubject(view === "match" ? page.querySelector(".mp-hero") : view === "champions-league" ? $("hero") : null);
     if (t && !(t.kind === "match" && (t.competition !== c || String(t.fixture_id) !== f))) return attach(t);
   }
@@ -437,7 +437,7 @@ function jump() {
     const locate = () => { const el = findTarget(t); el?.scrollIntoView({ block: "center", inline: "nearest" }); return Boolean(el); };
     if (locate()) return;
     const href = t.href || ({ match: `#match/${t.competition}/${t.fixture_id}`, ranking: "#clubs" })[t.kind] || "#champions-league";
-    if (location.hash !== href) {
+    if (currentRoute() !== href.slice(1)) {
       const obs = new MutationObserver(() => { if (locate()) obs.disconnect(); });
       obs.observe(page, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-ask"] });
       setTimeout(() => obs.disconnect(), 8000); location.hash = href;

@@ -64,6 +64,7 @@ jobs:
           printf 'export const BACKTEST_ENABLED = %s;\nexport const TENNIS = "%s";\n' "$backtest_enabled" "$tennis" > site/assets/features.js
       # Versioned script and style URLs, so browsers never run cached code against the new files.
       - run: python scripts/stamp_assets.py site
+      - run: python scripts/build_forecast_pages.py site
       - name: Load every view of the build in headless Chromium
         run: python scripts/check_site.py --site site
       # Deploys the checked, stamped site/ above; wrangler.jsonc names the Worker and domain.

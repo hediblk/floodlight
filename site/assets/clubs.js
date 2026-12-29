@@ -1,5 +1,5 @@
 import {
-  LEAGUES, compBySlug, $, esc, getJSON, setStatus, ordinal, pct, pct1, dec, verdict, sideProbs, sidePair,
+  LEAGUES, compBySlug, $, esc, forecastPages, getJSON, setStatus, ordinal, pct, pct1, dec, verdict, sideProbs, sidePair,
   outcome, expandable, bulb, shortDate, dayKey, clock, callScore, clubName, loadForm, formDots, streak, askData,
   baseWeek, utcDate, signed, share, moveBadge, chips, boardTable, dateText, tipText,
 } from "./core.js";
@@ -79,11 +79,11 @@ function weeklyView(history) {
 }
 
 async function showIndex() {
-  document.title = "Clubs · Floodlight";
+  document.title = forecastPages.clubs?.title || "European football club power rankings | Floodlight";
   view = weeklyView(await getJSON(`history/${clubs.season.split("/")[0]}/clubs.json`).catch(() => null));
   const [best] = clubs.clubs;
   $("c-legend").textContent = `Club ratings · ${clubs.season}`;
-  $("c-hero").innerHTML = `<div class="who"><h1><a href="#clubs/${best.slug}">${clubName(best.id, best.name, "hero")}</a></h1>
+  $("c-hero").innerHTML = `<div class="who"><h1><span class="vh">European club ratings led by </span><a href="#clubs/${best.slug}">${clubName(best.id, best.name, "hero")}</a></h1>
     <p class="caption">Highest rated of <b>${clubs.clubs.length}</b> clubs<br>Would take <b>${Math.round(best.rating)}%</b> of the points off an average top-flight side</p></div>
     <div class="numeral on" role="img" aria-label="${esc(`${best.name}: rating ${dec(best.rating)}`)}">${Math.round(best.rating)}</div>`;
   renderRanking();

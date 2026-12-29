@@ -63,4 +63,5 @@ jobs:
           profile: browser
       - run: python scripts/validate_site_data.py --data site/data
       - run: python scripts/stamp_assets.py site
+      - run: python scripts/build_forecast_pages.py site
       - run: python scripts/check_site.py --site site
