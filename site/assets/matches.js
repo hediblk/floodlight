@@ -51,20 +51,24 @@ async function load() {
   });
   for (const m of extra.matches) add(m.comp, m);
   for (const list of byDay.values()) list.sort((a, b) => a.m.kickoff.localeCompare(b.m.kickoff));
-  data = { byDay, byKey, comps, extraComps: extra.comps, tournaments: extra.tournaments, slugs, latest: index.reduce((a, b) => (a.generated_at > b.generated_at ? a : b)), missing: COMPS.filter((_, i) => !files[i]).map((c) => c.label) };
+  data = { byDay, byKey, comps, extraComps: extra.comps, extraRun: extra.generated_at, tournaments: extra.tournaments, slugs, latest: index.reduce((a, b) => (a.generated_at > b.generated_at ? a : b)), missing: COMPS.filter((_, i) => !files[i]).map((c) => c.label) };
   return data;
 }
 
 export async function showMatches(param) {
   document.title = "Matches · Floodlight";
-  try { await load(); } catch (err) { $("m-day").innerHTML = `<p class="note">Matches could not be loaded (${esc(err.message)}).</p>`; return; }
+  try { await load(); } catch (err) {
+    if (!$("view-matches").hidden) setStatus(null);
+    $("m-day").innerHTML = `<p class="note">Matches could not be loaded (${esc(err.message)}).</p>`;
+    return;
+  }
   await loadForm().catch(() => {});
-  setStatus(data.latest.generated_at);
+  if ($("view-matches").hidden) return;
   const scan = /^scan(\?|$)/.test(param || "");
   $("view-matches").classList.toggle("scan", scan);
   $("m-mode-fx").setAttribute("aria-current", String(!scan));
   $("m-mode-scan").setAttribute("aria-current", String(scan));
-  if (scan) { document.title = "Scanner · Floodlight"; return showScan(data, param.slice(5)); }
+  if (scan) { setStatus(data.latest.generated_at); document.title = "Scanner · Floodlight"; return showScan(data, param.slice(5)); }
 
   const [datePart, queryPart] = (param || "").split("?");
   const wanted = queryPart ? new URLSearchParams(queryPart).get("comp") : null;
@@ -79,7 +83,11 @@ export async function showMatches(param) {
 }
 
 const visible = (k) => (data.byDay.get(k) || []).filter((x) => comp === "all" || x.comp === comp);
-function render() { renderDays(); renderChips(); renderDay(); renderCups(); renderScorecardTable(lens); }
+function render() {
+  const file = data.comps.find((c) => c.slug === comp)?.file;
+  setStatus(comp === "all" ? data.latest.generated_at : compBySlug[comp] ? file?.generated_at : data.extraRun);
+  renderDays(); renderChips(); renderDay(); renderCups(); renderScorecardTable(lens);
+}
 
 const cellWidth = (tr) => tr.offsetWidth / (2 * SPARE + 1);
 const maxReach = (tr) => cellWidth(tr) * (SPARE - (Number(getComputedStyle(tr.parentElement).getPropertyValue("--n")) || 9) / 2);

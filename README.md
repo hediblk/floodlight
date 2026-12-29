@@ -3,7 +3,7 @@
 **[floodlightstats.com](https://floodlightstats.com/)** — daily football forecasts for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1, the Champions League and the Europa League, refreshed at 01:00 UTC, plus ATP and WTA singles tennis.
 
 - **Home:** weekly recap, biggest upset, race leaders, games that matter, power ranking, strength map, Champions League run-in and track record.
-- **Tables:** projected standings, points vs average opponent strength, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket. **Others** includes the Europa League forecast and bracket, Conference League standings and fixtures, and brackets for six domestic cups, five domestic super cups and the UEFA Super Cup.
+- **Tables:** projected standings, points vs average opponent strength, position probabilities, title/top-four/relegation races, season-long charts and the Champions League bracket. Under **The race so far**, choose a race and open **Compare all clubs** to see how each club’s chances have changed since an earlier forecast. **Others** includes the Europa League forecast and bracket, Conference League standings and fixtures, and brackets for six domestic cups, five domestic super cups and the UEFA Super Cup.
 - **Matches:** daily fixtures, 1X2 probabilities, likeliest scores, stakes and match pages with shots, stats, timelines and UEFA activity maps.
 - **Clubs:** European strength ranking with weekly movement, club profiles, playing styles and EA-rated Squad views.
 - **What if:** in-browser matchup simulator for single games, neutral venues, two-leg ties and finals with strength sliders.
@@ -97,6 +97,8 @@ The offline browser check runs desktop and 375 × 844 phone viewports in paralle
 ## Site and daily refresh
 
 `site/` is plain HTML, CSS and ES modules. Local development needs no build step. On deployment, [build_forecast_pages.py](scripts/build_forecast_pages.py) adds the title favourites to the homepage and writes the six core competition tables, the club rankings at `/clubs/` and the methodology at `/model/`. A live tennis snapshot adds a tournament summary at `/tennis/`. These pages work without JavaScript. The interactive tables use the same data. Both `/premier-league/` and bookmarks such as `/#premier-league` open the Premier League table. Each competition's sitemap date comes from its own forecast.
+
+The update time on a competition page belongs to that competition, including when a failed refresh keeps its previous forecast. Home lists earlier forecasts under **Who wins it**. A slow fixture file from another league only delays the form dots. If the interactive table fails to load, the page keeps a matching static table available and offers a retry.
 
 To check the published URLs locally, run these commands after pulling the data. Both scripts modify the copy in place.
 

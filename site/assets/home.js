@@ -15,14 +15,16 @@ export async function showHome() {
     try { D = await loading; }
     catch (err) {
       loading = null;
+      if (!el.hidden) setStatus(null);
       console.error(err);
       if (!el.hasChildNodes()) el.innerHTML = '<fieldset class="frame"><legend>This week</legend><p class="note">The summary could not be loaded. Try again shortly.</p></fieldset>';
       return;
     }
     el.innerHTML = `<h1 class="vh">European football forecasts and projected tables</h1>${page()}`;
-    drawCharts();
   }
+  if (el.hidden) return;
   setStatus(D.run);
+  drawCharts();
 }
 
 async function load() {
@@ -117,13 +119,22 @@ function hero() {
 }
 
 function races() {
+  const earlier = [];
   const rows = COMPS.map((c) => {
     const t = D.tables[c.slug]; if (!t?.teams?.length) return "";
-    const [lead, second] = [...t.teams].sort((a, b) => b.title - a.title), h = D.hist[c.slug], past = h?.teams.find((x) => x.id === lead.id)?.title;
-    const i = D.base && h ? h.dates.findLastIndex((d) => d < D.base) : -1, d = i >= 0 && past?.[i] != null ? Math.round(lead.title) - Math.round(past[i]) : null;
-    return `<li><a class="h-comp" href="${forecastHref(c.slug)}" aria-label="${c.label} forecast" ${tipText(c.label)}>${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second?.title > 0 ? `<small>${esc(nameOf(second.id, second.name))} ${pct(second.title)}</small>` : ""}</span>${past?.length ? spark([...past, lead.title], tips("", [[utcDate(h.dates[0]), pct(past[0])], ["Lowest", pct(Math.min(...past, lead.title))], ["Highest", pct(Math.max(...past, lead.title))]])) : "<span></span>"}<span class="h-pc">${pct(lead.title)}</span>${mv(d, 0, d == null ? "" : pct(past[i])) || "<span></span>"}</li>`;
+    const date = t.generated_at.slice(0, 10);
+    if (date < D.run.slice(0, 10)) earlier.push(`${c.label} · ${utcDate(date, { day: "numeric", month: "short", year: "numeric" })}`);
+    const [lead, second] = [...t.teams].sort((a, b) => b.title - a.title), h = D.hist[c.slug], past = h?.teams.find((x) => x.id === (lead.id ?? lead.slug))?.title;
+    const i = D.base && date >= D.base && h ? h.dates.findLastIndex((d) => d < D.base) : -1, d = i >= 0 && past?.[i] != null ? Math.round(lead.title) - Math.round(past[i]) : null;
+    const start = past ? past.findLastIndex((v) => v == null) + 1 : 0;
+    const known = past?.slice(start);
+    const line = known?.length ? spark([...known, lead.title], tips("", [
+      [utcDate(h.dates[start]), pct(known[0])], ["Lowest", pct(Math.min(...known, lead.title))], ["Highest", pct(Math.max(...known, lead.title))],
+    ])) : "<span></span>";
+    return `<li><a class="h-comp" href="${forecastHref(c.slug)}" aria-label="${c.label} forecast" ${tipText(c.label)}>${c.short}</a><span class="h-who">${club(lead.id, lead.name, "row")}${second?.title > 0 ? `<small>${esc(nameOf(second.id, second.name))} ${pct(second.title)}</small>` : ""}</span>${line}<span class="h-pc">${pct(lead.title)}</span>${mv(d, 0, d == null ? "" : pct(past[i])) || "<span></span>"}</li>`;
   }).join("");
-  return frame(`Who wins it${sinceBase()}`, `<ol class="h-races-list">${rows}</ol>`, "s5", "h-races");
+  const note = earlier.length ? `<p class="note">Earlier forecasts<br>${earlier.join("<br>")}</p>` : "";
+  return frame(`Who wins it${sinceBase()}`, `<ol class="h-races-list">${rows}</ol>${note}`, "s5", "h-races");
 }
 
 function upsets() {

@@ -152,12 +152,16 @@ export async function showModel(section) {
   $("model-legend").innerHTML = "<h1>How the model works</h1>";
   try {
     const clubs = await getJSON("clubs.json");
+    if ($("view-model").hidden) return;
     setStatus(clubs.generated_at);
     $("c-factors").innerHTML = LEAGUES.map((l) => `${esc(l.label)} <b>${dec(clubs.league_averages[l.slug])}</b>`).join(" · ");
     $("c-pool").textContent = `${clubs.scale.clubs} clubs in ${clubs.scale.leagues} European top flights`;
-  } catch { $("c-factors").textContent = "unavailable right now"; }
+  } catch {
+    if (!$("view-model").hidden) setStatus(null);
+    $("c-factors").textContent = "unavailable right now";
+  }
   await showTrackRecord();
-  if (section) $(section)?.scrollIntoView();
+  if (section && !$("view-model").hidden) $(section)?.scrollIntoView();
 }
 
 $("sc-competition").addEventListener("change", (e) => { competition = e.target.value; renderTrackRecord(); });

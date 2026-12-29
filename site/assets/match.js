@@ -59,13 +59,17 @@ export async function showMatch(slug, id) {
       loadSlugs(), Promise.all(COMPS.map((c) => getJSON(`matches/${c.slug}.json`).catch(() => null))), loadForm().catch(() => {}),
     ]) : [];
   } catch (err) {
-    if (ticket === showing) $("view-match").innerHTML = `<p class="note">This fixture could not be loaded (${esc(err.message)}). <a href="#matches">← Matches</a></p>`;
+    if (ticket !== showing || $("view-match").hidden) return;
+    setStatus(null);
+    $("view-match").innerHTML = `<p class="note">This fixture could not be loaded (${esc(err.message)}). <a href="#matches">← Matches</a></p>`;
     return;
   }
+  if (ticket !== showing || $("view-match").hidden) return;
   const m = file?.matches.find((x) => String(x.id) === id);
   if (!m) {
     document.title = "Match · Floodlight";
-    if (ticket === showing) $("view-match").innerHTML = `<p class="note mp-none">No fixture ${esc(id || "")} in ${esc(comp ? comp.label : "our competitions")}. <a href="#matches">← Back to Matches</a></p>`;
+    setStatus(file?.generated_at);
+    $("view-match").innerHTML = `<p class="note mp-none">No fixture ${esc(id || "")} in ${esc(comp ? comp.label : "our competitions")}. <a href="#matches">← Back to Matches</a></p>`;
     return;
   }
   const post = Boolean(m.score && m.p), season = (table || clubs)?.season.split("/")[0];
@@ -83,7 +87,7 @@ export async function showMatch(slug, id) {
     return b < 0 || b + 1 > last || (b + 1 === last && !holds) ? null : { b, a: b + 1 };
   })();
   const pastStakes = post && m.published ? await stakesTable(m, slug, { before: (c, k) => histVal(hist, span, c, k, "b") }) : "";
-  if (ticket !== showing) return;
+  if (ticket !== showing || $("view-match").hidden) return;
   document.title = `${m.home} v ${m.away} · Floodlight`;
   setStatus(file.generated_at);
   page = { m, comp, slugs, stakes, pastStakes, file, table, clubs, files: all.filter(Boolean), hist, span, runs,

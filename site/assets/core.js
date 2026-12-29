@@ -179,17 +179,16 @@ export function streak(id, before) {
 }
 export const meetings = (a, b, before, n = 5) => (a == null || b == null ? [] : played(a, before).filter((x) => x.o === b).slice(-n).reverse());
 
-let siteRun = null, statusSource = null;
-export async function loadRun() {
-  const index = await getJSON("index.json");
-  siteRun = index.reduce((a, b) => (a.generated_at > b.generated_at ? a : b)).generated_at;
+let statusSource = null;
+export function clearStatus(label = "Offline") {
+  statusSource = null;
+  $("lamp").classList.add("stale");
+  $("status-text").textContent = label;
+  delete $("status-text").dataset.tip;
+  $("foot-updated").textContent = "";
 }
-export function setStatus(pageRun, cutoff) {
-  const generatedAt = siteRun || pageRun;
-  if (!generatedAt) {
-    $("status-text").textContent = "Offline";
-    return;
-  }
+export function setStatus(generatedAt, cutoff) {
+  if (!generatedAt) return clearStatus();
   statusSource = { generatedAt, cutoff };
   $("lamp").classList.toggle("stale", (Date.now() - new Date(generatedAt)) / 3.6e6 > STALE_HOURS);
   $("status-text").textContent = `Updated ${ago(generatedAt)}`;
