@@ -76,7 +76,10 @@ def goal_chances(home, away, rho, max_goals=10):
 
 
 def compute_ranks(values):
-    return {club: 1 + sum(o > v for o in values.values()) for club, v in values.items()}
+    ranks = {}
+    for place, rating in enumerate(sorted(values.values(), reverse=True), 1):
+        ranks.setdefault(rating, place)
+    return {club: ranks[rating] for club, rating in values.items()}
 
 
 @dataclass
@@ -393,10 +396,12 @@ async def club_games(ctx: RunContextWrapper[Registry], club_id: int, since: str)
     if week["cutoff"] is None:
         return {"available": False, "reason": "That week's results cut-off was not saved."}
     cutoff, results = datetime.fromisoformat(week["cutoff"]), []
-    for comp in await r.data.read("index.json"):
+    for comp, matches in await r.data.match_files():
         slug, path = comp["slug"], f"matches/{comp['slug']}.json"
-        for row in ((await r.data.read(path, optional=True)) or {}).get("matches", []):
-            if row.get("score") is None or club_id not in (row.get("home_id"), row.get("away_id")) or datetime.fromisoformat(row["kickoff"]) <= cutoff:
+        for row in matches:
+            if row["status"] != "FINISHED" or row.get("score") is None:
+                continue
+            if club_id not in (row.get("home_id"), row.get("away_id")) or datetime.fromisoformat(row["kickoff"]) <= cutoff:
                 continue
             out = r.read(f"games:{slug}:{row['id']}", path, "evidence")
             teams, day = f"{row['home']} v {row['away']}", row["kickoff"][:10]
@@ -500,16 +505,25 @@ async def club_fixtures(ctx: RunContextWrapper[Registry], club: str, when: Liter
     found, ambig = await _find_club(r, club)
     if ambig:
         return ambig
-    cid, name, upcoming, rows = found["id"], found["name"], when == "upcoming", []
-    for comp in await r.data.read("index.json"):
-        for row in ((await r.data.read(f"matches/{comp['slug']}.json", optional=True)) or {}).get("matches", []):
-            finished = row["status"] == "FINISHED" and row.get("score") is not None
-            if cid in (row.get("home_id"), row.get("away_id")) and finished != upcoming:
-                rows.append((comp, row))
+    cid, name, upcoming = found["id"], found["name"], when == "upcoming"
+    files = await r.data.match_files()
+    now, rows, awaiting = datetime.now(UTC), [], []
+    for comp, matches in files:
+        for row in matches:
+            if cid not in (row.get("home_id"), row.get("away_id")):
+                continue
+            if upcoming:
+                if row["status"] not in ("TIMED", "SCHEDULED", "IN_PLAY"):
+                    continue
+                if datetime.fromisoformat(row["kickoff"]) <= now:
+                    awaiting.append((row["kickoff"], f"{row['home']} v {row['away']} ({row['kickoff'][:10]})"))
+                    continue
+                if row["status"] == "IN_PLAY":
+                    continue
+            elif row["status"] != "FINISHED" or row.get("score") is None:
+                continue
+            rows.append((comp, row))
     rows.sort(key=lambda p: p[1]["kickoff"], reverse=not upcoming)
-    now = datetime.now(UTC)
-    awaiting = [f"{row['home']} v {row['away']} ({row['kickoff'][:10]})" for _, row in rows if upcoming and datetime.fromisoformat(row["kickoff"]) <= now]
-    rows = [p for p in rows if not upcoming or datetime.fromisoformat(p[1]["kickoff"]) > now]
     fixtures = []
     for comp, row in rows[:max(1, min(limit, 10))]:
         slug, home = comp["slug"], row["home_id"] == cid
@@ -529,7 +543,8 @@ async def club_fixtures(ctx: RunContextWrapper[Registry], club: str, when: Liter
         fixtures.append(out.result(competition=slug, competition_name=comp["name"], fixture_id=row["id"],
                                    opponent=opp, venue="home" if home else "away", kickoff=row["kickoff"], **extra))
     return {"club": name, "when": when, "fixtures": fixtures, "available": True,
-            **({"played_awaiting_result": awaiting} if awaiting else {}), "tag": "exact" if upcoming else "evidence"}
+            **({"played_awaiting_result": [label for _, label in sorted(awaiting)]} if awaiting else {}),
+            "tag": "exact" if upcoming else "evidence"}
 
 
 @read_tool("Quote the top three Champions League title chances and simulation count. For bracket questions compare its champion to today's favourite "

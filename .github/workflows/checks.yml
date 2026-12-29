@@ -41,7 +41,7 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           profile: model
-      - run: python -m pytest -q
+      - run: python -m pytest -q tests
 
       - name: Rehearse Tennis state and validate its export
         env:
@@ -50,6 +50,22 @@ jobs:
         run: |
           python scripts/rehearse_tennis.py
           python scripts/validate_tennis_data.py --data out/rehearsal/tennis
+
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            packages/ask/pyproject.toml
+            requirements-lock.txt
+      - run: python -m pip install -c requirements-lock.txt pytest ./packages/ask
+      - run: python -c "import floodlight_ask.auth, floodlight_ask.store, floodlight_ask.tools"
+      - run: python -m pytest -q packages/ask/tests
 
   browser:
     if: github.event_name == 'pull_request'

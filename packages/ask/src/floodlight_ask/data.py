@@ -1,4 +1,5 @@
 import asyncio
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
@@ -53,10 +54,10 @@ class Published:
         self.root = root.rstrip("/") if self.remote else root
         self.client = client
         self.files = {}
-        self.lock = asyncio.Lock()
+        self.locks = defaultdict(asyncio.Lock)
 
     async def read(self, name, *, optional=False):
-        async with self.lock:
+        async with self.locks[name]:
             if name not in self.files:
                 if self.remote:
                     response = await self.client.get(f"{self.root}/{name}")
@@ -74,6 +75,11 @@ class Published:
         if result is None and not optional:
             raise FileNotFoundError(name)
         return result
+
+    async def match_files(self):
+        index = await self.read("index.json")
+        files = await asyncio.gather(*(self.read(f"matches/{comp['slug']}.json", optional=True) for comp in index))
+        return [(comp, (file or {}).get("matches", [])) for comp, file in zip(index, files)]
 
     async def competition(self, slug):
         for comp in await self.read("index.json"):
@@ -133,7 +139,7 @@ class Data:
         async with self.lock:
             if monotonic() >= self.expires:
                 published = Published(self.root, self.client)
-                index, clubs = await published.read("index.json"), await published.read("clubs.json")
+                index, clubs = await asyncio.gather(published.read("index.json"), published.read("clubs.json"))
                 revision = "|".join([*(r["generated_at"] for r in index), clubs["generated_at"]])
                 self.current = published, revision
                 self.expires = monotonic() + 300

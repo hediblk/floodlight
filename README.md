@@ -92,7 +92,7 @@ PYTHONDONTWRITEBYTECODE=1 python scripts/check_site.py --site site
 
 The offline browser check runs desktop and 375 × 844 phone viewports in parallel in Chromium with web fonts blocked. It waits for the expected content and outstanding requests. On the phone it taps rows, filters, tennis navigation and download buttons. It checks for horizontal page overflow before and after opening rows or switching match views.
 
-[CI](.github/workflows/checks.yml) runs the model tests and tennis rehearsal offline. On pull requests, data validation and browser checks share one download of the published R2 snapshot. On pushes to `main`, the data job downloads and validates it. A new commit to a pull request cancels its previous checks. The [setup actions](.github/actions/) cache the model environment, Playwright with Chromium headless shell, and Wrangler separately.
+[CI](.github/workflows/checks.yml) runs the model tests and tennis rehearsal offline. A separate job installs [Ask](packages/ask/README.md) and runs its authentication and storage tests so missing optional dependencies cannot silently skip them. On pull requests, data validation and browser checks share one download of the published R2 snapshot. On pushes to `main`, the data job downloads and validates it. A new commit to a pull request cancels its previous checks. The [setup actions](.github/actions/) cache the model environment, Playwright with Chromium headless shell, and Wrangler separately.
 
 ## Site and daily refresh
 
