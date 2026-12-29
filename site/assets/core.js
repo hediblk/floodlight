@@ -85,13 +85,13 @@ export function boardTable(headers, rows, { cls = "", leftFirst = false, wrap = 
 }
 
 const cache = new Map();
-export function getJSON(path) {
-  if (!cache.has(path)) {
+export function getJSON(path, { refresh = false } = {}) {
+  if (refresh || !cache.has(path)) {
     const req = fetch(`/data/${path}`, { cache: "no-cache" }).then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     });
-    req.catch(() => cache.delete(path));
+    req.catch(() => { if (cache.get(path) === req) cache.delete(path); });
     cache.set(path, req);
   }
   return cache.get(path);
@@ -148,6 +148,9 @@ let formLoaded = null;
 export function loadForm() {
   return formLoaded ||= Promise.all([...COMPS.map((c) => getJSON(`matches/${c.slug}.json`).catch(() => null)), loadScheduleRaw(), getJSON("index.json").catch(() => null)]).then((res) => {
     const index = res.pop(), sched = res.pop(), season = index?.[0]?.season;
+    // Retain partial results for this view, but rebuild on the next visit.
+    // getJSON reuses successful files. The extra schedule is optional.
+    if (!index || res.includes(null)) formLoaded = null;
     const files = [...res, sched && season && sched.season === season ? sched : null];
     results.clear();
     const add = (id, m, h) => {

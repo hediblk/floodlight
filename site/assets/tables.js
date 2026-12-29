@@ -27,7 +27,7 @@ const sortValue = (t, key) => (key === "form" ? formPoints(t.id) : key === "proj
 const liveOf = (t, key) => (RACE_STAGES[key] ? t.stages[RACE_STAGES[key]] : stakeNow(t, key));
 const nowOf = (t, key) => Math.round(liveOf(t, key));
 
-export async function showTables(slug) {
+export async function showTables(slug, refresh = false) {
   const mine = ++tableToken, view = $("view-tables"), state = $("table-state");
   // Keep the matching static forecast visible while loading, never another league's rows.
   const saved = view.dataset.slug === slug;
@@ -38,20 +38,23 @@ export async function showTables(slug) {
   let data, matches, clubs, form;
   try {
     const files = Promise.all([
-      getJSON(`${slug}.json`),
+      getJSON(`${slug}.json`, { refresh }),
       getJSON(`matches/${slug}.json`).catch(() => null),
       getJSON("clubs.json").then(c => c.clubs, () => []),
     ]);
-    form = loadForm().catch(() => {}).then(() => { formReady = true; });
+    formReady = false;
+    form = loadForm().catch(() => {}).then(() => { if (mine === tableToken) formReady = true; });
     [data, matches, clubs] = await files;
-    if (data.slug !== slug) throw new Error("competition mismatch");
+    if (data?.slug !== slug) throw new Error("competition mismatch");
+    if (!Array.isArray(data.teams) || !data.teams.length) throw new Error("no teams");
   } catch (err) {
     if (mine !== tableToken || view.hidden) return;
     setStatus(null);
     state.hidden = false;
     $("table-message").textContent = saved ? "Showing the saved forecast. The interactive table could not be loaded." : `This forecast could not be loaded (${err.message}).`;
     $("table-retry").hidden = false;
-    $("table-retry").onclick = () => showTables(slug);
+    // A valid JSON response can still belong to a different competition.
+    $("table-retry").onclick = () => showTables(slug, true);
     return;
   }
   if (mine !== tableToken || view.hidden) return;
