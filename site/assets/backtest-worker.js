@@ -25,7 +25,7 @@ self.onmessage = ({ data: { files, strategy, comparisons = [] } }) => {
         ...strategy, rule: { pick: "market_favourite", conditions: [] },
         universe: { ...strategy.universe, team_side: false },
         stake: { method: "flat", unit: strategy.stake.unit },
-      }, { breakdowns: false });
+      }, { breakdowns: false, periods: false });
       msg.reference = { summary, bankroll };
       msg.result = result;
     } catch (err) { msg.error = err.message; delete msg.reference; }
@@ -37,7 +37,7 @@ self.onmessage = ({ data: { files, strategy, comparisons = [] } }) => {
       msg.comparisons = comparisons.map(({ name: lbl, strategy: input }, i) => {
         name = lbl;
         self.postMessage({ progress: `Comparing saved strategy ${i + 1} of ${comparisons.length}…` });
-        const norm = normalizeStrategy(input), result = runBacktest(rows, norm, { breakdowns: false }), p = population(rows, norm, result);
+        const norm = normalizeStrategy(input), result = runBacktest(rows, norm, { breakdowns: false, periods: false }), p = population(rows, norm, result);
         pops.push(p);
         return { name: lbl, strategy: norm, result, population: { comps: p.comps, seasons: p.seasons, first: p.first, last: p.last, fixtures: p.keys.size, bet_fixtures: p.bets.size } };
       });

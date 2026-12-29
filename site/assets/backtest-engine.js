@@ -184,8 +184,7 @@ function bootstrapValue(seed, counter) {
   bits ^= bits >>> 14;
   return (bits >>> 0) / 4294967296;
 }
-function percentile(values, q) {
-  const s = values.slice().sort((a, b) => a - b);
+function percentile(s, q) {
   if (!s.length) return null;
   const pos = (s.length - 1) * q, lo = Math.floor(pos), f = pos - lo;
   return s[lo] * (1 - f) + s[Math.min(lo + 1, s.length - 1)] * f;
@@ -204,6 +203,7 @@ function summarize(bets, opts) {
       for (let j = 0; j < days.length; j++) { const idx = Math.floor(bootstrapValue(opts.seed >>> 0, i * days.length + j + 1) * days.length); ss += daily[idx][0]; sp += daily[idx][1]; }
       samples.push(sp / ss);
     }
+    samples.sort((a, b) => a - b);
     roiLow = percentile(samples, 0.025); roiHigh = percentile(samples, 0.975);
   }
   let drawdown = 0, longest = 0;
@@ -254,6 +254,34 @@ function stakeBets(selected, strategy) {
   return sorted.map((b, i) => ({ ...b, stake: stakes[i] })).filter((b) => b.stake > 0).sort(compareRows);
 }
 
+function forecastPeriods(rows) {
+  // The tuning window is fixed. A season filter must never turn an older
+  // replay into the latest season, or move it into the calibration set.
+  const calibration = { key: "calibration", first: 2015, last: 2025, forecast: "replayed" };
+  const later = [...new Set(rows.map((r) => r.season))].filter((y) => y > calibration.last).sort((a, b) => a - b);
+  if (!later.length) later.push(null); // Preserve empty current_* summaries for historical-only inputs.
+  return [calibration, ...later.flatMap((year) => ["replayed", "published"].map((forecast) => ({
+    key: `${year === later.at(-1) ? "current" : year}_${forecast}`, first: year, last: year, forecast,
+  })))];
+}
+
+function bankrollHistory(bets, start) {
+  const seasons = new Map();
+  for (const b of bets) {
+    if (!seasons.has(b.season)) seasons.set(b.season, new Map());
+    const days = seasons.get(b.season);
+    days.set(b.day, (days.get(b.day) ?? 0) + b.profit);
+  }
+  return [...seasons.keys()].sort((a, b) => a - b).flatMap((season) => {
+    const days = seasons.get(season);
+    let bankroll = start;
+    return [{ season, day: null, bankroll }, ...[...days.keys()].sort().map((day) => {
+      bankroll += days.get(day);
+      return { season, day, bankroll };
+    })];
+  });
+}
+
 function runBacktest(filesOrRows, strategyInput, options = {}) {
   const strategy = normalizeStrategy(strategyInput), opts = { bootstrap: options.bootstrap ?? 2000, seed: options.seed ?? 7 };
   if (!Number.isInteger(opts.bootstrap) || opts.bootstrap < 1 || !Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed >= 2 ** 32) fail("Invalid bootstrap options");
@@ -261,17 +289,14 @@ function runBacktest(filesOrRows, strategyInput, options = {}) {
   const decoded = Array.isArray(filesOrRows) && (!filesOrRows.length || filesOrRows[0]?.comp);
   const rows = decoded ? filesOrRows.map(validateRow) : source.flatMap((v) => (Array.isArray(v) ? v.map(validateRow) : v?.columns ? decodeSeason(v) : fail("Expected season files or decoded rows")));
   const coverage = { input_rows: rows.length, universe_matches: 0, fully_priced_matches: 0, condition_exclusions: 0, selection_exclusions: 0, zero_stakes: 0, missing_price_voids: 0, bets: 0 };
-  const periodDefs = [
-    { key: "calibration", match: (r) => r.season >= 2015 && r.season <= 2025 && r.forecast === "replayed" },
-    { key: "current_replayed", match: (r) => r.season === 2026 && r.forecast === "replayed" },
-    { key: "current_published", match: (r) => r.season === 2026 && r.forecast === "published" },
-  ];
+  const periodDefs = options.periods === false ? [] : forecastPeriods(rows);
+  const inPeriod = (p, r) => p.first != null && r.season >= p.first && r.season <= p.last && r.forecast === p.forecast;
   const periodMatches = Object.fromEntries(periodDefs.map(({ key }) => [key, 0])), selected = [], u = strategy.universe;
   const { market, rule: { pick }, execution: { timing } } = strategy, sides = SIDES[market];
   for (const row of rows) {
     if (!universeMatch(row, u)) continue;
     coverage.universe_matches++;
-    const period = periodDefs.find(({ match }) => match(row));
+    const period = periodDefs.find((p) => inPeriod(p, row));
     if (period) periodMatches[period.key]++;
     const { prices, probs, risk, line } = offer(row, strategy, timing);
     if (!Array.isArray(prices) || prices.length !== sides.length || prices.some((x) => !finite(x) || x <= 1) || !probs.every(finite)) { coverage.missing_price_voids++; continue; }
@@ -301,13 +326,7 @@ function runBacktest(filesOrRows, strategyInput, options = {}) {
   const stakedBets = stakeBets(selected, strategy);
   coverage.zero_stakes = selected.length - stakedBets.length; coverage.bets = stakedBets.length;
   for (const b of stakedBets) b.profit = b.stake * b.return;
-  const bankroll = [...new Set(stakedBets.map((b) => b.season))].sort((a, b) => a - b).flatMap((season) => {
-    let bal = strategy.bankroll;
-    return [{ season, day: null, bankroll: bal }, ...[...new Set(stakedBets.filter((b) => b.season === season).map((b) => b.day))].sort().map((day) => {
-      bal += stakedBets.filter((b) => b.season === season && b.day === day).reduce((s, b) => s + b.profit, 0);
-      return { season, day, bankroll: bal };
-    })];
-  });
+  const bankroll = bankrollHistory(stakedBets, strategy.bankroll);
   let breakdowns = [];
   if (options.breakdowns !== false) {
     const groups = {}, add = (k, v, b) => { (groups[`${k}:${v}`] ||= { dimension: k, value: String(v), bets: [] }).bets.push(b); };
@@ -316,7 +335,9 @@ function runBacktest(filesOrRows, strategyInput, options = {}) {
   }
   return {
     strategy, coverage, summary: summarize(stakedBets, opts), bets: stakedBets, bankroll, breakdowns,
-    periods: Object.fromEntries(periodDefs.map(({ key, match }) => [key, { universe_matches: periodMatches[key], summary: summarize(stakedBets.filter(match), opts) }])),
+    periods: Object.fromEntries(periodDefs.map(({ key, ...p }) => [key, {
+      ...p, universe_matches: periodMatches[key], summary: summarize(stakedBets.filter((b) => inPeriod(p, b)), opts),
+    }])),
   };
 }
 
