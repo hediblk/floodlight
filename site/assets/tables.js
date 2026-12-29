@@ -312,7 +312,7 @@ function traceTeam(el, t) {
 /* ---------- Champions League rounds ---------- */
 async function showRounds(table) {
   try {
-    const file = await getJSON("matches/champions-league.json");
+    const [file] = await Promise.all([getJSON("matches/champions-league.json"), loadForm().catch(() => {})]);
     const byKey = new Map();
     for (const m of file.matches) {
       const ko = KNOCKOUTS.find(([s]) => s === m.stage), k = ko ? ko[0] : `md${m.md}`;

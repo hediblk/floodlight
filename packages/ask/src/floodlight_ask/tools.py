@@ -513,7 +513,7 @@ async def club_fixtures(ctx: RunContextWrapper[Registry], club: str, when: Liter
             if cid not in (row.get("home_id"), row.get("away_id")):
                 continue
             if upcoming:
-                if row["status"] not in ("TIMED", "SCHEDULED", "IN_PLAY"):
+                if (row.get("reported") or row["status"]) not in ("TIMED", "SCHEDULED", "IN_PLAY"):
                     continue
                 if datetime.fromisoformat(row["kickoff"]) <= now:
                     awaiting.append((row["kickoff"], f"{row['home']} v {row['away']} ({row['kickoff'][:10]})"))
