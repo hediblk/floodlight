@@ -1,0 +1,32 @@
+{
+  "registered_utc": "2026-12-31",
+  "base": "34b2538995363ddcf05e465322efb4653974fcd8",
+  "source_digest": "91ca5d224bb697eb07f4681f13c7af318c3f16a2c097405235a719b692c27743",
+  "understat_digest": "00d29e40dbfa9cf1ee66a596031a7cf6fa51bddc65c6981e672782e8701eecfe",
+  "leagues": ["PL", "PD", "BL1", "SA", "FL1"],
+  "origin": "00:00 UTC on the preceding calendar day, based on provider kickoff",
+  "primary": "Fixture-weighted mean natural log loss, current no-odds blend minus its own shaped xG-augmented DC",
+  "secondary": "Summed multiclass Brier difference, ten fixed equal-width reliability bins per class, macro ECE",
+  "uncertainty": "Paired circular blocks of 2 UTC Monday weeks incl. empty weeks across leagues, percentile 95%; sensitivity 1 and 3 weeks",
+  "draws": 10000,
+  "seed": 127,
+  "development": {
+    "warmup": 2014,
+    "seasons": [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025],
+    "partial_season_separate": 2026,
+    "result_delay_hours": 24,
+    "xg_delay_hours": 48,
+    "stress_xg_delay_hours": 168,
+    "rule": "Strictly before origin. All native completed rows, season by filename. No conditioning on targets, prices or xG. Abort on ambiguous IDs or invalid inputs.",
+    "diagnostics": "By league and season, equal league-season weighting, 2024-25 start years, exclude flagged league-seasons and two following years, older xG-free 35:10 reference on common grid, Elo alone",
+    "alternatives_full_seasons_only": ["halve the Elo exponent", "linear pool at the saved shares"]
+  },
+  "prospective": {
+    "kickoff_start": "2027-07-05T00:00:00Z",
+    "kickoff_end_exclusive": "2028-07-03T00:00:00Z",
+    "outcomes_as_of": "2028-07-10T00:00:00Z",
+    "population": "All five domestic leagues, actual kickoffs in the window, one row per official fixture ID. Count late, abandoned, unplayed, awarded, rescheduled, missing or conflicting records separately. Score only verified regulation finishes with both arms.",
+    "inputs": "Independent time-stamped, immutable pre-origin archive required. Freeze scheduled kickoff and identity at origin; require exact final match. Reproduce main's two previous seasons plus current using point-in-time result and xG vintages, origin-known clubs and actual availability strictly before origin, no odds. Never use revised final tables as a substitute.",
+    "test": "Only frozen blend vs own DC. One evaluation after the outcomes cutoff. No interim access for selection, retuning, optional extension, or replacing missing pairs. Use same inference. Claim improvement only if upper primary 95% endpoint < 0, >=95% coverage of regulation finishes in each league, and independent audit of inputs and test isolation passes. Otherwise inconclusive for improvement. Report both scores, reliability and missingness regardless."
+  }
+}
