@@ -1,0 +1,21 @@
+{
+  "classification": "exploratory",
+  "model_revision": "34b2538995363ddcf05e465322efb4653974fcd8",
+  "weights_sha256": "6b5679eecdce7429333e249b70348ce4f77f7be0aafe703e893822974b37b802",
+  "shape_sha256": "91d9deb16f41607f85e052d153d158442d60ab2001cf48063738116f40b28787",
+  "outcomes_revision": "649cf89eda8be2c7b66985f62c79e902e5d039b7",
+  "snapshot_index_sha256": "9c7348ec450fd7486bf2e8d55109f4b498d6bd0f7827bb7a138b6cbb8448e2e6",
+  "as_of": "2026-12-10T19:31:40Z",
+  "season": "2026/27",
+  "leagues": ["PL", "PD", "BL1", "SA", "FL1"],
+  "bootstrap": {"seed": 9173, "draws": 10000, "week_start": "Monday UTC", "quantiles": [0.025, 0.975]},
+  "prospective": {
+    "registered_utc": "2026-12-31",
+    "kickoff_start_inclusive": "2027-01-04T00:00:00Z",
+    "kickoff_end_exclusive": "2027-03-29T00:00:00Z",
+    "outcomes_as_of": "2027-04-01T00:00:00Z",
+    "population": "All five listed leagues, actual kickoff in the 12-week window. Keep missing results and snapshots in the coverage ledger.",
+    "origin": "Final archived pre-kickoff receipt with exact fixture identity and same-run domestic engine. Require evidence of capture before kickoff. No substitution of earlier forecasts, post-game reconstructions or odds.",
+    "analysis": "One look after outcomes cutoff. Same frozen scoring revision, weights, shape and paired week bootstrap. Primary mean blend minus DC log loss, secondary Brier. No interim selection, refitting, tuning or extension. Report missingness, changes to upstream fits or prior inspection as limitations."
+  }
+}
